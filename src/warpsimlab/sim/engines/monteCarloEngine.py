@@ -8,8 +8,8 @@ import copy
 from . import diagnosticEngine
 
 from src.warpsimlab.utils.io_utils import (
-    load_historical_asset_returns_csv,
-    load_historical_inflation_csv,
+    load_historical_asset_returns_json,
+    load_historical_inflation_json,
 )
 
 
@@ -25,18 +25,14 @@ def _prepare_historical_window_data(sim_config, run_context=None):
     """
     if run_context is None:
         run_context = RunContext()
-    hist = load_historical_asset_returns_csv(
-        filename=sim_config.historical_asset_returns_file
-    )
-    infl = load_historical_inflation_csv(
-        filename=sim_config.historical_inflation_file
-    )
+
+    hist = load_historical_asset_returns_json(filename=sim_config.historical_asset_returns_file)
+    infl = load_historical_inflation_json(filename=sim_config.historical_inflation_file)
 
     years = np.asarray(hist["years"], dtype=int)
     eq = np.asarray(hist["eq"], dtype=float)
     bd = np.asarray(hist["bd"], dtype=float)
     cs = np.asarray(hist["cs"], dtype=float)
-    re = np.asarray(hist["re"], dtype=float)
 
     infl_years = np.asarray(infl["years"], dtype=int)
     inflation = np.asarray(infl["inflation"], dtype=float)
@@ -119,28 +115,31 @@ def _prepare_historical_window_data(sim_config, run_context=None):
         )
 
     if historical_start_year is not None:
-        start_indices = start_indices[
-            years[start_indices] >= historical_start_year
-        ]
+        filtered_indices = []
+        for idx in start_indices:
+            if years[idx] >= historical_start_year:
+                filtered_indices.append(idx)
+        start_indices = np.asarray(filtered_indices, dtype=int)
 
     if historical_stop_year is not None:
-        start_indices = start_indices[
-            years[start_indices] <= historical_stop_year
-        ]
+        filtered_indices = []
+        for idx in start_indices:
+            if years[idx] <= historical_stop_year:
+                filtered_indices.append(idx)
+        start_indices = np.asarray(filtered_indices, dtype=int)
 
     start_indices = start_indices[::historical_stride]
 
     if len(start_indices) == 0:
         raise ValueError(
             "No valid rolling historical windows available for "
-            "the configured horizon and historical-window selection"
+            "the configured horizon and historical-window selection."
         )
 
     run_context.hist_years = years
     run_context.hist_eq = eq
     run_context.hist_bd = bd
     run_context.hist_cs = cs
-    run_context.hist_re = re
     run_context.hist_inflation = inflation
     run_context.hist_window_start_indices = start_indices
     run_context.hist_num_windows = int(len(start_indices))
@@ -163,7 +162,6 @@ def prepare_market_path_sampling(sim_config, run_context=None):
       - run_context.hist_eq
       - run_context.hist_bd
       - run_context.hist_cs
-      - run_context.hist_re
       - run_context.hist_window_start_indices
       - run_context.hist_num_windows
     """
@@ -187,7 +185,6 @@ def prepare_market_path_sampling(sim_config, run_context=None):
     run_context.hist_eq = None
     run_context.hist_bd = None
     run_context.hist_cs = None
-    run_context.hist_re = None
     run_context.hist_inflation = None
     run_context.hist_window_start_indices = None
     run_context.hist_num_windows = 0
@@ -445,7 +442,6 @@ def _build_historical_market_path(sim_config, years_to_simulate, sim_index, run_
     eq[1:] = run_context.hist_eq[start_idx:end_idx]
     bd[1:] = run_context.hist_bd[start_idx:end_idx]
     cs[1:] = run_context.hist_cs[start_idx:end_idx]
-    re[1:] = run_context.hist_re[start_idx:end_idx]
 
     return {"eq": eq, "bd": bd, "cs": cs, "re": re}
 

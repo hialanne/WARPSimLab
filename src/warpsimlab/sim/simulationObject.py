@@ -47,8 +47,8 @@ class SimulationConfig:
     sim_type: str | bool = False
     risk_analysis_plot_style: str = "fill"
     risk_analysis_mode: str = "monte_carlo"
-    historical_asset_returns_file: str = "us_asset_returns_1876_2025.csv"
-    historical_inflation_file: str = "us_inflation_1876_2025_real.csv"
+    historical_asset_returns_file: str = "us_asset_returns.json"
+    historical_inflation_file: str = "us_inflation.json"
     historical_window_mode: str = "rolling_overlapping_all"
     historical_window_start_year: int | None = None
     historical_window_stop_year: int | None = None
@@ -184,7 +184,6 @@ class RunContext:
     hist_eq: np.ndarray | None = None
     hist_bd: np.ndarray | None = None
     hist_cs: np.ndarray | None = None
-    hist_re: np.ndarray | None = None
     hist_inflation: np.ndarray | None = None
     hist_window_start_indices: np.ndarray | None = None
     hist_num_windows: int = 0

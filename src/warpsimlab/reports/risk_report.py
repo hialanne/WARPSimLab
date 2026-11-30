@@ -368,6 +368,9 @@ def _render_method_explanation(report_data):
     <h2>Method Explanation</h2>
     <div class="explanation-card">
         {explanation}
+        <p>
+            Real estate is excluded from portfolio risk analysis.
+        </p>
     </div>
 </section>
 """
@@ -734,7 +737,7 @@ def _render_monte_carlo_insights(report_data):
         <p>
             WARPSimLab's optional Sequence Risk feature adds a deliberate downturn
             pattern to the generated market path. When enabled, the configured
-            downturn replaces sampled equity, bond, and real-estate returns for the
+            downturn replaces sampled equity and bond returns for the
             affected years while leaving cash returns unchanged.
         </p>
     </div>

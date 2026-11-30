@@ -57,8 +57,8 @@ class SimulationControlsEditFrame(ScalableFrameMixin, ttk.Frame):
         self.controls.setdefault("use_correlated_returns", True)
         self.controls.setdefault("show_simulated_shortfall_rate", True)
         self.controls.setdefault("risk_analysis_mode", "monte_carlo")
-        self.controls.setdefault("historical_asset_returns_file", "us_asset_returns_1876_2025.csv")
-        self.controls.setdefault("historical_inflation_file", "us_inflation_1876_2025_real.csv")
+        self.controls.setdefault("historical_asset_returns_file", "us_asset_returns.json")
+        self.controls.setdefault("historical_inflation_file", "us_inflation.json")
         self.controls.setdefault("historical_window_mode", "rolling_overlapping_all")
 
         self.controls.setdefault("output_csv", "None")
@@ -531,7 +531,7 @@ class SimulationControlsEditFrame(ScalableFrameMixin, ttk.Frame):
             mc_mode_historical_rb,
             (
                 "Generate percentile bands from all overlapping rolling "
-                "historical return windows in the historical CSV file."
+                "historical return windows in the historical market dataset."
             ),
             font=self._tooltip_font
         )
@@ -640,8 +640,8 @@ class SimulationControlsEditFrame(ScalableFrameMixin, ttk.Frame):
         historical_note = ttk.Label(
             monte_carlo_section,
             text=(
-                "Historical Windows uses annual returns\n"
-                "from the historical CSV file.\n"
+                "Historical Windows uses historical\n"
+                "annual returns and inflation.\n"
                 "Correlated returns do not apply in\n"
                 "this mode."
             ),

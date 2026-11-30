@@ -11,6 +11,9 @@ from src.warpsimlab.plots import io  # ensure io.py is imported
 
 def run_sim_portfolio(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, *, root=None):
 
+    if sim_config.results_mode == "risk_analysis":
+        sim_config = replace(sim_config, include_realestate=False)
+
     # --------------------------
     # Simulation count limits (preserve existing behavior)
     # --------------------------

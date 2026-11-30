@@ -226,13 +226,12 @@ class ScenarioStateManager:
             apply_scenario_allocation(portfolios_copy, target_stocks, target_bonds)
 
         sim_config = replace(sim_config, sim_initial_allocation_mode="original-allocation")
+
         if plot_style == "historical_risk":
             sim_config = replace(sim_config, results_mode='risk_analysis', risk_analysis_mode='historical_windows',
-                risk_analysis_plot_style='fill')
+                risk_analysis_plot_style='fill', include_realestate=False)
         else:
-            sim_config = replace(sim_config, results_mode=plot_style)
-
-        sim_config = replace(sim_config, include_realestate=bool(include_realestate))
+            sim_config = replace(sim_config, results_mode=plot_style, include_realestate=bool(include_realestate))
 
         husband = persons_copy["husband"]
         if sim_config.second_person_enabled:

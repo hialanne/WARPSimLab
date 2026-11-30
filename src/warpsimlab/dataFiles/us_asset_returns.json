@@ -1,0 +1,488 @@
+{
+    "metadata": {
+        "title": "US Historical Annual Asset Returns",
+        "description": "Annual nominal US equity and bond total returns, short-term interest rate proxies, and residential property price appreciation.",
+        "dataset_version": "1.0",
+        "last_updated": "2026-11-28",
+        "first_year": 1872,
+        "last_year": 2025,
+        "observations": 154,
+        "units": "percent",
+        "decimal_places": 2,
+        "frequency": "annual",
+        "country": "United States",
+        "classification": "Historical and reconstructed historical data",
+        "sources": [
+            {
+                "id": "shiller_financial",
+                "name": "Robert J. Shiller",
+                "organization": "Yale University",
+                "title": "Historical Financial and Economic Data",
+                "url": "https://shillerdata.com/",
+                "original_url": "http://www.econ.yale.edu/~shiller/data.htm",
+                "source_file": "ie_data.xls",
+                "local_source_file": "ie_data(20261128-205312).xls",
+                "source_file_sha256": "89c5c210ae1ddd9b22bd2ad1d732ace653675060babf29891d7bd54526f506d7",
+                "worksheet": "Data",
+                "retrieval_date": "2026-11-28",
+                "series": [
+                    "Equity_Return_Pct",
+                    "Bond_Return_Pct"
+                ],
+                "first_return_year": 1872,
+                "last_return_year": 1927,
+                "classification": "Historical reconstruction",
+                "underlying_sources": [
+                    "Alfred Cowles and Associates, Common Stock Indexes, second edition; S&P historical stock, dividend and earnings data.",
+                    "Historical long-term US interest rate series compiled by Shiller, including early bond yield proxies."
+                ],
+                "columns": {
+                    "date": "A",
+                    "stock_price": "B",
+                    "annualized_dividend": "C",
+                    "cpi": "E",
+                    "long_term_interest_rate": "G",
+                    "real_stock_total_return_index": "J",
+                    "monthly_bond_growth_factor": "R",
+                    "real_bond_total_return_index": "S"
+                }
+            },
+            {
+                "id": "macaulay_commercial_paper",
+                "name": "Frederick R. Macaulay / National Bureau of Economic Research",
+                "reference": "The Movements of Interest Rates, Bond Yields and Stock Prices in the United States Since 1856 (1938)",
+                "series": "Commercial Paper Rates for New York",
+                "access_provider": "Federal Reserve Bank of St. Louis (FRED)",
+                "series_id": "M13002US35620M156NNBR",
+                "url": "https://fred.stlouisfed.org/series/M13002US35620M156NNBR",
+                "source_file": "M13002US35620M156NNBR.xlsx",
+                "source_file_sha256": "a378313720ada8cd73461f6e35a33868e731665c96d503cfa0ce0575dde0db9d",
+                "retrieval_date": "2026-11-28",
+                "source_first_year": 1857,
+                "source_last_year": 1971,
+                "first_return_year": 1872,
+                "last_return_year": 1927,
+                "classification": "Observed short-term commercial paper interest rate proxy",
+                "alternate_reference": {
+                    "name": "US Bureau of the Census, Historical Statistics of the United States, 1789-1945 (1949)",
+                    "table": "Appendix 27, Commercial Paper Rates in New York City: 1857 to 1945",
+                    "url": "https://www2.census.gov/library/publications/1949/compendia/hist_stats_1789-1945/hist_stats_1789-1945-appendix.pdf",
+                    "notes": "Alternate historical publication of underlying observations. Not the numerical input used to generate this version."
+                }
+            },
+            {
+                "id": "shiller_housing",
+                "name": "Robert J. Shiller",
+                "organization": "Yale University",
+                "title": "Historical Home Price Index",
+                "url": "https://shillerdata.com/",
+                "original_url": "http://www.econ.yale.edu/~shiller/data.htm",
+                "source_file": "Fig3-1 (1).xls",
+                "source_file_sha256": "28fa997474e09bdd7bfebea88a438bf8b8a1d5721cce0747f42369a00ea83551",
+                "worksheet": "Data",
+                "retrieval_date": "2026-11-28",
+                "columns": {
+                    "year": "H",
+                    "nominal_home_price_index": "I",
+                    "real_home_price_index": "B"
+                },
+                "first_index_year": 1890,
+                "first_return_year": 1891,
+                "last_return_year": 1927,
+                "classification": "Historical residential home price reconstruction",
+                "underlying_source": "Grebler, Blank and Winnick historical housing price data for the early period."
+            },
+            {
+                "id": "damodaran",
+                "name": "Aswath Damodaran",
+                "organization": "NYU Stern School of Business",
+                "title": "Historical Returns on Stocks, Bonds and Bills",
+                "url": "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/histretSP.html",
+                "publication_date": "2026-01-05",
+                "retrieval_date": "2026-11-28",
+                "source_file": "Pasted markdown(20261128-205246).md",
+                "source_format": "User-supplied Markdown copy of published annual table",
+                "source_file_sha256": "c4bf8cc5804827cf7ad9e91b60a8f74997185c93317ac97dd2c995fcb319627c",
+                "first_return_year": 1928,
+                "last_return_year": 2025,
+                "classification": "Published historical annual investment returns and rate proxies",
+                "columns": {
+                    "Equity_Return_Pct": "S&P 500 (includes dividends)",
+                    "Bond_Return_Pct": "US T. Bond (10-year)",
+                    "Cash_Return_Pct": "3-month T.Bill",
+                    "Real_Estate_Return_Pct": "Real Estate"
+                },
+                "attribution": "Aswath Damodaran, NYU Stern School of Business."
+            }
+        ],
+        "methodology": {
+            "description": "All values are nominal. Investment taxes, fees and expenses are excluded. No additional inflation adjustment is applied.",
+            "calculation_precision": "Retain full source precision through calculations; round final annual rates to two decimal places. Damodaran values are used as published.",
+            "equity": {
+                "definition": "Broad US equity total return, including reinvested dividends.",
+                "first_year": 1872,
+                "last_year": 2025,
+                "observations": 154,
+                "periods": [
+                    {
+                        "first_year": 1872,
+                        "last_year": 1927,
+                        "source": "shiller_financial",
+                        "calculation": "For year y, compound twelve monthly growth factors from January y to January y+1. For each destination month m, factor = (P[m] + D[m]/12) / P[m-1], where D is annualized dividend. Return = 100 * (product(factors) - 1).",
+                        "verification": "Independently reproduced using the change in the real stock total return index (J) multiplied by the change in CPI (E)."
+                    },
+                    {
+                        "first_year": 1928,
+                        "last_year": 2025,
+                        "source": "damodaran",
+                        "calculation": "Use published annual S&P 500 total return including dividends."
+                    }
+                ]
+            },
+            "bonds": {
+                "definition": "Nominal total return on a hypothetical approximately 10-year government bond investment, including coupon income and price changes. Not the Bloomberg US Aggregate Bond Index.",
+                "first_year": 1872,
+                "last_year": 2025,
+                "observations": 154,
+                "periods": [
+                    {
+                        "first_year": 1872,
+                        "last_year": 1927,
+                        "source": "shiller_financial",
+                        "calculation": "Compound the twelve monthly bond growth factors (R) on rows January through December of year y. Return = 100 * (product(factors) - 1).",
+                        "verification": "Independently reproduced using the January y to January y+1 change in the real bond total return index (S) multiplied by the corresponding CPI change (E)."
+                    },
+                    {
+                        "first_year": 1928,
+                        "last_year": 2025,
+                        "source": "damodaran",
+                        "calculation": "Use published annual 10-year US Treasury bond total returns."
+                    }
+                ]
+            },
+            "cash": {
+                "definition": "Annualized nominal short-term interest rate proxy. Quoted rates approximate interest earned on cash holdings; they are not guaranteed realized investment returns.",
+                "first_year": 1872,
+                "last_year": 2025,
+                "observations": 154,
+                "periods": [
+                    {
+                        "first_year": 1872,
+                        "last_year": 1927,
+                        "source": "macaulay_commercial_paper",
+                        "calculation": "Arithmetic mean of twelve monthly quoted annualized commercial paper rates. Do not compound already annualized rates. No adjustment for credit risk is applied.",
+                        "benchmark": "Prime New York commercial paper; 60-90 day paper through 1923 and four-to-six-month paper thereafter in this segment."
+                    },
+                    {
+                        "first_year": 1928,
+                        "last_year": 2025,
+                        "source": "damodaran",
+                        "calculation": "Use published 3-month Treasury bill annual values. Source uses average rates during the year rather than end-of-period rates. Early observations predate modern Treasury bill issuance."
+                    }
+                ]
+            },
+            "real_estate": {
+                "definition": "Nominal US residential property price appreciation. Excludes rental income, maintenance, property taxes, financing and transaction costs. Not a REIT or housing total return series.",
+                "first_year": 1891,
+                "last_year": 2025,
+                "observations": 135,
+                "periods": [
+                    {
+                        "first_year": 1872,
+                        "last_year": 1890,
+                        "source": null,
+                        "calculation": "Unavailable. Store JSON null; do not impute or substitute zero."
+                    },
+                    {
+                        "first_year": 1891,
+                        "last_year": 1927,
+                        "source": "shiller_housing",
+                        "calculation": "100 * (nominal_home_price_index[y] / nominal_home_price_index[y-1] - 1), using annual index observations in column I."
+                    },
+                    {
+                        "first_year": 1928,
+                        "last_year": 2025,
+                        "source": "damodaran",
+                        "calculation": "Use published annual residential real estate appreciation values."
+                    }
+                ]
+            }
+        },
+        "limitations": [
+            "Early historical observations and reconstructions are less reliable than modern market data. Different academic sources can disagree substantially.",
+            "Shiller equity prices are monthly averages, not month-end closing prices. Early annual returns use January-to-January intervals; Damodaran uses published calendar-year observations. The 1928 splice therefore changes the measurement convention.",
+            "Shiller early bond returns use a synthetic bond model and historical yield proxies, including interpolated rates. Early volatility may be understated; these are not observed returns on a traded Treasury fund.",
+            "Commercial paper carries credit and liquidity risk absent from Treasury bills. The quoted rates may overstate returns available to individual cash investors. The 1928 cash splice changes benchmarks.",
+            "Modern US Treasury bills were first issued in December 1929; the precise predecessor basis of Damodaran early observations has not been independently established.",
+            "Residential property price appreciation varies considerably across locations and properties. The housing series excludes rental income and ownership expenses.",
+            "The 1928 source splice may introduce differences in timing and methodology across asset classes.",
+            "Historical returns are not forecasts and do not establish future investment performance."
+        ],
+        "exceptions": [
+            {
+                "series": "Real_Estate_Return_Pct",
+                "first_year": 1872,
+                "last_year": 1890,
+                "observations": 19,
+                "value": null,
+                "description": "No defensible housing appreciation observations available before 1891 from approved sources."
+            }
+        ],
+        "historical_windows": {
+            "first_year": 1872,
+            "last_year": 2025,
+            "missing_data_policy": "Historical Windows simulations use equity, bond and cash returns. Real estate is excluded. Missing real estate observations are retained as null and are not substituted with zero."
+        },
+        "validation": {
+            "validation_date": "2026-11-28",
+            "legacy_file": "us_asset_returns_1876_2025.csv",
+            "legacy_source_file_sha256": "2394297a4508e4e21da5caefbb1bf8d44f0bfe4f3558b88e05ec2fd3a31d2c1b",
+            "legacy_first_year": 1876,
+            "legacy_last_year": 2025,
+            "legacy_observations": 150,
+            "consecutive_years": true,
+            "duplicate_years": 0,
+            "missing_values": {
+                "Equity_Return_Pct": 0,
+                "Bond_Return_Pct": 0,
+                "Cash_Return_Pct": 0,
+                "Real_Estate_Return_Pct": 19
+            },
+            "early_equity_observations_cross_checked": 56,
+            "early_equity_max_abs_difference_pp": 1.3145040611561853e-13,
+            "early_bond_observations_cross_checked": 56,
+            "early_bond_max_abs_difference_pp": 6.661338147750939e-14,
+            "early_cash_monthly_observations": 672,
+            "damodaran_rows": 98,
+            "damodaran_legacy_exact_matches": {
+                "Equity_Return_Pct": 40,
+                "Bond_Return_Pct": 86,
+                "Cash_Return_Pct": 50,
+                "Real_Estate_Return_Pct": 38
+            },
+            "independent_references": [
+                {
+                    "name": "Simba Backtesting Spreadsheet",
+                    "url": "https://www.bogleheads.org/wiki/Backtesting_spreadsheet",
+                    "purpose": "Reference for reconstruction methodology and comparisons; no values used to generate this dataset."
+                },
+                {
+                    "name": "Jorda-Schularick-Taylor Macrohistory Database",
+                    "url": "https://www.macrohistory.net/database/",
+                    "purpose": "Alternative historical return reference; no values used to generate this dataset."
+                },
+                {
+                    "name": "Philadelphia Fed Historical Housing Prices Project",
+                    "url": "https://www.philadelphiafed.org/surveys-and-data/regional-economic-analysis/historical-housing-prices",
+                    "purpose": "Alternative residential property price reference; no values used to generate this dataset."
+                }
+            ]
+        },
+        "licensing": {
+            "status": "Pending redistribution clearance; not approved for public release.",
+            "shiller_data": "Redistribution rights for workbook-derived values and underlying series pending verification.",
+            "macaulay_nber_data": "Redistribution rights pending verification. FRED access does not itself grant permission; the series is marked Copyrighted: Citation Required.",
+            "damodaran_data": {
+                "status": "Publicly available data subject to stated usage policy; acknowledge source and do not commercially exploit the data by reselling it. Unrestricted commercial downstream redistribution not established.",
+                "usage_policy_url": "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/guide.html",
+                "attribution": "Aswath Damodaran, NYU Stern School of Business."
+            },
+            "notes": "Dataset contains annual derived values and published annual rates, not complete original workbooks. WARPSimLab source code license does not supersede third-party data rights."
+        },
+        "maintenance": {
+            "update_frequency": "Annually",
+            "update_procedure": [
+                "Obtain and identify the latest original source files and published annual return table.",
+                "Record source dates and SHA-256 checksums.",
+                "Check revisions to existing historical observations and source methodology.",
+                "Regenerate early derived returns using the documented formulas; do not silently change the source splice.",
+                "Update published annual returns from Damodaran.",
+                "Validate coverage, year alignment, units, finite values, missing values and source agreement.",
+                "Regenerate historical market assumption statistics using the approved simulation methodology.",
+                "Update dataset version, coverage, observation counts and revision history.",
+                "Run historical data and numerical regression tests before release.",
+                "Confirm redistribution permissions and attribution requirements."
+            ]
+        },
+        "revision_history": [
+            {
+                "version": "1.0",
+                "date": "2026-11-28",
+                "warpsimlab_version": "4.7.0",
+                "changes": [
+                    "Reconstructed historical asset return dataset from documented sources.",
+                    "Extended equity, bond and cash coverage from 1876 back to 1872.",
+                    "Replaced undocumented early cash assumptions with historical commercial paper rate averages.",
+                    "Replaced inconsistent early housing returns with nominal home price appreciation.",
+                    "Removed imputed early real estate observations and represented unavailable returns as null.",
+                    "Adopted published Damodaran annual values for all four asset classes beginning in 1928.",
+                    "Added structured provenance, methodology, limitations, source checksums and validation documentation."
+                ]
+            }
+        ]
+    },
+    "columns": [
+        "Year",
+        "Equity_Return_Pct",
+        "Bond_Return_Pct",
+        "Cash_Return_Pct",
+        "Real_Estate_Return_Pct"
+    ],
+
+    "data": [
+        [1872,   11.23,    3.85,    8.63,    null],
+        [1873,   -2.47,    6.56,   10.31,    null],
+        [1874,    4.71,    8.70,    5.98,    null],
+        [1875,    5.35,    8.98,    5.45,    null],
+        [1876,  -14.17,    5.79,    5.13,    null],
+        [1877,   -1.34,    5.41,    5.18,    null],
+        [1878,   16.25,    5.38,    4.80,    null],
+        [1879,   49.41,    5.91,    5.06,    null],
+        [1880,   26.69,    6.71,    5.23,    null],
+        [1881,    0.31,    4.41,    5.20,    null],
+        [1882,    3.61,    3.60,    5.64,    null],
+        [1883,   -5.48,    3.77,    5.62,    null],
+        [1884,  -12.38,    4.50,    5.20,    null],
+        [1885,   29.90,    4.81,    4.06,    null],
+        [1886,   11.94,    2.20,    4.76,    null],
+        [1887,   -0.63,    2.36,    5.75,    null],
+        [1888,    3.29,    5.54,    4.89,    null],
+        [1889,    7.06,    3.75,    4.86,    null],
+        [1890,   -6.16,    1.86,    5.62,    null],
+        [1891,   18.88,    3.84,    5.39,   -9.79],
+        [1892,    6.16,    2.45,    4.11,    1.81],
+        [1893,  -18.80,    4.22,    6.79,    4.26],
+        [1894,    3.56,    5.74,    3.04,   16.52],
+        [1895,    4.96,    2.38,    3.67,   -9.21],
+        [1896,    3.22,    5.31,    5.81,  -13.37],
+        [1897,   20.37,    3.86,    3.50,    3.16],
+        [1898,   29.34,    5.49,    3.82,    6.49],
+        [1899,    3.68,    2.73,    4.15,   -4.40],
+        [1900,   20.95,    3.61,    4.38,   14.34],
+        [1901,   19.46,    2.48,    4.28,  -16.10],
+        [1902,    8.29,    2.24,    4.92,   17.90],
+        [1903,  -17.09,    2.53,    5.47,    1.56],
+        [1904,   32.10,    2.80,    4.21,    4.62],
+        [1905,   21.31,    3.95,    4.40,  -12.37],
+        [1906,    0.70,    1.55,    5.68,   18.66],
+        [1907,  -24.18,    2.13,    6.34,   10.34],
+        [1908,   39.42,    4.83,    4.37,   -9.76],
+        [1909,   16.19,    2.62,    3.98,   -2.28],
+        [1910,   -3.38,    3.42,    5.01,    8.01],
+        [1911,    3.52,    3.81,    4.03,   -2.29],
+        [1912,    7.18,    0.66,    4.74,    3.86],
+        [1913,   -4.74,    6.86,    5.58,    0.00],
+        [1914,   -5.47,    3.61,    4.79,    3.72],
+        [1915,   31.22,    5.85,    3.45,   -8.19],
+        [1916,    8.23,    2.70,    3.42,    9.48],
+        [1917,  -18.54,    1.67,    4.74,    2.04],
+        [1918,   18.06,    5.22,    5.87,    6.37],
+        [1919,   19.63,    1.01,    5.42,    9.98],
+        [1920,  -13.98,    4.17,    7.37,    9.61],
+        [1921,   10.08,   11.56,    6.53,   -2.24],
+        [1922,   29.13,    3.91,    4.42,    1.39],
+        [1923,    5.46,    6.86,    4.97,    1.47],
+        [1924,   27.12,    5.75,    3.90,    0.19],
+        [1925,   25.87,    5.39,    4.00,    5.22],
+        [1926,   11.56,    6.56,    4.23,   -4.04],
+        [1927,   37.16,    3.47,    4.02,   -3.73],
+        [1928,   43.81,    0.84,    3.08,    1.49],
+        [1929,   -8.30,    4.20,    3.16,   -2.06],
+        [1930,  -25.12,    4.54,    4.55,   -4.30],
+        [1931,  -43.84,   -2.56,    2.31,   -8.15],
+        [1932,   -8.64,    8.79,    1.07,  -10.47],
+        [1933,   49.98,    1.86,    0.96,   -3.81],
+        [1934,   -1.19,    7.96,    0.28,    2.91],
+        [1935,   46.74,    4.47,    0.17,    9.77],
+        [1936,   31.94,    5.02,    0.17,    3.22],
+        [1937,  -35.34,    1.38,    0.28,    2.56],
+        [1938,   29.28,    4.21,    0.07,   -0.87],
+        [1939,   -1.10,    4.41,    0.05,   -1.30],
+        [1940,  -10.67,    5.40,    0.04,    3.31],
+        [1941,  -12.77,   -2.02,    0.13,   -8.38],
+        [1942,   19.17,    2.29,    0.34,    3.33],
+        [1943,   25.06,    2.49,    0.38,   11.45],
+        [1944,   19.03,    2.58,    0.38,   16.58],
+        [1945,   35.82,    3.80,    0.38,   11.78],
+        [1946,   -8.43,    3.13,    0.38,   24.10],
+        [1947,    5.20,    0.92,    0.60,   21.26],
+        [1948,    5.70,    1.95,    1.05,    2.06],
+        [1949,   18.30,    4.66,    1.12,    0.09],
+        [1950,   30.81,    0.43,    1.20,    3.64],
+        [1951,   23.68,   -0.30,    1.52,    6.05],
+        [1952,   18.15,    2.27,    1.72,    4.41],
+        [1953,   -1.21,    4.14,    1.89,   11.52],
+        [1954,   52.56,    3.29,    0.94,    0.92],
+        [1955,   32.60,   -1.34,    1.72,    0.00],
+        [1956,    7.44,   -2.26,    2.62,    0.91],
+        [1957,  -10.46,    6.80,    3.22,    2.72],
+        [1958,   43.72,   -2.10,    1.77,    0.66],
+        [1959,   12.06,   -2.65,    3.39,    0.11],
+        [1960,    0.34,   11.64,    2.87,    0.77],
+        [1961,   26.64,    2.06,    2.35,    0.98],
+        [1962,   -8.81,    5.69,    2.77,    0.32],
+        [1963,   22.61,    1.68,    3.16,    2.14],
+        [1964,   16.42,    3.73,    3.55,    1.26],
+        [1965,   12.40,    0.72,    3.95,    1.66],
+        [1966,   -9.97,    2.91,    4.86,    1.22],
+        [1967,   23.80,   -1.58,    4.29,    2.32],
+        [1968,   10.81,    3.27,    5.34,    4.13],
+        [1969,   -8.24,   -5.01,    6.67,    6.99],
+        [1970,    3.56,   16.75,    6.39,    8.22],
+        [1971,   14.22,    9.79,    4.33,    4.24],
+        [1972,   18.76,    2.82,    4.06,    2.98],
+        [1973,  -14.31,    3.66,    7.04,    3.42],
+        [1974,  -25.90,    1.99,    7.85,   10.07],
+        [1975,   37.00,    3.61,    5.79,    6.77],
+        [1976,   23.83,   15.98,    4.98,    8.18],
+        [1977,   -6.98,    1.29,    5.26,   14.65],
+        [1978,    6.51,   -0.78,    7.18,   15.72],
+        [1979,   18.52,    0.67,   10.05,   13.74],
+        [1980,   31.74,   -2.99,   11.39,    7.40],
+        [1981,   -4.70,    8.20,   14.04,    5.10],
+        [1982,   20.42,   32.81,   11.09,    0.56],
+        [1983,   22.34,    3.20,    8.95,    4.75],
+        [1984,    6.15,   13.73,    9.92,    4.68],
+        [1985,   31.24,   25.71,    7.72,    7.47],
+        [1986,   18.49,   24.28,    6.15,    9.61],
+        [1987,    5.81,   -4.96,    5.96,    7.85],
+        [1988,   16.54,    8.22,    6.89,    7.22],
+        [1989,   31.48,   17.69,    8.39,    4.39],
+        [1990,   -3.06,    6.24,    7.75,   -0.69],
+        [1991,   30.23,   15.00,    5.54,   -0.17],
+        [1992,    7.49,    9.36,    3.51,    0.82],
+        [1993,    9.97,   14.21,    3.07,    2.16],
+        [1994,    1.33,   -8.04,    4.37,    2.52],
+        [1995,   37.20,   23.48,    5.66,    1.79],
+        [1996,   22.68,    1.43,    5.15,    2.43],
+        [1997,   33.10,    9.94,    5.20,    4.02],
+        [1998,   28.34,   14.92,    4.91,    6.44],
+        [1999,   20.89,   -8.25,    4.78,    7.68],
+        [2000,   -9.03,   16.66,    6.00,    9.29],
+        [2001,  -11.85,    5.57,    3.48,    6.68],
+        [2002,  -21.97,   15.12,    1.64,    9.56],
+        [2003,   28.36,    0.38,    1.03,    9.81],
+        [2004,   10.74,    4.49,    1.40,   13.64],
+        [2005,    4.83,    2.87,    3.22,   13.51],
+        [2006,   15.61,    1.96,    4.85,    1.73],
+        [2007,    5.48,   10.21,    4.48,   -5.40],
+        [2008,  -36.55,   20.10,    1.40,  -12.00],
+        [2009,   25.94,  -11.12,    0.15,   -3.85],
+        [2010,   14.82,    8.46,    0.14,   -4.12],
+        [2011,    2.10,   16.04,    0.05,   -3.89],
+        [2012,   15.89,    2.97,    0.09,    6.44],
+        [2013,   32.15,   -9.10,    0.06,   10.72],
+        [2014,   13.52,   10.75,    0.03,    4.50],
+        [2015,    1.38,    1.28,    0.05,    5.19],
+        [2016,   11.77,    0.69,    0.32,    5.31],
+        [2017,   21.61,    2.80,    0.95,    6.21],
+        [2018,   -4.23,   -0.02,    1.97,    4.52],
+        [2019,   31.21,    9.64,    2.11,    3.69],
+        [2020,   18.02,   11.33,    0.36,   10.43],
+        [2021,   28.47,   -4.42,    0.04,   18.86],
+        [2022,  -18.04,  -17.83,    2.09,    5.65],
+        [2023,   26.06,    3.88,    5.28,    5.68],
+        [2024,   24.88,   -1.64,    5.18,    3.96],
+        [2025,   17.78,    7.80,    4.21,    1.58]
+    ]
+}

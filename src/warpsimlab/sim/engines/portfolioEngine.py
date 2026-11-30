@@ -465,7 +465,6 @@ def apply_returns_and_fund_expenses(
     post_tax_bd_mult = 1.0 + min(0.0, bd_return)
     post_tax_cs_mult = 1.0 + min(0.0, cs_return)
 
-    re_mult = 1.0 + re_return
     exp_mult = 1.0 - fund_expense
 
     sim_portfolio.eq_pre *= eq_total_mult
@@ -486,7 +485,10 @@ def apply_returns_and_fund_expenses(
 
     sim_portfolio.cs_post *= post_tax_cs_mult
 
-    sim_portfolio.re_post *= re_mult
+    if sim_portfolio.re_post != 0.0:
+        if not np.isfinite(re_return):
+            raise ValueError("Non-finite real estate return for a nonzero real estate balance")
+        sim_portfolio.re_post *= 1.0 + re_return
 
     total_before = sim_portfolio.total_value
 
@@ -543,7 +545,10 @@ def apply_returns(sim_portfolio, eq_return, bd_return, cs_return, re_return):
     sim_portfolio.bd_post += sim_portfolio.bd_post * bd_return
     sim_portfolio.cs_post += sim_portfolio.cs_post * cs_return
 
-    sim_portfolio.re_post += sim_portfolio.re_post * re_return
+    if sim_portfolio.re_post != 0.0:
+        if not np.isfinite(re_return):
+            raise ValueError("Non-finite real estate return for a nonzero real estate balance")
+        sim_portfolio.re_post += sim_portfolio.re_post * re_return
 
     # This code is slowing down monte carlo slightly.  I'm pretty sure we
     #   never come in here with a negative return, thus we should be oK.

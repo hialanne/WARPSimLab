@@ -67,232 +67,143 @@ def get_data_file_path(filename):
     return os.path.join(base_path, "dataFiles", filename)
 
 
-def _load_csv_rows(file_path):
-    """
-    Load a simple CSV file and return (header, rows).
+def _load_historical_json(filename, expected_columns, nullable_column=None):
+    """Load and validate annual historical percentage data."""
+    file_path = get_data_file_path(filename)
 
-    Returns
-    -------
-    tuple[list[str], list[list[str]]]
-        header row and remaining data rows
+    with open(file_path, "r", encoding="utf-8") as f:
+        try:
+            dataset = json.load(f)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Invalid historical JSON in {file_path}: {exc}") from exc
 
-    Raises
-    ------
-    FileNotFoundError
-        If the file does not exist.
-    ValueError
-        If the file is empty.
-    """
-    if not os.path.exists(file_path):
-        raise FileNotFoundError(f"CSV file not found: {file_path}")
+    if not isinstance(dataset, dict):
+        raise ValueError(f"Expected a JSON object in {file_path}")
 
-    with open(file_path, "r", encoding="utf-8-sig") as f:
-        lines = [line.strip() for line in f.readlines() if line.strip()]
+    for key in ("metadata", "columns", "data"):
+        if key not in dataset:
+            raise ValueError(f"Missing '{key}' in {file_path}")
 
-    if not lines:
-        raise ValueError(f"CSV file is empty: {file_path}")
+    metadata = dataset["metadata"]
+    if not isinstance(metadata, dict):
+        raise ValueError(f"Invalid metadata in {file_path}")
 
-    rows = [line.split(",") for line in lines]
-    header = [col.strip() for col in rows[0]]
-    data_rows = [[cell.strip() for cell in row] for row in rows[1:]]
+    if metadata.get("units") != "percent":
+        raise ValueError(f"Historical data units must be 'percent' in {file_path}")
 
-    return header, data_rows
-
-
-def _require_columns(header, required_columns, file_path):
-    """
-    Validate required columns and return a name->index mapping.
-    """
-    col_index = {name: idx for idx, name in enumerate(header)}
-
-    missing = [name for name in required_columns if name not in col_index]
-    if missing:
+    if dataset["columns"] != expected_columns:
         raise ValueError(
-            f"Missing required columns in {file_path}: {missing}. "
-            f"Found columns: {header}"
+            f"Invalid columns in {file_path}. Expected {expected_columns}, "
+            f"found {dataset['columns']}"
         )
 
-    return col_index
+    rows = dataset["data"]
+    if not isinstance(rows, list) or not rows:
+        raise ValueError(f"No valid historical data rows in {file_path}")
 
+    years = []
+    rates = []
 
-def load_historical_asset_returns_csv(filename="us_asset_returns_1876_2025.csv"):
-    """
-    Load annual historical asset returns from src/dataFiles/<filename>.
+    for row_num, row in enumerate(rows, start=1):
+        if not isinstance(row, list) or len(row) != len(expected_columns):
+            raise ValueError(f"Invalid column count in data row {row_num} of {file_path}")
 
-    Accepted column names
-    ---------------------
-    Year or year
-    Equity_Return_Pct or equity
-    Bond_Return_Pct or bonds
-    Cash_Return_Pct or cash
-    Real_Estate_Return_Pct or real_estate
+        year = row[0]
+        if type(year) is not int or not 1 <= year <= 9999:
+            raise ValueError(f"Invalid calendar year in data row {row_num} of {file_path}: {year}")
 
-    Notes
-    -----
-    - Percentage values such as 10.5 are converted to decimal 0.105.
-    - Rows are sorted by year ascending.
-    - Duplicate years are rejected.
-    """
-    file_path = get_data_file_path(filename)
-    header, data_rows = _load_csv_rows(file_path)
+        if years and year != years[-1] + 1:
+            raise ValueError(
+                f"Historical years must be consecutive and ascending in {file_path}. "
+                f"Expected {years[-1] + 1}, found {year}"
+            )
 
-    # Accept the real CSV headers you generated, plus simpler aliases.
-    aliases = {
-        "year": ["year", "Year"],
-        "equity": ["equity", "Equity_Return_Pct"],
-        "bonds": ["bonds", "Bond_Return_Pct"],
-        "cash": ["cash", "Cash_Return_Pct"],
-        "real_estate": ["real_estate", "Real_Estate_Return_Pct"],
+        parsed_rates = []
+        for column_index in range(1, len(expected_columns)):
+            column = expected_columns[column_index]
+            value = row[column_index]
+            location = f"{column}, year {year}, in {file_path}"
+
+            if value is None and column == nullable_column:
+                parsed_rates.append(np.nan)
+                continue
+
+            if type(value) not in (int, float):
+                raise ValueError(f"Expected a numeric rate for {location}: {value}")
+
+            try:
+                value = float(value)
+            except OverflowError as exc:
+                raise ValueError(f"Rate exceeds floating-point range for {location}") from exc
+
+            if not np.isfinite(value) or value <= -100.0:
+                raise ValueError(f"Rate must be finite and greater than -100% for {location}: {value}")
+
+            parsed_rates.append(value / 100.0)
+
+        years.append(year)
+        rates.append(parsed_rates)
+
+    expected_coverage = {
+        "first_year": years[0],
+        "last_year": years[-1],
+        "observations": len(years),
     }
 
-    header_index = {name: idx for idx, name in enumerate(header)}
-
-    resolved = {}
-    missing = []
-
-    for logical_name, candidates in aliases.items():
-        found = None
-        for candidate in candidates:
-            if candidate in header_index:
-                found = header_index[candidate]
-                break
-        if found is None:
-            missing.append(f"{logical_name} (accepted: {candidates})")
-        else:
-            resolved[logical_name] = found
-
-    if missing:
-        raise ValueError(
-            f"Missing required columns in {file_path}: {missing}. "
-            f"Found columns: {header}"
-        )
-
-    parsed_rows = []
-
-    for row_num, row in enumerate(data_rows, start=2):
-        try:
-            year = int(row[resolved["year"]])
-            equity = float(row[resolved["equity"]]) / 100.0
-            bonds = float(row[resolved["bonds"]]) / 100.0
-            cash = float(row[resolved["cash"]]) / 100.0
-            real_estate = float(row[resolved["real_estate"]]) / 100.0
-        except IndexError:
+    for key, expected_value in expected_coverage.items():
+        value = metadata.get(key)
+        if type(value) is not int or value != expected_value:
             raise ValueError(
-                f"Row {row_num} in {file_path} does not have enough columns."
-            )
-        except ValueError as e:
-            raise ValueError(
-                f"Invalid numeric value in row {row_num} of {file_path}: {e}"
+                f"Invalid metadata '{key}' in {file_path}. "
+                f"Expected {expected_value}, found {value}"
             )
 
-        parsed_rows.append((year, equity, bonds, cash, real_estate))
+    return (
+        file_path,
+        metadata,
+        np.array(years, dtype=int),
+        np.array(rates, dtype=float),
+    )
 
-    if not parsed_rows:
-        raise ValueError(f"No historical asset return rows found in {file_path}")
 
-    parsed_rows.sort(key=lambda x: x[0])
+def load_historical_asset_returns_json(filename="us_asset_returns.json"):
+    """Load annual asset returns as decimal fractions; missing real estate is NaN."""
+    columns = [
+        "Year",
+        "Equity_Return_Pct",
+        "Bond_Return_Pct",
+        "Cash_Return_Pct",
+        "Real_Estate_Return_Pct",
+    ]
 
-    years = np.array([r[0] for r in parsed_rows], dtype=int)
-
-    if len(np.unique(years)) != len(years):
-        raise ValueError(f"Duplicate years found in historical asset returns file: {file_path}")
-
-    equity = np.array([r[1] for r in parsed_rows], dtype=float)
-    bonds = np.array([r[2] for r in parsed_rows], dtype=float)
-    cash = np.array([r[3] for r in parsed_rows], dtype=float)
-    real_estate = np.array([r[4] for r in parsed_rows], dtype=float)
+    file_path, metadata, years, rates = _load_historical_json(
+        filename, columns, nullable_column="Real_Estate_Return_Pct"
+    )
 
     return {
         "file_path": file_path,
         "years": years,
-        "eq": equity,
-        "bd": bonds,
-        "cs": cash,
-        "re": real_estate,
+        "eq": rates[:, 0],
+        "bd": rates[:, 1],
+        "cs": rates[:, 2],
+        "re": rates[:, 3],
         "num_years": len(years),
+        "metadata": metadata,
     }
 
 
-def load_historical_inflation_csv(filename="us_inflation_1876_2025_real.csv"):
-    """
-    Load annual historical inflation data from src/dataFiles/<filename>.
+def load_historical_inflation_json(filename="us_inflation.json"):
+    """Load annual inflation rates as decimal fractions."""
+    columns = ["Year", "Inflation_Rate_Pct"]
 
-    Accepted column names
-    ---------------------
-    Year or year
-    Inflation_Rate_Pct or inflation
-
-    Notes
-    -----
-    - Values are expected to be annual percentage inflation rates.
-    - Returned inflation array is converted to decimal form.
-    - Rows are sorted by year ascending.
-    - Duplicate years are rejected.
-    """
-    file_path = get_data_file_path(filename)
-    header, data_rows = _load_csv_rows(file_path)
-
-    aliases = {
-        "year": ["year", "Year"],
-        "inflation": ["inflation", "Inflation_Rate_Pct"],
-    }
-
-    header_index = {name: idx for idx, name in enumerate(header)}
-
-    resolved = {}
-    missing = []
-
-    for logical_name, candidates in aliases.items():
-        found = None
-        for candidate in candidates:
-            if candidate in header_index:
-                found = header_index[candidate]
-                break
-        if found is None:
-            missing.append(f"{logical_name} (accepted: {candidates})")
-        else:
-            resolved[logical_name] = found
-
-    if missing:
-        raise ValueError(
-            f"Missing required columns in {file_path}: {missing}. "
-            f"Found columns: {header}"
-        )
-
-    parsed_rows = []
-
-    for row_num, row in enumerate(data_rows, start=2):
-        try:
-            year = int(row[resolved["year"]])
-            inflation = float(row[resolved["inflation"]]) / 100.0
-        except IndexError:
-            raise ValueError(
-                f"Row {row_num} in {file_path} does not have enough columns."
-            )
-        except ValueError as e:
-            raise ValueError(
-                f"Invalid numeric value in row {row_num} of {file_path}: {e}"
-            )
-
-        parsed_rows.append((year, inflation))
-
-    if not parsed_rows:
-        raise ValueError(f"No historical inflation rows found in {file_path}")
-
-    parsed_rows.sort(key=lambda x: x[0])
-
-    years = np.array([r[0] for r in parsed_rows], dtype=int)
-
-    if len(np.unique(years)) != len(years):
-        raise ValueError(f"Duplicate years found in historical inflation file: {file_path}")
-
-    inflation = np.array([r[1] for r in parsed_rows], dtype=float)
+    file_path, metadata, years, rates = _load_historical_json(filename, columns)
 
     return {
         "file_path": file_path,
         "years": years,
-        "inflation": inflation,
+        "inflation": rates[:, 0],
         "num_years": len(years),
+        "metadata": metadata,
     }
 
 

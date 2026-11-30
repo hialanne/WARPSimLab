@@ -437,9 +437,10 @@ def _render_historical_window_risk_visualization(
     <h2>Historical-Window Risk Visualization</h2>
 
     <p class="section-intro">
-        These charts compare how the modeled portfolio would have behaved
-        across the same rolling historical market windows under three asset
+        These charts compare historical portfolio outcomes under three asset
         allocations centered on the household's current allocation.
+        The current allocation uses all available historical windows.
+        Comparison allocations use every second valid historical starting year.
     </p>
 
     <div class="allocation-risk-primary">

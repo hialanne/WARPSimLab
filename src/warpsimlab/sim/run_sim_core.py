@@ -17,6 +17,7 @@ from .engines import (
     diagnosticEngine,
 )
 
+from dataclasses import replace
 from .run_sim_core_expenses import simulate_expense_year
 from .run_sim_core_withdrawals import simulate_withdrawal_year
 
@@ -186,6 +187,11 @@ def simulate_yearly_portfolios(
     #print("DEBUG inflation_delta:", sim_config.inflation_delta)
 
     #print('num_sims: '+str(num_sims))
+
+    # Risk analysis measures investable portfolio assets only.
+    if sim_config.results_mode == "risk_analysis" and sim_config.sim_type == "portfolio_sim":
+        sim_config = replace(sim_config, include_realestate=False)
+
     run_context = RunContext()
     years_to_simulate = sim_config.years_to_simulate
     second_person_enabled = sim_config.second_person_enabled

@@ -9,8 +9,8 @@ a = Analysis(
     binaries=[],
     datas=[
         ('src/warpsimlab/dataFiles/financialMarketHistory.json', 'dataFiles'),
-        ('src/warpsimlab/dataFiles/us_asset_returns_1876_2025.csv', 'dataFiles'),
-        ('src/warpsimlab/dataFiles/us_inflation_1876_2025_real.csv', 'dataFiles'),
+        ('src/warpsimlab/dataFiles/us_asset_returns.json', 'dataFiles'),
+        ('src/warpsimlab/dataFiles/us_inflation.json', 'dataFiles'),
         ('src/warpsimlab/docs/getting_started.pdf', 'docs'),
         ('src/warpsimlab/docs/getting_started_advanced.pdf', 'docs'),
         ('src/warpsimlab/docs/faq.pdf', 'docs'),

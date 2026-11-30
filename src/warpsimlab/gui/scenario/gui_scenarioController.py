@@ -621,6 +621,13 @@ class ScenarioController(ScalableClientMixin):
         self.window.focus_set()
 
 
+    def _update_include_realestate_visibility(self):
+        if self.plot_style == SCENARIO_PLOT_STYLE_HISTORICAL_RISK:
+            self.include_realestate_cb.configure(state="disabled")
+        else:
+            self.include_realestate_cb.configure(state="normal")
+
+
     def _on_plot_style_dropdown_selected(self, event=None):
         if self.plot_style_var is None:
             return
@@ -631,6 +638,7 @@ class ScenarioController(ScalableClientMixin):
             return
 
         self.plot_style = selected_plot_style
+        self._update_include_realestate_visibility()
         self.plot_style_dropdown.selection_clear()
         self.window.focus_set()
 
@@ -812,6 +820,7 @@ class ScenarioController(ScalableClientMixin):
             command=self.schedule_update, style="Scenario.TCheckbutton"
         )
         self.include_realestate_cb.grid(row=6, column=0, sticky="w")
+        self._update_include_realestate_visibility()
 
         self.adjust_infl_delta_cb = ttk.Checkbutton(
             controls_frame, text="Real Returns (Inflation Adjusted)",
