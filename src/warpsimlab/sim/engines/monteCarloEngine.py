@@ -1,27 +1,45 @@
-from src.warpsimlab.sim.simulationObject import RunContext
-
 # monteCarloEngine.py
 
 import numpy as np
-import copy
 
-from . import diagnosticEngine
-
+from src.warpsimlab.sim.simulationObject import RunContext
 from src.warpsimlab.utils.io_utils import (
     load_historical_asset_returns_json,
     load_historical_inflation_json,
 )
+from src.warpsimlab.utils.market_statistics import adjust_annual_rates
+
+from . import diagnosticEngine
 
 
 MONTE_CARLO_SEED = 12345
 
+
+def _adjust_historical_rates(rates, selected_indices, adjustment, series):
+    """Adjust only the annual observations used by the selected windows."""
+    if adjustment == 0.0:
+        return rates
+
+    selected_rates = []
+
+    for index in selected_indices:
+        selected_rates.append(rates[index])
+
+    adjusted_rates = adjust_annual_rates(selected_rates, adjustment, series)
+    result = rates.copy()
+
+    for position, index in enumerate(selected_indices):
+        result[index] = adjusted_rates[position]
+
+    return result
+
+
 def _prepare_historical_window_data(sim_config, run_context=None):
     """
-    Load and cache historical asset return arrays plus matching historical
-    inflation arrays and valid rolling-window start indices for the configured
-    simulation length.
+    Prepare historical asset returns, inflation and rolling-window indices.
 
-    RunContext owns the loaded arrays, filtered source offsets and window count.
+    Apply market adjustments to the annual observations required by the
+    selected windows without modifying the original historical data.
     """
     if run_context is None:
         run_context = RunContext()
@@ -38,11 +56,7 @@ def _prepare_historical_window_data(sim_config, run_context=None):
     inflation = np.asarray(infl["inflation"], dtype=float)
 
     if len(years) != len(infl_years) or not np.array_equal(years, infl_years):
-        raise ValueError(
-            "Historical asset return years and historical inflation years must match exactly. "
-            f"Returns years: {years[0]}..{years[-1]} ({len(years)} rows), "
-            f"Inflation years: {infl_years[0]}..{infl_years[-1]} ({len(infl_years)} rows)"
-        )
+        raise ValueError("Historical asset return years and historical inflation years must match exactly.")
 
     n_years = len(years)
     window_len = int(sim_config.years_to_simulate)
@@ -57,62 +71,22 @@ def _prepare_historical_window_data(sim_config, run_context=None):
             f"Need at least as many historical years as the simulation horizon."
         )
 
-    if getattr(sim_config, "historical_window_mode", "rolling_overlapping_all") != "rolling_overlapping_all":
-        raise ValueError(
-            f"Unsupported historical_window_mode: {sim_config.historical_window_mode}"
-        )
+    if sim_config.historical_window_mode != "rolling_overlapping_all":
+        raise ValueError(f"Unsupported historical_window_mode: {sim_config.historical_window_mode}")
 
-    # Overlapping rolling windows:
-    # for N years of data and window length W, valid start indices are 0..N-W
-    start_indices = np.arange(
-        0,
-        n_years - window_len + 1,
-        dtype=int,
-    )
+    # For N years of data and window length W, valid start indices are 0..N-W.
+    start_indices = np.arange(0, n_years - window_len + 1, dtype=int)
 
-    historical_start_year = getattr(
-        sim_config,
-        "historical_window_start_year",
-        None,
-    )
-
-    historical_stop_year = getattr(
-        sim_config,
-        "historical_window_stop_year",
-        None,
-    )
-
-    historical_stride = getattr(
-        sim_config,
-        "historical_window_stride",
-        1,
-    )
-
-    if historical_stride is None:
-        historical_stride = 1
-
-    historical_stride = int(historical_stride)
+    historical_start_year = sim_config.historical_window_start_year
+    historical_stop_year = sim_config.historical_window_stop_year
+    historical_stride = sim_config.historical_window_stride
 
     if historical_stride < 1:
-        raise ValueError(
-            "historical_window_stride must be >= 1"
-        )
+        raise ValueError("historical_window_stride must be >= 1")
 
-    if historical_start_year is not None:
-        historical_start_year = int(historical_start_year)
-
-    if historical_stop_year is not None:
-        historical_stop_year = int(historical_stop_year)
-
-    if (
-        historical_start_year is not None
-        and historical_stop_year is not None
-        and historical_start_year > historical_stop_year
-    ):
-        raise ValueError(
-            "historical_window_start_year must be <= "
-            "historical_window_stop_year"
-        )
+    if historical_start_year is not None and historical_stop_year is not None:
+        if historical_start_year > historical_stop_year:
+            raise ValueError("historical_window_start_year must be <= historical_window_stop_year")
 
     if historical_start_year is not None:
         filtered_indices = []
@@ -136,6 +110,27 @@ def _prepare_historical_window_data(sim_config, run_context=None):
             "the configured horizon and historical-window selection."
         )
 
+    # Identify the annual observations actually used by the selected windows.
+    used_indices = set()
+
+    for start_index in start_indices:
+        for index in range(start_index, start_index + window_len):
+            used_indices.add(index)
+
+    selected_indices = sorted(used_indices)
+
+    adjustments = sim_config.market_period_selection["adjustments"]
+
+    # Market adjustments are expressed in percentage points.
+    eq = _adjust_historical_rates(eq, selected_indices, adjustments["equities"], "equities")
+    bd = _adjust_historical_rates(bd, selected_indices, adjustments["bonds"], "bonds")
+    cs = _adjust_historical_rates(cs, selected_indices, adjustments["cash"], "cash")
+
+    # Scenario Explorer inflation_delta is expressed as a decimal fraction.
+    inflation_adjustment = adjustments["inflation"] + sim_config.inflation_delta * 100.0
+
+    inflation = _adjust_historical_rates(inflation, selected_indices, inflation_adjustment, "inflation")
+
     run_context.hist_years = years
     run_context.hist_eq = eq
     run_context.hist_bd = bd
@@ -145,42 +140,66 @@ def _prepare_historical_window_data(sim_config, run_context=None):
     run_context.hist_num_windows = int(len(start_indices))
 
 
+def _get_monte_carlo_correlation_matrix(sim_config):
+    """Extract the equities, bonds and cash correlation submatrix."""
+    correlation = sim_config.market_period_selection["correlation"]
+    series_order = correlation["series_order"]
+    matrix = correlation["matrix"]
+
+    indices = []
+
+    for series in ("equities", "bonds", "cash"):
+        indices.append(series_order.index(series))
+
+    submatrix = []
+
+    for row_index in indices:
+        row = []
+        for column_index in indices:
+            row.append(matrix[row_index][column_index])
+        submatrix.append(row)
+
+    return np.array(submatrix, dtype=float)
+
+
+def build_covariance_matrix(std_devs, corr_matrix):
+    """Construct a covariance matrix from standard deviations and correlations."""
+    std_diag = np.diag(std_devs)
+    return std_diag @ corr_matrix @ std_diag
+
+
 def prepare_market_path_sampling(sim_config, run_context=None):
     """
-    Precompute market-path data once per run.
+    Prepare market assumptions once per simulation run.
 
-    Return the supplied or newly created RunContext; pass it explicitly to path generation.
+    Deterministic simulations use geometric means.
+    Monte Carlo simulations use arithmetic means, sample standard
+    deviations and empirical correlations.
+    Historical Windows use adjusted annual historical observations.
 
-    For Monte Carlo path-based annual sampling, this stores:
-      - run_context.mc_means
-      - run_context.mc_std_devs
-      - run_context.mc_cov_matrix
-      - run_context.mc_cholesky
-
-    For rolling historical windows, this stores:
-      - run_context.hist_years
-      - run_context.hist_eq
-      - run_context.hist_bd
-      - run_context.hist_cs
-      - run_context.hist_window_start_indices
-      - run_context.hist_num_windows
+    All execution rates are expressed as decimal fractions.
     """
-
     if run_context is None:
         run_context = RunContext()
+
+    statistics = sim_config.market_period_selection["statistics"]
+
+    run_context.deterministic_eq_return = statistics["equities"]["geometric_mean"] / 100.0
+    run_context.deterministic_bd_return = statistics["bonds"]["geometric_mean"] / 100.0
+    run_context.deterministic_cs_return = statistics["cash"]["geometric_mean"] / 100.0
+    run_context.deterministic_re_return = statistics["real_estate"]["geometric_mean"] / 100.0
+
+    run_context.constant_inflation_rate = statistics["inflation"]["geometric_mean"] / 100.0 + sim_config.inflation_delta
+
+    # Reset Monte Carlo preparation.
     run_context.mc_seed = MONTE_CARLO_SEED
-
-    run_context.mc_rng = np.random.default_rng(MONTE_CARLO_SEED)
-
-    # --- reset Monte Carlo caches ---
-    run_context.mc_means = np.array([sim_config.eq_mean, sim_config.bd_mean, sim_config.cs_mean, sim_config.re_mean], dtype=float)
-
-    run_context.mc_std_devs = np.array([sim_config.eq_std, sim_config.bd_std, sim_config.cs_std, sim_config.re_std], dtype=float)
-
+    run_context.mc_rng = None
+    run_context.mc_means = None
+    run_context.mc_std_devs = None
     run_context.mc_cov_matrix = None
     run_context.mc_cholesky = None
 
-    # --- reset historical caches ---
+    # Reset historical preparation.
     run_context.hist_years = None
     run_context.hist_eq = None
     run_context.hist_bd = None
@@ -189,34 +208,43 @@ def prepare_market_path_sampling(sim_config, run_context=None):
     run_context.hist_window_start_indices = None
     run_context.hist_num_windows = 0
 
-    is_monte_carlo = (
+    is_risk_analysis = (
         sim_config.results_mode == "risk_analysis"
         and sim_config.sim_type == "portfolio_sim"
     )
 
-    if not is_monte_carlo:
+    if not is_risk_analysis:
         return run_context
 
-    mode = getattr(sim_config, "risk_analysis_mode", "monte_carlo")
+    mode = sim_config.risk_analysis_mode
 
     if mode == "monte_carlo":
-        use_correlated = bool(getattr(sim_config, "use_correlated_returns", True))
-        if not use_correlated:
-            return run_context
+        run_context.mc_rng = np.random.default_rng(MONTE_CARLO_SEED)
 
-        corr_matrix = np.asarray(sim_config.return_correlation_matrix, dtype=float)
+        run_context.mc_means = np.array([
+            statistics["equities"]["arithmetic_mean"],
+            statistics["bonds"]["arithmetic_mean"],
+            statistics["cash"]["arithmetic_mean"],
+        ], dtype=float) / 100.0
 
-        run_context.mc_cov_matrix = build_covariance_matrix(run_context.mc_std_devs, corr_matrix)
-        run_context.mc_cholesky = build_covariance_factor(run_context.mc_cov_matrix)
+        run_context.mc_std_devs = np.array([
+            statistics["equities"]["standard_deviation"],
+            statistics["bonds"]["standard_deviation"],
+            statistics["cash"]["standard_deviation"],
+        ], dtype=float) / 100.0
+
+        if sim_config.use_correlated_returns:
+            corr_matrix = _get_monte_carlo_correlation_matrix(sim_config)
+            run_context.mc_cov_matrix = build_covariance_matrix(run_context.mc_std_devs, corr_matrix)
+            run_context.mc_cholesky = np.linalg.cholesky(run_context.mc_cov_matrix)
+
         return run_context
 
     if mode == "historical_windows":
         _prepare_historical_window_data(sim_config, run_context=run_context)
         return run_context
 
-
     raise ValueError(f"Unsupported risk_analysis_mode: {mode}")
-
 
 
 def _sequence_risk_length_to_years(length_label):
@@ -230,13 +258,10 @@ def _sequence_risk_length_to_years(length_label):
 
 def _sequence_risk_depth_to_base_shocks(depth_label):
     """
-    Returns per-asset shocked annual returns for the peak downturn year.
+    Return per-asset shocked annual returns for the peak downturn year.
 
-    These values REPLACE the original sampled annual returns in the
-    affected window.
-
-    Cash is intentionally left unchanged by this function. The caller
-    should preserve original cash returns.
+    These values replace the original returns in the affected window.
+    Cash returns remain unchanged.
     """
     mapping = {
         "Mild": {
@@ -259,9 +284,7 @@ def _sequence_risk_depth_to_base_shocks(depth_label):
 
 
 def _sequence_risk_profile_for_length(length_label):
-    """
-    Front-loaded severity profile.
-    """
+    """Return the front-loaded severity profile."""
     mapping = {
         "Short":  [1.00],
         "Medium": [1.00, 0.60, 0.20],
@@ -270,24 +293,15 @@ def _sequence_risk_profile_for_length(length_label):
     return mapping.get(length_label, mapping["Medium"])
 
 
-def _resolve_sequence_risk_start_year(
-    *,
-    sim_config,
-    years_to_simulate,
-    withdrawal_start_year,
-):
+def _resolve_sequence_risk_start_year(*, sim_config, years_to_simulate, withdrawal_start_year):
     """
-    Returns the simulation-year index (1..years_to_simulate) where the
-    downturn starts.
+    Return the simulation-year index where the downturn starts.
 
-    Option B anchor:
-    - Early/Mid/Late are anchored to the first withdrawal year.
-    - Custom is anchored to the first withdrawal year plus user offset.
-
-    If no valid withdrawal start year is available, fall back to year 1.
+    Early, Mid and Late are anchored to the first withdrawal year.
+    Custom uses the first withdrawal year plus the user offset.
     """
-    timing = getattr(sim_config, "sequence_risk_timing", "None")
-    offset = int(getattr(sim_config, "sequence_risk_start_year_offset", 0) or 0)
+    timing = sim_config.sequence_risk_timing
+    offset = int(sim_config.sequence_risk_start_year_offset or 0)
 
     anchor_year = withdrawal_start_year if withdrawal_start_year is not None else 1
     anchor_year = max(1, min(int(anchor_year), int(years_to_simulate)))
@@ -298,48 +312,29 @@ def _resolve_sequence_risk_start_year(
         start_year = anchor_year
 
     elif timing == "Mid-retirement downturn":
-        # roughly halfway through withdrawal phase
         start_year = anchor_year + int(round((remaining_years - 1) * 0.50))
 
     elif timing == "Late downturn":
-        # roughly 75% into withdrawal phase
         start_year = anchor_year + int(round((remaining_years - 1) * 0.75))
 
     elif timing == "Custom":
         start_year = anchor_year + offset
 
     else:
-        # Covers "None" and any unknown value
         return None
 
     start_year = max(1, min(int(start_year), int(years_to_simulate)))
     return start_year
 
 
-def apply_sequence_risk_overlay(
-    market_path,
-    sim_config,
-    years_to_simulate,
-    withdrawal_start_year,
-):
+def apply_sequence_risk_overlay(market_path, sim_config, years_to_simulate, withdrawal_start_year):
     """
-    Applies a sequence-risk downturn window to an already-generated market path.
+    Apply a sequence-risk downturn to an already-generated market path.
 
-    Returns
-    -------
-    (adjusted_market_path, metadata_dict)
-
-    metadata_dict keys:
-      - enabled
-      - applied
-      - start_year
-      - end_year
-      - length_years
-      - timing
-      - depth
+    Return the adjusted market path and sequence-risk metadata.
     """
-    enabled = bool(getattr(sim_config, "sequence_risk_enabled", False))
-    timing = getattr(sim_config, "sequence_risk_timing", "None")
+    enabled = sim_config.sequence_risk_enabled
+    timing = sim_config.sequence_risk_timing
 
     metadata = {
         "enabled": enabled,
@@ -348,7 +343,7 @@ def apply_sequence_risk_overlay(
         "end_year": None,
         "length_years": 0,
         "timing": timing,
-        "depth": getattr(sim_config, "sequence_risk_depth", "Moderate"),
+        "depth": sim_config.sequence_risk_depth,
     }
 
     if not enabled or timing == "None":
@@ -363,12 +358,9 @@ def apply_sequence_risk_overlay(
     if start_year is None:
         return market_path, metadata
 
-    length_label = getattr(sim_config, "sequence_risk_length", "Medium")
-    length_years = _sequence_risk_length_to_years(length_label)
+    length_label = sim_config.sequence_risk_length
     profile = _sequence_risk_profile_for_length(length_label)
-    base_shocks = _sequence_risk_depth_to_base_shocks(
-        getattr(sim_config, "sequence_risk_depth", "Moderate")
-    )
+    base_shocks = _sequence_risk_depth_to_base_shocks(sim_config.sequence_risk_depth)
 
     adjusted = {
         "eq": np.array(market_path["eq"], copy=True),
@@ -377,19 +369,24 @@ def apply_sequence_risk_overlay(
         "re": np.array(market_path["re"], copy=True),
     }
 
+    is_risk_analysis = (
+        sim_config.results_mode == "risk_analysis"
+        and sim_config.sim_type == "portfolio_sim"
+    )
+
     last_year_applied = None
 
     for i, scale in enumerate(profile):
         year = start_year + i
+
         if year > years_to_simulate:
             break
 
         adjusted["eq"][year] = base_shocks["eq"] * scale
         adjusted["bd"][year] = base_shocks["bd"] * scale
-        adjusted["re"][year] = base_shocks["re"] * scale
 
-        # Preserve original cash return
-        adjusted["cs"][year] = market_path["cs"][year]
+        if sim_config.include_realestate and not is_risk_analysis:
+            adjusted["re"][year] = base_shocks["re"] * scale
 
         last_year_applied = year
 
@@ -405,26 +402,24 @@ def apply_sequence_risk_overlay(
 
 
 def _build_historical_market_path(sim_config, years_to_simulate, sim_index, run_context=None):
-    """
-    Build one market path from the cached historical rolling windows.
-
-    Parameters
-    ----------
-    sim_index : int
-        Zero-based simulation index. In rolling historical mode, each sim_index
-        maps to one overlapping historical window.
-    """
+    """Build one market path from the prepared historical rolling windows."""
     if run_context is None:
         run_context = RunContext()
+
     if sim_index is None:
-        raise ValueError(
-            "sim_index is required for historical_windows mode"
-        )
+        raise ValueError("sim_index is required for historical_windows mode")
 
     if run_context.hist_window_start_indices is None or run_context.hist_num_windows <= 0:
-        diagnosticEngine.raise_internal_error("Historical rolling-window data not prepared before market-path generation.", sim_config,
-                                              context={"sim_index": sim_index, "years_to_simulate": years_to_simulate,
-                                                       "hist_num_windows": run_context.hist_num_windows}, run_context=run_context)
+        diagnosticEngine.raise_internal_error(
+            "Historical rolling-window data not prepared before market-path generation.",
+            sim_config,
+            context={
+                "sim_index": sim_index,
+                "years_to_simulate": years_to_simulate,
+                "hist_num_windows": run_context.hist_num_windows,
+            },
+            run_context=run_context,
+        )
 
     sim_index = int(sim_index)
 
@@ -448,309 +443,136 @@ def _build_historical_market_path(sim_config, years_to_simulate, sim_index, run_
 
 def build_historical_inflation_rate_path(sim_config, years_to_simulate, sim_index, run_context=None):
     """
-    Returns annual inflation rates aligned to the selected historical window.
+    Return adjusted annual inflation rates for the selected historical window.
 
-    Index 0 is 0.0 so year indexing aligns with simulation year indexing.
+    Index 0 is unused. All adjustments were applied during run preparation.
     """
     if run_context is None:
         run_context = RunContext()
+
     if sim_index is None:
         raise ValueError("sim_index is required for historical_windows mode")
 
     if run_context.hist_window_start_indices is None or run_context.hist_num_windows <= 0:
-        diagnosticEngine.raise_internal_error("Historical rolling-window data not prepared before inflation-path generation.", sim_config,
-                                              context={"sim_index": sim_index, "years_to_simulate": years_to_simulate,
-                                                       "hist_num_windows": run_context.hist_num_windows}, run_context=run_context)
+        diagnosticEngine.raise_internal_error(
+            "Historical rolling-window data not prepared before inflation-path generation.",
+            sim_config,
+            context={
+                "sim_index": sim_index,
+                "years_to_simulate": years_to_simulate,
+                "hist_num_windows": run_context.hist_num_windows,
+            },
+            run_context=run_context,
+        )
 
     sim_index = int(sim_index)
 
     if sim_index < 0 or sim_index >= run_context.hist_num_windows:
-        raise IndexError(f'Historical sim_index {sim_index} is out of range for {run_context.hist_num_windows} available rolling windows.')
+        raise IndexError(f"Historical sim_index {sim_index} is out of range for {run_context.hist_num_windows} available rolling windows.")
 
     start_idx = int(run_context.hist_window_start_indices[sim_index])
     end_idx = start_idx + int(years_to_simulate)
 
     inflation_rates = np.zeros(years_to_simulate + 1, dtype=float)
-    inflation_rates[1:] = run_context.hist_inflation[start_idx:end_idx] + sim_config.inflation_delta
+    inflation_rates[1:] = run_context.hist_inflation[start_idx:end_idx]
 
     return inflation_rates
 
 
 def build_historical_inflation_factor_path(sim_config, years_to_simulate, sim_index, run_context=None):
-    """
-    Returns cumulative inflation factors aligned to the selected historical window.
-
-    factor[0] = 1.0
-    factor[1] = 1 + inflation_year_1
-    factor[2] = (1 + inflation_year_1) * (1 + inflation_year_2)
-    etc.
-    """
+    """Return cumulative inflation factors for the selected historical window."""
     if run_context is None:
         run_context = RunContext()
-    inflation_rates = build_historical_inflation_rate_path(
-        sim_config=sim_config,
-        years_to_simulate=years_to_simulate,
-        sim_index=sim_index, run_context=run_context)
+
+    inflation_rates = build_historical_inflation_rate_path(sim_config, years_to_simulate, sim_index, run_context=run_context)
 
     factors = np.ones(years_to_simulate + 1, dtype=float)
+
     for year in range(1, years_to_simulate + 1):
         factors[year] = factors[year - 1] * (1.0 + inflation_rates[year])
 
     return factors
 
 
+def _sample_monte_carlo_returns(years_to_simulate, use_correlated, run_context):
+    """Sample annual three-asset return vectors and reject impossible returns."""
+    means = run_context.mc_means
+    std_devs = run_context.mc_std_devs
+    rng = run_context.mc_rng
+
+    if use_correlated:
+        chol = run_context.mc_cholesky
+        z = rng.normal(size=(years_to_simulate, 3))
+        draws = z @ chol.T + means
+    else:
+        draws = rng.normal(loc=means, scale=std_devs, size=(years_to_simulate, 3))
+
+    # Reject and resample the entire annual vector if any return is below -100%.
+    for year in range(years_to_simulate):
+        while draws[year, 0] < -1.0 or draws[year, 1] < -1.0 or draws[year, 2] < -1.0:
+            if use_correlated:
+                z = rng.normal(size=3)
+                draws[year] = chol @ z + means
+            else:
+                draws[year] = rng.normal(loc=means, scale=std_devs)
+
+    return draws
+
+
 def generate_market_path(sim_config, years_to_simulate, sim_index=None, run_context=None):
     """
-    Generate a sequence of yearly market returns for one simulation path.
+    Generate yearly market returns for one simulation path.
 
-    Returns
-    -------
-    dict
-        {
-            "eq": np.ndarray shape (years_to_simulate + 1,),
-            "bd": np.ndarray shape (years_to_simulate + 1,),
-            "cs": np.ndarray shape (years_to_simulate + 1,),
-            "re": np.ndarray shape (years_to_simulate + 1,),
-        }
-
-    Index 0 is unused for returns so that path[year] lines up naturally
-    with simulation year indexing where year 0 is the initial state.
+    Index 0 is unused so the return arrays align with simulation year indices.
+    Real estate is excluded from Monte Carlo and Historical Windows.
     """
-
     if run_context is None:
         run_context = RunContext()
+
     eq = np.zeros(years_to_simulate + 1)
     bd = np.zeros(years_to_simulate + 1)
     cs = np.zeros(years_to_simulate + 1)
     re = np.zeros(years_to_simulate + 1)
 
-    is_monte_carlo = (
+    is_risk_analysis = (
         sim_config.results_mode == "risk_analysis"
         and sim_config.sim_type == "portfolio_sim"
     )
 
-    if not is_monte_carlo:
-        eq[1:] = sim_config.eq_mean
-        bd[1:] = sim_config.bd_mean
-        cs[1:] = sim_config.cs_mean
-        re[1:] = sim_config.re_mean
+    if not is_risk_analysis:
+        eq[1:] = run_context.deterministic_eq_return
+        bd[1:] = run_context.deterministic_bd_return
+        cs[1:] = run_context.deterministic_cs_return
+        re[1:] = run_context.deterministic_re_return
+
         return {"eq": eq, "bd": bd, "cs": cs, "re": re}
 
-    mode = getattr(sim_config, "risk_analysis_mode", "monte_carlo")
+    mode = sim_config.risk_analysis_mode
 
     if mode == "monte_carlo":
-        use_correlated = bool(getattr(sim_config, "use_correlated_returns", True))
+        if run_context.mc_means is None or run_context.mc_std_devs is None:
+            diagnosticEngine.raise_internal_error(
+                "Monte Carlo sampling data not prepared before market-path generation.",
+                sim_config,
+                run_context=run_context,
+            )
 
-        means = run_context.mc_means
-        std_devs = run_context.mc_std_devs
+        if sim_config.use_correlated_returns and run_context.mc_cholesky is None:
+            diagnosticEngine.raise_internal_error(
+                "Cholesky factor not prepared before correlated market-path generation.",
+                sim_config,
+                run_context=run_context,
+            )
 
-        if means is None or std_devs is None:
-            diagnosticEngine.raise_internal_error("Monte Carlo sampling data not prepared before market-path generation.", sim_config,
-                                                  context={"means_is_none": means is None, "std_devs_is_none": std_devs is None,
-                                                           "years_to_simulate": years_to_simulate, "sim_index": sim_index}, run_context=run_context)
-
-        if use_correlated:
-            chol = run_context.mc_cholesky
-            if chol is None:
-                diagnosticEngine.raise_internal_error("Cholesky factor not prepared before correlated market-path generation.", sim_config,
-                                                      context={"years_to_simulate": years_to_simulate, "sim_index": sim_index}, run_context=run_context)
-
-            rng = run_context.mc_rng
-            z = rng.normal(size=(years_to_simulate, 4))
-            draws = z @ chol.T + means
-        else:
-            rng = run_context.mc_rng
-
-            draws = np.column_stack([
-                rng.normal(
-                    sim_config.eq_mean,
-                    sim_config.eq_std,
-                    years_to_simulate
-                ),
-                rng.normal(
-                    sim_config.bd_mean,
-                    sim_config.bd_std,
-                    years_to_simulate
-                ),
-                rng.normal(
-                    sim_config.cs_mean,
-                    sim_config.cs_std,
-                    years_to_simulate
-                ),
-                rng.normal(
-                    sim_config.re_mean,
-                    sim_config.re_std,
-                    years_to_simulate
-                ),
-            ])
+        draws = _sample_monte_carlo_returns(years_to_simulate, sim_config.use_correlated_returns, run_context)
 
         eq[1:] = draws[:, 0]
         bd[1:] = draws[:, 1]
         cs[1:] = draws[:, 2]
-        re[1:] = draws[:, 3]
 
         return {"eq": eq, "bd": bd, "cs": cs, "re": re}
 
-    elif mode == "independentAnnualSampling":
-        # Keep this mode intact. The yearly loop may sample per-year elsewhere;
-        # these arrays remain placeholders for interface compatibility.
-        eq[1:] = np.nan
-        bd[1:] = np.nan
-        cs[1:] = np.nan
-        re[1:] = np.nan
-        return {"eq": eq, "bd": bd, "cs": cs, "re": re}
+    if mode == "historical_windows":
+        return _build_historical_market_path(sim_config, years_to_simulate, sim_index, run_context=run_context)
 
-    elif mode == "historical_windows":
-        return _build_historical_market_path(
-            sim_config=sim_config,
-            years_to_simulate=years_to_simulate,
-            sim_index=sim_index, run_context=run_context)
-
-    else:
-        raise ValueError(
-            f"Unsupported risk_analysis_mode: {mode}"
-        )
-
-
-def validate_correlation_matrix(corr_matrix, atol=1e-10):
-    """
-    Validate that a correlation matrix is usable for multivariate sampling.
-
-    Requirements:
-      - shape is (4, 4)
-      - symmetric
-      - diagonal entries are 1
-      - all values are in [-1, 1]
-      - positive semidefinite
-    """
-    corr_matrix = np.asarray(corr_matrix, dtype=float)
-
-    if corr_matrix.shape != (4, 4):
-        raise ValueError(f"Correlation matrix must be shape (4, 4), got {corr_matrix.shape}")
-
-    if not np.allclose(corr_matrix, corr_matrix.T, atol=atol):
-        raise ValueError("Correlation matrix must be symmetric")
-
-    if not np.allclose(np.diag(corr_matrix), 1.0, atol=atol):
-        raise ValueError("Correlation matrix diagonal must be all 1.0")
-
-    if np.any(corr_matrix < -1.0 - atol) or np.any(corr_matrix > 1.0 + atol):
-        raise ValueError("Correlation matrix entries must be between -1 and 1")
-
-    eigvals = np.linalg.eigvalsh(corr_matrix)
-    if np.min(eigvals) < -1e-8:
-        raise ValueError(
-            "Correlation matrix must be positive semidefinite. "
-            f"Minimum eigenvalue was {np.min(eigvals):.12f}"
-        )
-
-
-def build_covariance_factor(cov_matrix, atol=1e-12):
-    """
-    Build a matrix factor for correlated sampling from a positive
-    semidefinite covariance matrix.
-
-    Unlike np.linalg.cholesky(), this supports singular covariance matrices,
-    including configurations where one or more asset classes have zero
-    standard deviation.
-
-    Returns
-    -------
-    np.ndarray
-        Factor F such that F @ F.T approximately equals cov_matrix.
-    """
-    cov_matrix = np.asarray(cov_matrix, dtype=float)
-
-    eigvals, eigvecs = np.linalg.eigh(cov_matrix)
-
-    if np.min(eigvals) < -atol:
-        raise ValueError(
-            "Covariance matrix must be positive semidefinite. "
-            f"Minimum eigenvalue was {np.min(eigvals):.12f}"
-        )
-
-    eigvals = np.clip(eigvals, 0.0, None)
-
-    factor = eigvecs @ np.diag(np.sqrt(eigvals))
-
-    # A zero-variance asset must have no random component. Eigenvalue
-    # decomposition of a singular covariance matrix can otherwise leave tiny,
-    # platform-dependent floating-point values in that asset's factor row.
-    zero_variance_rows = np.isclose(
-        np.diag(cov_matrix),
-        0.0,
-        atol=atol,
-        rtol=0.0,
-    )
-    factor[zero_variance_rows, :] = 0.0
-
-    return factor
-
-
-def build_covariance_matrix(std_devs, corr_matrix):
-    """
-    Convert per-asset standard deviations + correlation matrix
-    into a covariance matrix.
-
-    cov = D @ corr @ D
-    where D = diag(std_devs)
-    """
-    std_devs = np.asarray(std_devs, dtype=float)
-    corr_matrix = np.asarray(corr_matrix, dtype=float)
-
-    if std_devs.shape != (4,):
-        raise ValueError(f"std_devs must have shape (4,), got {std_devs.shape}")
-
-    validate_correlation_matrix(corr_matrix)
-
-    std_diag = np.diag(std_devs)
-    cov_matrix = std_diag @ corr_matrix @ std_diag
-
-    # mild symmetry cleanup for floating-point noise
-    cov_matrix = (cov_matrix + cov_matrix.T) / 2.0
-
-    eigvals = np.linalg.eigvalsh(cov_matrix)
-    if np.min(eigvals) < -1e-8:
-        raise ValueError(
-            "Covariance matrix must be positive semidefinite. "
-            f"Minimum eigenvalue was {np.min(eigvals):.12f}"
-        )
-
-    return cov_matrix
-
-
-def debug_validate_correlated_sampling(sim_config, sample_size=100000):
-    """
-    Debug helper to compare target vs empirical correlation matrix.
-    """
-    means = np.array([
-        sim_config.eq_mean,
-        sim_config.bd_mean,
-        sim_config.cs_mean,
-        sim_config.re_mean,
-    ], dtype=float)
-
-    std_devs = np.array([
-        sim_config.eq_std,
-        sim_config.bd_std,
-        sim_config.cs_std,
-        sim_config.re_std,
-    ], dtype=float)
-
-    corr_matrix = np.asarray(sim_config.return_correlation_matrix, dtype=float)
-    cov_matrix = build_covariance_matrix(std_devs, corr_matrix)
-
-    draws = np.random.multivariate_normal(
-        mean=means,
-        cov=cov_matrix,
-        size=sample_size,
-        check_valid="raise",
-    )
-
-    empirical_corr = np.corrcoef(draws, rowvar=False)
-
-    print("Target correlation matrix:")
-    print(corr_matrix)
-    print()
-    print("Empirical correlation matrix:")
-    print(empirical_corr)
+    raise ValueError(f"Unsupported risk_analysis_mode: {mode}")

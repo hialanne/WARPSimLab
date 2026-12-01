@@ -184,7 +184,7 @@ def _build_portfolio_plot_data(core, sim_config):
     roth_assets = core.get("roth_assets")
     hsa_assets = core.get("hsa_assets")
 
-    percentiles = compute_portfolio_statistics(total_assets, years, sim_config.inflation_rate)
+    percentiles = compute_portfolio_statistics(total_assets)
 
     cash_series = None
     bonds_series = None
@@ -195,22 +195,22 @@ def _build_portfolio_plot_data(core, sim_config):
     hsa_series = None
 
     if sim_config.results_mode == "sub_categories":
-        cash_series = optional_stats(cash, years, sim_config.inflation_rate, enabled=True)
-        bonds_series = optional_stats(bonds, years, sim_config.inflation_rate, enabled=True)
+        cash_series = optional_stats(cash)
+        bonds_series = optional_stats(bonds)
 
         if sim_config.include_realestate:
-            realestate_series = optional_stats(real_estate, years, sim_config.inflation_rate, enabled=True)
+            realestate_series = optional_stats(real_estate)
         else:
             realestate_series = np.zeros(years + 1)
 
     elif sim_config.results_mode == "pre_post_tax":
-        pre_tax_series = optional_stats(pre_tax_assets, years, sim_config.inflation_rate, enabled=True)
-        post_tax_series = optional_stats(post_tax_assets, years, sim_config.inflation_rate, enabled=True)
-        roth_series = optional_stats(roth_assets, years, sim_config.inflation_rate, enabled=roth_assets is not None)
-        hsa_series = optional_stats(hsa_assets, years, sim_config.inflation_rate, enabled=hsa_assets is not None)
+        pre_tax_series = optional_stats(pre_tax_assets)
+        post_tax_series = optional_stats(post_tax_assets)
+        roth_series = optional_stats(roth_assets)
+        hsa_series = optional_stats(hsa_assets)
 
         if sim_config.include_realestate:
-            realestate_series = optional_stats(real_estate, years, sim_config.inflation_rate, enabled=True)
+            realestate_series = optional_stats(real_estate)
 
     return PortfolioPlotData(
         years=years_list,

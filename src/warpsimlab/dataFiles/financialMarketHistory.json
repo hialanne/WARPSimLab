@@ -1,73 +1,733 @@
 {
-    "25_year_data": {
-            "eq_mean": 10.4,
-            "bd_mean": 3.93,
-            "cs_mean": 2.75,
-            "re_mean": 5.1,
-            "eq_std": 15.0,
-            "bd_std": 5.0,
-            "cs_std": 1.0,
-            "re_std": 8.7,
-            "inflation": 2.8,
-            "_comment_1": "Equities based on S&P500 2001 to 2025.",
-            "_comment_2": "Bonds based on Bloomberg US Aggregate Bond Index 2001 to 2025.",
-            "_comment_3": "Cash based on 3-month U.S. Treasury bill yield 2001 to 2025.",
-            "_comment_4": "Real Estate based on annual home price appreciation rate 2001 to 2025.",
-            "_comment_5": "Inflation based on United States Consumer Price Index 2001 to 2025."
+  "metadata": {
+    "title": "WARPSimLab Historical Market Assumptions",
+    "description": "Derived annual historical market statistics for deterministic and Monte Carlo simulations. Historical Windows uses the original annual observations in the source datasets.",
+    "schema_version": 1,
+    "dataset_version": "1.0",
+    "last_updated": "2026-11-28",
+    "target_warpsimlab_version": "4.7.0",
+    "country": "United States",
+    "frequency": "annual",
+    "units": {
+      "returns_and_inflation": "percent",
+      "standard_deviation": "percentage points",
+      "correlation": "dimensionless"
     },
-    "50_year_data": {
-            "eq_mean": 12.2,
-            "bd_mean": 6.7,
-            "cs_mean": 3.5,
-            "re_mean": 4.9,
-            "eq_std": 18.0,
-            "bd_std": 7.0,
-            "cs_std": 0.3,
-            "re_std": 6.5,
-            "inflation": 3.5
+    "decimal_places": 8,
+    "default_preset": "25_year_data",
+    "sources": [
+      {
+        "filename": "us_asset_returns.json",
+        "dataset_version": "1.0",
+        "last_updated": "2026-11-28",
+        "first_year": 1872,
+        "last_year": 2025,
+        "observations": 154
+      },
+      {
+        "filename": "us_inflation.json",
+        "dataset_version": "1.0",
+        "last_updated": "2026-11-28",
+        "first_year": 1872,
+        "last_year": 2025,
+        "observations": 154
+      }
+    ],
+    "provenance": "Calculated exclusively from the distributed annual JSON observations, not independently from the original source workbooks. See source metadata for original authors, source URLs, reconstruction methods, exceptions, limitations, and licensing.",
+    "series_definitions": {
+      "equities": "Broad US equity total return, including reinvested dividends.",
+      "bonds": "Nominal total return on a hypothetical approximately 10-year government bond investment, including coupon income and price changes. Not the Bloomberg US Aggregate Bond Index.",
+      "cash": "Annualized nominal short-term interest rate proxy. Quoted rates approximate interest earned on cash holdings; they are not guaranteed realized investment returns.",
+      "real_estate": "Nominal US residential property price appreciation. Excludes rental income, maintenance, property taxes, financing and transaction costs. Not a REIT or housing total return series.",
+      "inflation": "Annual inflation is calculated as the percentage change in the arithmetic mean of monthly CPI observations between consecutive calendar years."
     },
-    "100_year_data": {
-            "eq_mean": 10.52,
-            "bd_mean": 5.5,
-            "cs_mean": 3.5,
-            "re_mean": 4.5,
-            "eq_std": 19.0,
-            "bd_std": 7.0,
-            "cs_std": 0.4,
-            "re_std": 6.5,
-            "inflation": 3.9
+    "methodology": {
+      "date_ranges": "Inclusive calendar years. General trailing presets end at the latest complete source year; special economic periods have fixed dates.",
+      "arithmetic_mean": "sum(r) / n, where r is the annual rate in percent.",
+      "geometric_mean": "100 * expm1(mean(log1p(r / 100))). Requires each annual rate to be greater than -100 percent.",
+      "standard_deviation": "Sample standard deviation: sqrt(sum((r - arithmetic_mean)^2) / (n - 1)); ddof = 1.",
+      "correlation": "Pearson product-moment correlation of annual percentage observations, using only calendar years for which all five series are available (complete-case analysis). The first four rows and columns form the asset correlation matrix.",
+      "missing_data": "Exclude null values independently for each univariate series. For correlation, exclude entire rows with any missing series. Never substitute zero or impute missing observations.",
+      "precision": "Calculate from the two-decimal source observations using full floating-point precision, then round derived statistics and correlation coefficients to eight decimal places. Display rounding is separate."
     },
-    "depression": {
-        "eq_mean": -12.1,
-        "bd_mean": 4.7,
-        "cs_mean": 2,
-        "re_mean": -0.6,
-        "eq_std": 26.95,
-        "bd_std": 5.92,
-        "cs_std": 1,
-        "re_std": 5.5,
-        "inflation": -1.6
+    "intended_simulation_usage": {
+      "deterministic": "Use geometric means for asset returns and constant inflation.",
+      "monte_carlo": "Use arithmetic asset means, sample standard deviations, and the equities, bonds, and cash principal submatrix of the stored correlation matrix when correlated returns are enabled. Real estate is excluded. Reject and resample annual return vectors containing returns below -100 percent. Use geometric inflation as a constant rate; stochastic inflation is deferred.",
+      "historical_windows": "Use actual aligned annual returns and inflation from the source datasets. The selected statistical preset does not restrict historical window selection.",
+      "custom_adjustments": "The standard presets in this file are unadjusted. User adjustments in percentage points shift each corresponding annual observation. Recalculate arithmetic and geometric means from the shifted observations for the selected preset; sample standard deviations and correlations are invariant under constant additive shifts. Apply the same adjustments to annual Historical Windows observations when enabled. Reject adjustments that produce rates at or below -100 percent in applicable source observations. Nonzero adjustments define hypothetical scenarios, not actual historical replay."
     },
-    "irrational_exuberance": {
-        "eq_mean": 16.1,
-        "bd_mean": 7.7,
-        "cs_mean": 7.46,
-        "re_mean": 4.4,
-        "eq_std": 13.3,
-        "bd_std": 9.7,
-        "cs_std": 0.5,
-        "re_std": 2.2,
-        "inflation": 3.0
+    "limitations": [
+      "Historical observations and derived statistics are not forecasts or financial advice.",
+      "The source datasets include reconstructed early observations and changes in benchmarks and measurement conventions; consult their metadata.",
+      "Real estate observations are unavailable in 1872-1890. In the full-history preset, real estate statistics and the five-series correlation matrix cover 1891-2025; other univariate statistics cover 1872-2025.",
+      "Short economic periods have only 10 or 11 annual observations. Their volatility and correlations are descriptive estimates with substantial sampling uncertainty; positive definiteness does not establish predictive reliability.",
+      "Special-period presets characterize historical economic regimes; repeatedly applying their statistics is not a replay of the actual historical sequence.",
+      "Geometric means reproduce individual asset compound growth in the observed period, not necessarily the growth of a rebalanced multi-asset portfolio.",
+      "The cash rate is an interest-rate proxy and the real estate rate is price appreciation, not a total return.",
+      "Normal-distribution Monte Carlo is a model approximation and does not reproduce all historical distribution shapes or serial dependencies; its treatment of impossible returns requires separate implementation validation."
+    ],
+    "licensing": {
+      "status": "Internal development only; redistribution clearance for underlying data remains outstanding.",
+      "notes": "Derived statistics do not establish redistribution permission for the underlying data. Refer to licensing sections of both source JSON files. The WARPSimLab source code license does not supersede third-party data rights."
     },
-    "investment_group_projection": {
-        "eq_mean": 4.5,
-        "bd_mean": 4.3,
-        "cs_mean": 3.6,
-        "re_mean": 4.9,
-        "eq_std": 15.1,
-        "bd_std": 6.2,
-        "cs_std": 1.1,
-        "re_std": 8.7,
-        "inflation": 2.0
+    "maintenance": {
+      "generation": "Generate this file from the authoritative annual datasets outside application startup. WARPSimLab loads the resulting file at runtime.",
+      "annual_update": "Update trailing and full-history date ranges, preserve fixed economic periods, regenerate all statistics and correlations, update source dataset versions, and revalidate. Increment dataset_version when content changes; increment schema_version for incompatible schema changes.",
+      "legacy": "Replaces the legacy flat market assumption file. The undocumented investment_group_projection is removed. Existing production consumers require schema integration."
+    },
+    "revision_history": [
+      {
+        "dataset_version": "1.0",
+        "date": "2026-11-28",
+        "description": "Initial version derived from the approved annual asset return and inflation datasets for WARPSimLab 4.7.0."
+      }
+    ],
+    "validation": {
+      "validation_date": "2026-11-28",
+      "status": "Passed",
+      "preset_count": 9,
+      "univariate_series_count": 45,
+      "five_series_correlation_matrices": 9,
+      "minimum_correlation_eigenvalue": 0.04943841,
+      "checks": [
+        "Source schema, year alignment, contiguous years, and expected missing observations.",
+        "Finite annual values greater than -100 percent.",
+        "All univariate statistics and all correlation coefficients independently verified using Python standard library calculations to within rounding precision.",
+        "All stored correlation matrices symmetric with unit diagonal and valid coefficient range.",
+        "Cholesky decomposition succeeds for all nine stored five-series matrices and their four-asset principal submatrices."
+      ]
+    }
+  },
+    "presets": {
+        "25_year_data": {
+            "name": "25-Year History",
+            "classification": "trailing_history",
+            "description": "Most recent 25 completed calendar years; default historical baseline.",
+            "first_year": 2001,
+            "last_year": 2025,
+            "observations": 25,
+            "statistics": {
+                "equities": {
+                    "arithmetic_mean": 10.3192,
+                    "geometric_mean": 8.73904286,
+                    "standard_deviation": 17.74085913,
+                    "observations": 25,
+                    "first_year": 2001,
+                    "last_year": 2025
+                },
+                "bonds": {
+                    "arithmetic_mean": 3.6884,
+                    "geometric_mean": 3.33553729,
+                    "standard_deviation": 8.58087198,
+                    "observations": 25,
+                    "first_year": 2001,
+                    "last_year": 2025
+                },
+                "cash": {
+                    "arithmetic_mean": 1.7832,
+                    "geometric_mean": 1.76749859,
+                    "standard_deviation": 1.83233621,
+                    "observations": 25,
+                    "first_year": 2001,
+                    "last_year": 2025
+                },
+                "real_estate": {
+                    "arithmetic_mean": 4.7364,
+                    "geometric_mean": 4.51883093,
+                    "standard_deviation": 6.81389137,
+                    "observations": 25,
+                    "first_year": 2001,
+                    "last_year": 2025
+                },
+                "inflation": {
+                    "arithmetic_mean": 2.5464,
+                    "geometric_mean": 2.53427703,
+                    "standard_deviation": 1.6198325,
+                    "observations": 25,
+                    "first_year": 2001,
+                    "last_year": 2025
+                }
+            },
+            "correlation": {
+                "method": "pearson",
+                "first_year": 2001,
+                "last_year": 2025,
+                "observations": 25,
+                "series_order": [
+                    "equities",
+                    "bonds",
+                    "cash",
+                    "real_estate",
+                    "inflation"
+                ],
+                "matrix": [
+                    [1.0, -0.32408695, -0.03260639, 0.32783294, -0.31964842],
+                    [-0.32408695, 1.0, 0.03744936, -0.35885051, -0.22287924],
+                    [-0.03260639, 0.03744936, 1.0, -0.11377581, 0.37798437],
+                    [0.32783294, -0.35885051, -0.11377581, 1.0, 0.09095385],
+                    [-0.31964842, -0.22287924, 0.37798437, 0.09095385, 1.0]
+                ]
+            }
+        },
+        "50_year_data": {
+            "name": "50-Year History",
+            "classification": "trailing_history",
+            "description": "Most recent 50 completed calendar years.",
+            "first_year": 1976,
+            "last_year": 2025,
+            "observations": 50,
+            "statistics": {
+                "equities": {
+                    "arithmetic_mean": 13.1702,
+                    "geometric_mean": 11.92512711,
+                    "standard_deviation": 15.99747933,
+                    "observations": 50,
+                    "first_year": 1976,
+                    "last_year": 2025
+                },
+                "bonds": {
+                    "arithmetic_mean": 6.6042,
+                    "geometric_mean": 6.13159876,
+                    "standard_deviation": 10.1319086,
+                    "observations": 50,
+                    "first_year": 1976,
+                    "last_year": 2025
+                },
+                "cash": {
+                    "arithmetic_mean": 4.3698,
+                    "geometric_mean": 4.31399809,
+                    "standard_deviation": 3.46895061,
+                    "observations": 50,
+                    "first_year": 1976,
+                    "last_year": 2025
+                },
+                "real_estate": {
+                    "arithmetic_mean": 5.3204,
+                    "geometric_mean": 5.16522737,
+                    "standard_deviation": 5.72889453,
+                    "observations": 50,
+                    "first_year": 1976,
+                    "last_year": 2025
+                },
+                "inflation": {
+                    "arithmetic_mean": 3.6748,
+                    "geometric_mean": 3.64216187,
+                    "standard_deviation": 2.66664755,
+                    "observations": 50,
+                    "first_year": 1976,
+                    "last_year": 2025
+                }
+            },
+            "correlation": {
+                "method": "pearson",
+                "first_year": 1976,
+                "last_year": 2025,
+                "observations": 50,
+                "series_order": [
+                    "equities",
+                    "bonds",
+                    "cash",
+                    "real_estate",
+                    "inflation"
+                ],
+                "matrix": [
+                    [1.0, 0.0474251, 0.11516445, 0.16306523, -0.08027013],
+                    [0.0474251, 1.0, 0.2640307, -0.2643692, -0.07342708],
+                    [0.11516445, 0.2640307, 1.0, 0.06816598, 0.69347782],
+                    [0.16306523, -0.2643692, 0.06816598, 1.0, 0.22898708],
+                    [-0.08027013, -0.07342708, 0.69347782, 0.22898708, 1.0]
+                ]
+            }
+        },
+        "100_year_data": {
+            "name": "100-Year History",
+            "classification": "trailing_history",
+            "description": "Most recent 100 completed calendar years.",
+            "first_year": 1926,
+            "last_year": 2025,
+            "observations": 100,
+            "statistics": {
+                "equities": {
+                    "arithmetic_mean": 12.1054,
+                    "geometric_mean": 10.27648395,
+                    "standard_deviation": 19.37290112,
+                    "observations": 100,
+                    "first_year": 1926,
+                    "last_year": 2025
+                },
+                "bonds": {
+                    "arithmetic_mean": 4.8257,
+                    "geometric_mean": 4.54344796,
+                    "standard_deviation": 7.82502025,
+                    "observations": 100,
+                    "first_year": 1926,
+                    "last_year": 2025
+                },
+                "cash": {
+                    "arithmetic_mean": 3.4295,
+                    "geometric_mean": 3.38699512,
+                    "standard_deviation": 3.00663152,
+                    "observations": 100,
+                    "first_year": 1926,
+                    "last_year": 2025
+                },
+                "real_estate": {
+                    "arithmetic_mean": 4.2125,
+                    "geometric_mean": 4.02977518,
+                    "standard_deviation": 6.22830803,
+                    "observations": 100,
+                    "first_year": 1926,
+                    "last_year": 2025
+                },
+                "inflation": {
+                    "arithmetic_mean": 3.0198,
+                    "geometric_mean": 2.95268556,
+                    "standard_deviation": 3.73176779,
+                    "observations": 100,
+                    "first_year": 1926,
+                    "last_year": 2025
+                }
+            },
+            "correlation": {
+                "method": "pearson",
+                "first_year": 1926,
+                "last_year": 2025,
+                "observations": 100,
+                "series_order": [
+                    "equities",
+                    "bonds",
+                    "cash",
+                    "real_estate",
+                    "inflation"
+                ],
+                "matrix": [
+                    [1.0, 0.01585015, -0.01871442, 0.1279956, -0.03282912],
+                    [0.01585015, 1.0, 0.27901195, -0.1071459, -0.01035862],
+                    [-0.01871442, 0.27901195, 1.0, 0.06986654, 0.41340285],
+                    [0.1279956, -0.1071459, 0.06986654, 1.0, 0.52822672],
+                    [-0.03282912, -0.01035862, 0.41340285, 0.52822672, 1.0]
+                ]
+            }
+        },
+        "all_available_history": {
+            "name": "All Available History",
+            "classification": "full_history",
+            "description": "All available annual observations; real estate begins in 1891.",
+            "first_year": 1872,
+            "last_year": 2025,
+            "observations": 154,
+            "statistics": {
+                "equities": {
+                    "arithmetic_mean": 10.81538961,
+                    "geometric_mean": 9.21998626,
+                    "standard_deviation": 18.2369629,
+                    "observations": 154,
+                    "first_year": 1872,
+                    "last_year": 2025
+                },
+                "bonds": {
+                    "arithmetic_mean": 4.63551948,
+                    "geometric_mean": 4.44515173,
+                    "standard_deviation": 6.41677571,
+                    "observations": 154,
+                    "first_year": 1872,
+                    "last_year": 2025
+                },
+                "cash": {
+                    "arithmetic_mean": 4.00564935,
+                    "geometric_mean": 3.97242549,
+                    "standard_deviation": 2.64844804,
+                    "observations": 154,
+                    "first_year": 1872,
+                    "last_year": 2025
+                },
+                "real_estate": {
+                    "arithmetic_mean": 3.6462963,
+                    "geometric_mean": 3.40887793,
+                    "standard_deviation": 7.01333163,
+                    "observations": 135,
+                    "first_year": 1891,
+                    "last_year": 2025
+                },
+                "inflation": {
+                    "arithmetic_mean": 2.27188312,
+                    "geometric_mean": 2.13730237,
+                    "standard_deviation": 5.24486861,
+                    "observations": 154,
+                    "first_year": 1872,
+                    "last_year": 2025
+                }
+            },
+            "correlation": {
+                "method": "pearson",
+                "first_year": 1891,
+                "last_year": 2025,
+                "observations": 135,
+                "series_order": [
+                    "equities",
+                    "bonds",
+                    "cash",
+                    "real_estate",
+                    "inflation"
+                ],
+                "matrix": [
+                    [1.0, 0.03104967, -0.07605996, 0.02337372, -0.09038126],
+                    [0.03104967, 1.0, 0.25476879, -0.09141151, -0.05449245],
+                    [-0.07605996, 0.25476879, 1.0, 0.03755004, 0.2932375],
+                    [0.02337372, -0.09141151, 0.03755004, 1.0, 0.42229101],
+                    [-0.09038126, -0.05449245, 0.2932375, 0.42229101, 1.0]
+                ]
+            }
+        },
+        "depression": {
+            "name": "Great Depression",
+            "classification": "historical_economic_period",
+            "description": "Includes the 1929 stock market crash and the subsequent depression through 1939. Eleven inclusive annual observations.",
+            "first_year": 1929,
+            "last_year": 1939,
+            "observations": 11,
+            "statistics": {
+                "equities": {
+                    "arithmetic_mean": 3.12818182,
+                    "geometric_mean": -1.61864207,
+                    "standard_deviation": 32.24982258,
+                    "observations": 11,
+                    "first_year": 1929,
+                    "last_year": 1939
+                },
+                "bonds": {
+                    "arithmetic_mean": 4.02545455,
+                    "geometric_mean": 3.98353607,
+                    "standard_deviation": 3.08060502,
+                    "observations": 11,
+                    "first_year": 1929,
+                    "last_year": 1939
+                },
+                "cash": {
+                    "arithmetic_mean": 1.18818182,
+                    "geometric_mean": 1.1780648,
+                    "standard_deviation": 1.50940928,
+                    "observations": 11,
+                    "first_year": 1929,
+                    "last_year": 1939
+                },
+                "real_estate": {
+                    "arithmetic_mean": -1.13636364,
+                    "geometric_mean": -1.28416463,
+                    "standard_deviation": 5.6778381,
+                    "observations": 11,
+                    "first_year": 1929,
+                    "last_year": 1939
+                },
+                "inflation": {
+                    "arithmetic_mean": -1.78454545,
+                    "geometric_mean": -1.89041704,
+                    "standard_deviation": 4.73568234,
+                    "observations": 11,
+                    "first_year": 1929,
+                    "last_year": 1939
+                }
+            },
+            "correlation": {
+                "method": "pearson",
+                "first_year": 1929,
+                "last_year": 1939,
+                "observations": 11,
+                "series_order": [
+                    "equities",
+                    "bonds",
+                    "cash",
+                    "real_estate",
+                    "inflation"
+                ],
+                "matrix": [
+                    [1.0, 0.27304734, -0.49057284, 0.47134095, 0.20146091],
+                    [0.27304734, 1.0, -0.18629868, 0.12021651, 0.16935134],
+                    [-0.49057284, -0.18629868, 1.0, -0.48184892, -0.3222667],
+                    [0.47134095, 0.12021651, -0.48184892, 1.0, 0.89603712],
+                    [0.20146091, 0.16935134, -0.3222667, 0.89603712, 1.0]
+                ]
+            }
+        },
+        "retirement_stress": {
+            "name": "Retirement Stress",
+            "classification": "historical_economic_period",
+            "description": "A difficult retirement starting period characterized by weak real equity growth and rising inflation.",
+            "first_year": 1966,
+            "last_year": 1975,
+            "observations": 10,
+            "statistics": {
+                "equities": {
+                    "arithmetic_mean": 4.973,
+                    "geometric_mean": 3.30976078,
+                    "standard_deviation": 19.47845822,
+                    "observations": 10,
+                    "first_year": 1966,
+                    "last_year": 1975
+                },
+                "bonds": {
+                    "arithmetic_mean": 3.821,
+                    "geometric_mean": 3.67309758,
+                    "standard_deviation": 5.92080972,
+                    "observations": 10,
+                    "first_year": 1966,
+                    "last_year": 1975
+                },
+                "cash": {
+                    "arithmetic_mean": 5.662,
+                    "geometric_mean": 5.65481246,
+                    "standard_deviation": 1.30036576,
+                    "observations": 10,
+                    "first_year": 1966,
+                    "last_year": 1975
+                },
+                "real_estate": {
+                    "arithmetic_mean": 5.036,
+                    "geometric_mean": 5.00170431,
+                    "standard_deviation": 2.83892468,
+                    "observations": 10,
+                    "first_year": 1966,
+                    "last_year": 1975
+                },
+                "inflation": {
+                    "arithmetic_mean": 5.529,
+                    "geometric_mean": 5.49811385,
+                    "standard_deviation": 2.71163112,
+                    "observations": 10,
+                    "first_year": 1966,
+                    "last_year": 1975
+                }
+            },
+            "correlation": {
+                "method": "pearson",
+                "first_year": 1966,
+                "last_year": 1975,
+                "observations": 10,
+                "series_order": [
+                    "equities",
+                    "bonds",
+                    "cash",
+                    "real_estate",
+                    "inflation"
+                ],
+                "matrix": [
+                    [1.0, 0.09768973, -0.6777428, -0.26953493, -0.27617414],
+                    [0.09768973, 1.0, -0.02559163, 0.2018702, 0.04429904],
+                    [-0.6777428, -0.02559163, 1.0, 0.74431168, 0.78992632],
+                    [-0.26953493, 0.2018702, 0.74431168, 1.0, 0.83276878],
+                    [-0.27617414, 0.04429904, 0.78992632, 0.83276878, 1.0]
+                ]
+            }
+        },
+        "stagflation": {
+            "name": "Stagflation",
+            "classification": "historical_economic_period",
+            "description": "A decade of elevated inflation and economic stress.",
+            "first_year": 1973,
+            "last_year": 1982,
+            "observations": 10,
+            "statistics": {
+                "equities": {
+                    "arithmetic_mean": 8.613,
+                    "geometric_mean": 6.69798888,
+                    "standard_deviation": 20.952863,
+                    "observations": 10,
+                    "first_year": 1973,
+                    "last_year": 1982
+                },
+                "bonds": {
+                    "arithmetic_mean": 6.444,
+                    "geometric_mean": 6.00574386,
+                    "standard_deviation": 10.67652898,
+                    "observations": 10,
+                    "first_year": 1973,
+                    "last_year": 1982
+                },
+                "cash": {
+                    "arithmetic_mean": 8.467,
+                    "geometric_mean": 8.42921111,
+                    "standard_deviation": 3.03080499,
+                    "observations": 10,
+                    "first_year": 1973,
+                    "last_year": 1982
+                },
+                "real_estate": {
+                    "arithmetic_mean": 8.561,
+                    "geometric_mean": 8.45754482,
+                    "standard_deviation": 4.99501407,
+                    "observations": 10,
+                    "first_year": 1973,
+                    "last_year": 1982
+                },
+                "inflation": {
+                    "arithmetic_mean": 8.75,
+                    "geometric_mean": 8.7197995,
+                    "standard_deviation": 2.70954691,
+                    "observations": 10,
+                    "first_year": 1973,
+                    "last_year": 1982
+                }
+            },
+            "correlation": {
+                "method": "pearson",
+                "first_year": 1973,
+                "last_year": 1982,
+                "observations": 10,
+                "series_order": [
+                    "equities",
+                    "bonds",
+                    "cash",
+                    "real_estate",
+                    "inflation"
+                ],
+                "matrix": [
+                    [1.0, 0.19385753, 0.03101236, -0.13249964, 0.12926347],
+                    [0.19385753, 1.0, 0.16863182, -0.6459807, -0.53477801],
+                    [0.03101236, 0.16863182, 1.0, -0.3793232, 0.54497171],
+                    [-0.13249964, -0.6459807, -0.3793232, 1.0, 0.15008863],
+                    [0.12926347, -0.53477801, 0.54497171, 0.15008863, 1.0]
+                ]
+            }
+        },
+        "irrational_exuberance": {
+            "name": "Irrational Exuberance",
+            "classification": "historical_economic_period",
+            "description": "The 1990s equity market boom, before the 2000 downturn.",
+            "first_year": 1990,
+            "last_year": 1999,
+            "observations": 10,
+            "statistics": {
+                "equities": {
+                    "arithmetic_mean": 18.817,
+                    "geometric_mean": 18.04980481,
+                    "standard_deviation": 14.03595229,
+                    "observations": 10,
+                    "first_year": 1990,
+                    "last_year": 1999
+                },
+                "bonds": {
+                    "arithmetic_mean": 7.829,
+                    "geometric_mean": 7.37589498,
+                    "standard_deviation": 10.26324775,
+                    "observations": 10,
+                    "first_year": 1990,
+                    "last_year": 1999
+                },
+                "cash": {
+                    "arithmetic_mean": 4.994,
+                    "geometric_mean": 4.98700681,
+                    "standard_deviation": 1.28020137,
+                    "observations": 10,
+                    "first_year": 1990,
+                    "last_year": 1999
+                },
+                "real_estate": {
+                    "arithmetic_mean": 2.7,
+                    "geometric_mean": 2.66866802,
+                    "standard_deviation": 2.68780786,
+                    "observations": 10,
+                    "first_year": 1990,
+                    "last_year": 1999
+                },
+                "inflation": {
+                    "arithmetic_mean": 3.004,
+                    "geometric_mean": 2.99885951,
+                    "standard_deviation": 1.08849744,
+                    "observations": 10,
+                    "first_year": 1990,
+                    "last_year": 1999
+                }
+            },
+            "correlation": {
+                "method": "pearson",
+                "first_year": 1990,
+                "last_year": 1999,
+                "observations": 10,
+                "series_order": [
+                    "equities",
+                    "bonds",
+                    "cash",
+                    "real_estate",
+                    "inflation"
+                ],
+                "matrix": [
+                    [1.0, 0.49954278, 0.03231346, 0.3465022, -0.4379674],
+                    [0.49954278, 1.0, 0.06422547, -0.3300546, 0.09692843],
+                    [0.03231346, 0.06422547, 1.0, -0.28173218, 0.60620837],
+                    [0.3465022, -0.3300546, -0.28173218, 1.0, -0.82645781],
+                    [-0.4379674, 0.09692843, 0.60620837, -0.82645781, 1.0]
+                ]
+            }
+        },
+        "lost_decade": {
+            "name": "Lost Decade",
+            "classification": "historical_economic_period",
+            "description": "The decade encompassing the dot-com collapse and global financial crisis.",
+            "first_year": 2000,
+            "last_year": 2009,
+            "observations": 10,
+            "statistics": {
+                "equities": {
+                    "arithmetic_mean": 1.156,
+                    "geometric_mean": -0.95415148,
+                    "standard_deviation": 20.8612763,
+                    "observations": 10,
+                    "first_year": 2000,
+                    "last_year": 2009
+                },
+                "bonds": {
+                    "arithmetic_mean": 6.624,
+                    "geometric_mean": 6.25813321,
+                    "standard_deviation": 9.20575086,
+                    "observations": 10,
+                    "first_year": 2000,
+                    "last_year": 2009
+                },
+                "cash": {
+                    "arithmetic_mean": 2.765,
+                    "geometric_mean": 2.74884796,
+                    "standard_deviation": 1.92389795,
+                    "observations": 10,
+                    "first_year": 2000,
+                    "last_year": 2009
+                },
+                "real_estate": {
+                    "arithmetic_mean": 4.297,
+                    "geometric_mean": 3.95119442,
+                    "standard_deviation": 8.77787123,
+                    "observations": 10,
+                    "first_year": 2000,
+                    "last_year": 2009
+                },
+                "inflation": {
+                    "arithmetic_mean": 2.57,
+                    "geometric_mean": 2.56350635,
+                    "standard_deviation": 1.20970152,
+                    "observations": 10,
+                    "first_year": 2000,
+                    "last_year": 2009
+                }
+            },
+            "correlation": {
+                "method": "pearson",
+                "first_year": 2000,
+                "last_year": 2009,
+                "observations": 10,
+                "series_order": [
+                    "equities",
+                    "bonds",
+                    "cash",
+                    "real_estate",
+                    "inflation"
+                ],
+                "matrix": [
+                    [1.0, -0.86143816, -0.14017397, 0.24474229, -0.45268987],
+                    [-0.86143816, 1.0, 0.36778554, -0.12993003, 0.64972728],
+                    [-0.14017397, 0.36778554, 1.0, 0.10116649, 0.59375786],
+                    [0.24474229, -0.12993003, 0.10116649, 1.0, 0.05439928],
+                    [-0.45268987, 0.64972728, 0.59375786, 0.05439928, 1.0]
+                ]
+            }
+        }
     }
 }

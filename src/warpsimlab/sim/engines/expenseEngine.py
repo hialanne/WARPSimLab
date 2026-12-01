@@ -25,11 +25,11 @@ def _build_expense_inflation_factors(sim_config, run_context=None, path_context=
     if historical_mode_active:
         start_idx = int(run_context.hist_window_start_indices[path_context.active_historical_sim_index])
         for y in range(1, years):
-            annual_inflation = float(run_context.hist_inflation[start_idx + (y - 1)]) + sim_config.inflation_delta
+            annual_inflation = float(run_context.hist_inflation[start_idx + (y - 1)])
             factors[y] = factors[y - 1] * (1.0 + annual_inflation)
         return factors
 
-    base_mult = 1.0 + sim_config.inflation_rate + sim_config.inflation_delta
+    base_mult = 1.0 + run_context.constant_inflation_rate
     for y in range(1, years):
         factors[y] = factors[y - 1] * base_mult
 

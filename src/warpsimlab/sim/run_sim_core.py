@@ -183,9 +183,6 @@ def simulate_yearly_portfolios(
     #print("DEBUG tax_filing_status:", sim_config.tax_filing_status)
     #print("DEBUG second_person_enabled:", sim_config.second_person_enabled)
 
-    #print("DEBUG inflation_rate:", sim_config.inflation_rate)
-    #print("DEBUG inflation_delta:", sim_config.inflation_delta)
-
     #print('num_sims: '+str(num_sims))
 
     # Risk analysis measures investable portfolio assets only.
@@ -354,8 +351,6 @@ def simulate_yearly_portfolios(
     }
 
     run_context.post_tax_equity_dividend_yield_normalized = max(0.0, float(getattr(sim_config, 'post_tax_equity_dividend_yield', 0.0)))
-    run_context.post_tax_bond_interest_yield_normalized = max(0.0, float(getattr(sim_config, 'post_tax_bond_interest_yield', 0.0)))
-    run_context.post_tax_cash_interest_yield_normalized = max(0.0, float(getattr(sim_config, 'post_tax_cash_interest_yield', 0.0)))
 
     taxEngine.prepare_tax_run_context(sim_config, run_context)
     medicareEngine.prepare_medicare_run_context(sim_config, run_context)
@@ -437,7 +432,7 @@ def simulate_yearly_portfolios(
                 real_discount_factors[s, :] = np.zeros(years_to_simulate + 1, dtype=float)
 
                 for t in range(years_to_simulate + 1):
-                    real_discount_factors[s, t] = (1.0 + sim_config.inflation_rate + sim_config.inflation_delta) ** t
+                    real_discount_factors[s, t] = (1.0 + run_context.constant_inflation_rate) ** t
 
         # Year 0 - initial state
         results["year"][s,0] = sim_config.start_year

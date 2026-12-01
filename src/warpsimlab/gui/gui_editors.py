@@ -32,6 +32,10 @@ from src.warpsimlab.gui.gui_medicareIrmaa import MedicareIrmaaEditFrame
 class PortfolioSimulatorGUI_EditorsMixin:
     def _clear_editor_frame(self):
         for widget in self.edit_frame_container.winfo_children():
+            if isinstance(widget, HistoricalEditFrame):
+                if not self.commit_pending_gui_edits():
+                    return False
+
             if isinstance(widget, PortfolioPercentagesEditFrame) and widget.has_unapplied_changes():
                 leave = messagebox.askyesno(
                     "Unapplied Portfolio Changes",

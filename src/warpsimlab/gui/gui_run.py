@@ -75,14 +75,11 @@ class PortfolioSimulatorGUI_RunMixin:
         controls = self.simulation_controls
 
         if use_snapshots:
-            inflation               = self.inflation
             fund_expense            = retirement_snapshots.fund_expense
             initial_allocation_mode = "custom"
             custom_stock = self._simulation_float('Scenario stock allocation', retirement_snapshots.custom_stock_percent) / 100
             custom_bonds = self._simulation_float('Scenario bond allocation', retirement_snapshots.custom_bonds_percent) / 100
             custom_cash = self._simulation_float('Scenario cash allocation', retirement_snapshots.custom_cash_percent) / 100
-            historical_multiplier = self._simulation_float(
-                "Scenario historical data multiplier", retirement_snapshots.historical_data_multiplier) / 100
             inflation_delta = self._simulation_float('Scenario inflation adjustment', getattr(retirement_snapshots, 'delta_inflation', 0.0))
 
             calculate_real_dollars = bool(getattr(retirement_snapshots, "calculate_real_dollars", False))
@@ -99,7 +96,6 @@ class PortfolioSimulatorGUI_RunMixin:
             scenario_expense_multiplier = retirement_snapshots.scenario_expense_multiplier
             rebalance_every_year = bool(retirement_snapshots.rebalance_every_year)
         else:
-            inflation               = self.inflation
             fund_expense            = sim_cfg.get("fund_expense")
             initial_allocation_mode = sim_cfg.get("initial_allocation_mode", "dont-rebalance")
             if initial_allocation_mode in ("maintain-current-allocation", "original-allocation", "none"):
@@ -107,7 +103,6 @@ class PortfolioSimulatorGUI_RunMixin:
             custom_stock = self._simulation_float("Custom stock allocation", sim_cfg.get("custom_stock", 0)) / 100
             custom_bonds = self._simulation_float("Custom bond allocation", sim_cfg.get("custom_bonds", 0)) / 100
             custom_cash = self._simulation_float("Custom cash allocation", sim_cfg.get("custom_cash", 0)) / 100
-            historical_multiplier   = 1
             inflation_delta = 0.0
             inflation_mode = controls.get("inflation_mode", "real")
 
@@ -117,34 +112,11 @@ class PortfolioSimulatorGUI_RunMixin:
             rebalance_every_year = bool(sim_cfg.get("rebalance_every_year", True))
             
 
-        # --- Market data ---
-        market_data = {
-            "eq_mean": self.eq_mean,
-            "bd_mean": self.bd_mean,
-            "cs_mean": self.cs_mean,
-            "re_mean": self.re_mean,
-            "eq_std": self.eq_std,
-            "bd_std": self.bd_std,
-            "cs_std": self.cs_std,
-            "re_std": self.re_std,
-            "inflation": self.inflation,
-        }
-        
-        #Overrides 
-        #print("inflation "+str(inflation))
-        #print("fund_expense "+str(fund_expense))
-        #print("custom_stock "+str(custom_stock))
-        #print("custom_bonds "+str(custom_bonds))
-        #print("custom_cash "+str(custom_cash))
-        #print("historical_multiplier "+str(historical_multiplier))
-
-
         sim_config = SimulationConfig(
             warpsimlab_version=self.warpsimlab_version,
             loaded_data_file=self.loaded_data_file,
             start_year=self._simulation_int("Simulation start year", sim_cfg["start_year"]),
             years_to_simulate=self._simulation_int("Years to simulate", sim_cfg.get("years_to_simulate", 30)),
-            inflation_rate=self._simulation_float("Inflation rate", inflation) / 100,
             inflation_delta=inflation_delta / 100,
             num_sims=self._simulation_int("Number of simulations", sim_cfg.get("num_sims", 500)),
             fund_expense=self._simulation_float("Fund expense", fund_expense) / 100,
@@ -154,14 +126,7 @@ class PortfolioSimulatorGUI_RunMixin:
 
             report_options=report_options,
 
-            eq_mean=self._simulation_float("Equity mean return", market_data["eq_mean"]) * historical_multiplier / 100,
-            bd_mean=self._simulation_float("Bond mean return", market_data["bd_mean"]) * historical_multiplier / 100,
-            cs_mean=self._simulation_float("Cash mean return", market_data["cs_mean"]) * historical_multiplier / 100,
-            re_mean=self._simulation_float("Real estate mean return", market_data["re_mean"]) * historical_multiplier / 100,
-            eq_std=self._simulation_float("Equity standard deviation", market_data["eq_std"]) / 100,
-            bd_std=self._simulation_float("Bond standard deviation", market_data["bd_std"]) / 100,
-            cs_std=self._simulation_float("Cash standard deviation", market_data["cs_std"]) / 100,
-            re_std=self._simulation_float("Real estate standard deviation", market_data["re_std"]) / 100,
+            market_period_selection=self.market_period_selection,
 
             sim_initial_allocation_mode=initial_allocation_mode,
             custom_stock=custom_stock,

@@ -224,7 +224,7 @@ def prepare_tax_run_context(sim_config, run_context):
         run_context.state_tax_enabled = True
         run_context.state_tax_type = "progressive"
         run_context.state_tax_rate = 0.0
-    base_multiplier = 1.0 + sim_config.inflation_rate + sim_config.inflation_delta
+    base_multiplier = 1.0 + run_context.constant_inflation_rate
     years_from_base = sim_config.start_year - TAX_BASE_YEAR
     run_context.tax_2026_anchor_factor = base_multiplier ** years_from_base
     return run_context
@@ -252,10 +252,10 @@ def initialize_tax_engine_for_simulation(sim_config, run_context=None, path_cont
     if historical_mode_active:
         start_idx = int(run_context.hist_window_start_indices[path_context.active_historical_sim_index])
         for year in range(1, years):
-            annual_inflation = float(run_context.hist_inflation[start_idx + (year - 1)]) + sim_config.inflation_delta
+            annual_inflation = float(run_context.hist_inflation[start_idx + (year - 1)])
             inflation_factors[year] = inflation_factors[year - 1] * (1.0 + annual_inflation)
     else:
-        multiplier = 1.0 + sim_config.inflation_rate + sim_config.inflation_delta
+        multiplier = 1.0 + run_context.constant_inflation_rate
         for year in range(1, years):
             inflation_factors[year] = inflation_factors[year - 1] * multiplier
 

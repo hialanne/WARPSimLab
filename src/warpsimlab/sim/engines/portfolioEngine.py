@@ -318,33 +318,6 @@ def create_sim_portfolio(portfolio, sim_config=None, run_context=None):
     return sim_portfolio
 
 
-def estimate_post_tax_income_components(sim_portfolio, sim_config, run_context=None):
-    if run_context is None:
-        run_context = RunContext()
-    equity_div_yield = run_context.post_tax_equity_dividend_yield_normalized
-    bond_yield = run_context.post_tax_bond_interest_yield_normalized
-    cash_yield = run_context.post_tax_cash_interest_yield_normalized
-
-    eq_post = sim_portfolio.eq_post
-    bd_post = sim_portfolio.bd_post
-    cs_post = sim_portfolio.cs_post
-
-    qualified_equity_distributions = eq_post * equity_div_yield
-    bond_interest = bd_post * bond_yield
-    cash_interest = cs_post * cash_yield
-
-    ordinary_total = bond_interest + cash_interest
-    total = ordinary_total + qualified_equity_distributions
-
-    return {
-        "bond_interest": bond_interest,
-        "cash_interest": cash_interest,
-        "qualified_equity_distributions": qualified_equity_distributions,
-        "ordinary_total": ordinary_total,
-        "qualified_total": qualified_equity_distributions,
-        "total": total,
-    }
-
 
 def apply_post_tax_income_components_to_income(income, post_tax_income, second_person_enabled):
     """
@@ -369,7 +342,12 @@ def apply_post_tax_income_components_to_income(income, post_tax_income, second_p
     return income
 
 
-def estimate_household_post_tax_income_components(h_port, w_port, sim_config, bond_return, cash_return, run_context=None):
+def effective_equity_dividend_yield(equity_return, run_context):
+    """Limit dividends so the remaining equity price cannot become negative."""
+    return min(run_context.post_tax_equity_dividend_yield_normalized, max(0.0, 1.0 + equity_return))
+
+
+def estimate_household_post_tax_income_components(h_port, w_port, sim_config, equity_return, bond_return, cash_return, run_context=None):
     """
     Estimate taxable-account income for the current simulation year.
 
@@ -384,7 +362,7 @@ def estimate_household_post_tax_income_components(h_port, w_port, sim_config, bo
     """
     if run_context is None:
         run_context = RunContext()
-    eq_yield = run_context.post_tax_equity_dividend_yield_normalized
+    eq_yield = effective_equity_dividend_yield(equity_return, run_context)
 
     taxable_bond_return = max(0.0, float(bond_return))
     taxable_cash_return = max(0.0, float(cash_return))

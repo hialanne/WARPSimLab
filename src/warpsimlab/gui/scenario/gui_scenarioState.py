@@ -35,7 +35,7 @@ class ScenarioAssumptions:
     wife_age: float | None
     wife_retire_age: float | None
     wife_ss_age: float | None
-    inflation_rate: float
+    inflation_adjustment: float
     fund_expense: float
     dynamic_label: str
     dynamic_value: float
@@ -104,7 +104,6 @@ class ScenarioStateManager:
 
         s.baseline_retirement_snapshots = ScenarioSnapshots()
         s.baseline_retirement_snapshots.fund_expense = self.main_gui.simulation_settings.get("fund_expense")
-        s.baseline_retirement_snapshots.historical_data_multiplier = 100.0
         s.baseline_retirement_snapshots.rebalance_every_year = bool(self.main_gui.simulation_settings["rebalance_every_year"])
 
         s.person_snapshots = copy.deepcopy(s.baseline_person_snapshots)
@@ -145,7 +144,7 @@ class ScenarioStateManager:
         expense_mode = controls.get("always_use_expense_mode", False)
 
         s.retirement_snapshots.calculate_real_dollars = values.calculate_real_dollars
-        s.retirement_snapshots.delta_inflation = float(values.inflation) - float(self.main_gui.inflation)
+        s.retirement_snapshots.delta_inflation = float(values.inflation_adjustment)
         s.retirement_snapshots.fund_expense = values.fund_expense
         s.retirement_snapshots.custom_stock_percent = values.stocks
         s.retirement_snapshots.custom_bonds_percent = values.bonds
@@ -176,8 +175,7 @@ class ScenarioStateManager:
         baseline_stocks, baseline_bonds, baseline_cash = compute_portfolio_percentages(s.baseline_portfolio_snapshots)
         s.retirement_snapshots.annotation_strings = build_scenario_explorer_annotations(
             main_gui=self.main_gui, tmp_ret_age_h=values.husband_ret_age, tmp_ret_age_w=values.wife_ret_age,
-            inflation=values.inflation, fund_expense=values.fund_expense,
-            historical_data_multiplier=s.retirement_snapshots.historical_data_multiplier,
+            inflation_adjustment=values.inflation_adjustment, fund_expense=values.fund_expense,
             stocks=values.stocks, bonds=values.bonds, cash=values.cash, baseline_stocks=baseline_stocks,
             baseline_bonds=baseline_bonds, baseline_cash=baseline_cash, wife_snapshot=wife_snapshot,
             scenario_expense_multiplier=s.retirement_snapshots.scenario_expense_multiplier,
@@ -291,7 +289,6 @@ class ScenarioStateManager:
 
     def _build_result_assumptions(self, result):
         sim = result["sim_config"]
-        snapshot = result["retirement_snapshots"]
         husband = result["husband"]
         wife = result["wife"]
 
@@ -318,7 +315,7 @@ class ScenarioStateManager:
             wife_age=wife_age,
             wife_retire_age=wife_retire_age,
             wife_ss_age=wife_ss_age,
-            inflation_rate=sim.inflation_rate * 100 + snapshot.delta_inflation,
+            inflation_adjustment=sim.inflation_delta * 100.0,
             fund_expense=sim.fund_expense * 100,
             dynamic_label=dynamic_label,
             dynamic_value=dynamic_value, 

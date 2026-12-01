@@ -230,7 +230,7 @@ class ScenarioResultsFrame(ScalableFrameMixin, ttk.LabelFrame):
             )
 
         row = self._add_assumption_row(
-            frame, row, "Inflation Rate", original.inflation_rate, changed.inflation_rate, "percent", indent=0
+            frame, row, "Inflation Adjustment", original.inflation_adjustment, changed.inflation_adjustment, "percentage_points", indent=0
         )
         row = self._add_assumption_row(
             frame, row, "Fund Expenses", original.fund_expense, changed.fund_expense, "percent", indent=0
@@ -282,6 +282,9 @@ class ScenarioResultsFrame(ScalableFrameMixin, ttk.LabelFrame):
         if value_type == "age":
             original_text = f"{original:g}"
             changed_text = f"{changed:g}"
+        elif value_type == "percentage_points":
+            original_text = f"{original:+.1f} pp"
+            changed_text = f"{changed:+.1f} pp"
         else:
             original_text = f"{original:.1f}%"
             changed_text = f"{changed:.1f}%"

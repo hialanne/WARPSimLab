@@ -337,9 +337,10 @@ def _render_method_explanation(report_data):
         explanation = """
         <p>
             Historical Window Analysis evaluates portfolio outcomes using rolling
-            periods of actual historical market and inflation data. Each path
-            represents one historical economic sequence applied over the modeled
-            period.
+            periods of historical market and inflation data, including any configured
+            market adjustments. Each path represents one historical economic
+            sequence applied over the modeled period. Nonzero adjustments produce
+            hypothetical variations of historical market conditions.
         </p>
         <p>
             This method is useful for understanding how different historical
@@ -776,11 +777,11 @@ def _render_plot_assets(report_data):
     if "historical" in method:
         title = "Portfolio Projection Across Historical Market Periods"
         intro = (
-            "This chart summarizes portfolio outcomes produced by applying "
-            "actual historical market returns and inflation to your financial "
-            "plan. Each scenario begins in a different "
-            "historical year, allowing the report to compare how the modeled portfolio "
-            "would have behaved under real market conditions experienced in the past."
+            "This chart summarizes portfolio outcomes produced using historical "
+            "market returns and inflation, including any configured market adjustments. "
+            "Each scenario begins in a different historical year. "
+            "Nonzero market adjustments represent hypothetical variations "
+            "of the original historical conditions."
         )
     elif "monte" in method:
         title = "Portfolio Projection Across Simulated Market Scenarios"

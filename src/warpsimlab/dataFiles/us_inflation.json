@@ -127,7 +127,7 @@
       "update_frequency": "Annually",
       "update_procedure": [
         "Obtain the latest Shiller historical financial and economic data workbook.",
-        "Record the retrieval date and source file SHA-256 checksum.",
+        "Record the retrieval date.",
         "Obtain the official BLS annual CPI data.",
         "Identify any revisions to previously published historical observations.",
         "Calculate annual average CPI using the documented methodology.",

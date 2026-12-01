@@ -13,10 +13,11 @@ from src.warpsimlab.gui.gui_normalIncome import *
 from src.warpsimlab.utils.io_utils import *
 from src.warpsimlab.utils.utilities import *
 from src.warpsimlab.gui.gui_validation import parse_finite_float
+from src.warpsimlab.utils.market_statistics import validate_saved_market_period_selection
 
 WARPSIMLAB_FINANCIAL_DATA_METADATA_KEY = "WARPSIMLAB_METADATA"
 WARPSIMLAB_FINANCIAL_DATA_FILE_TYPE = "financial_data"
-WARPSIMLAB_FINANCIAL_DATA_SCHEMA_VERSION = 2
+WARPSIMLAB_FINANCIAL_DATA_SCHEMA_VERSION = 3
 
 
 class PortfolioSimulatorGUI_IOMixin:
@@ -112,10 +113,10 @@ class PortfolioSimulatorGUI_IOMixin:
 
 
     def _validate_financial_data_metadata(self, data):
-        metadata = data.get(WARPSIMLAB_FINANCIAL_DATA_METADATA_KEY)
+        if WARPSIMLAB_FINANCIAL_DATA_METADATA_KEY not in data:
+            return 0
 
-        if metadata is None:
-            return True
+        metadata = data[WARPSIMLAB_FINANCIAL_DATA_METADATA_KEY]
 
         if not isinstance(metadata, dict):
             raise ValueError("WARPSimLab metadata is invalid.")
@@ -124,7 +125,7 @@ class PortfolioSimulatorGUI_IOMixin:
             raise ValueError("This file is not a WARPSimLab financial data file.")
 
         schema_version = metadata.get("schema_version")
-        if not isinstance(schema_version, int) or schema_version < 1:
+        if type(schema_version) is not int or schema_version < 1:
             raise ValueError("WARPSimLab financial data schema version is invalid.")
 
         if schema_version > WARPSIMLAB_FINANCIAL_DATA_SCHEMA_VERSION:
@@ -133,7 +134,7 @@ class PortfolioSimulatorGUI_IOMixin:
                 f"supports through schema version {WARPSIMLAB_FINANCIAL_DATA_SCHEMA_VERSION}."
             )
 
-        return False
+        return schema_version
 
 
     def load_values_from_json(self):
@@ -242,7 +243,21 @@ class PortfolioSimulatorGUI_IOMixin:
             if data is None:
                 raise ValueError("Unable to read financial data file.")
 
-            legacy_file = self._validate_financial_data_metadata(data)
+            schema_version = self._validate_financial_data_metadata(data)
+
+            # Restore saved market assumptions or initialize legacy files.
+            market_discrepancies = []
+
+            if schema_version < 3:
+                market_period_selection = self.market_statistics.calculate_effective_statistics(
+                    self.market_statistics.default_preset
+                )
+            else:
+                market_period_selection = validate_saved_market_period_selection(
+                    data.get("MARKET_PERIOD_SELECTION")
+                )
+
+                market_discrepancies = self.market_statistics.compare_market_period_selection(market_period_selection)
 
             # Validate file content before modifying the active configuration.
             longevity_mode = data.get("DEFAULT_LONGEVITY_MODE", "fixed_years")
@@ -413,18 +428,46 @@ class PortfolioSimulatorGUI_IOMixin:
                 for widget in container.winfo_children():
                     widget.destroy()
 
+            self.market_period_selection = market_period_selection
+
             self.loaded_data_file = str(file_path)
             if remember_directory:
                 self._remember_data_directory(file_path)
 
             message = f"Financial data loaded successfully from:\n{file_path}"
-            if legacy_file:
+            if schema_version == 0:
                 message += (
                     "\n\nNote: This file does not contain WARPSimLab file identification metadata. "
                     "It may have been created by an earlier version of WARPSimLab."
                 )
 
-            messagebox.showinfo("Loaded", message)
+            if market_discrepancies:
+                message += (
+                    "\n\nThe saved historical market assumptions differ from "
+                    "the currently distributed historical data.\n\n"
+                    f"Saved preset: {market_period_selection['name']} "
+                    f"({market_period_selection['first_year']}-"
+                    f"{market_period_selection['last_year']})\n\n"
+                )
+
+                for discrepancy in market_discrepancies:
+                    message += f"- {discrepancy}\n"
+
+                message += (
+                    "\nThe saved market assumptions have been retained for "
+                    "deterministic and Monte Carlo simulations.\n\n"
+                    "Historical Windows uses the currently distributed annual "
+                    "observations. Results may differ if those observations "
+                    "have changed.\n\n"
+                    "To adopt current historical data or edit market assumptions, "
+                    "open Simulation > Assumptions in Advanced mode and select "
+                    "Adopt Current Historical Data."
+                )
+
+            if market_discrepancies:
+                messagebox.showwarning("Market Assumptions Differ", message, parent=self.root)
+            else:
+                messagebox.showinfo("Loaded", message)
 
         except Exception as e:
             messagebox.showerror("Error", f"Failed to load file:\n{e}")
@@ -436,6 +479,9 @@ class PortfolioSimulatorGUI_IOMixin:
         to a JSON file using the DEFAULT_ keys convention.
         """
 
+        if not self._clear_editor_frame():
+            return
+
         # --- Build the JSON structure using upper-case DEFAULT_ keys ---
         updated_values = {
             "WARPSIMLAB_METADATA": {
@@ -443,6 +489,8 @@ class PortfolioSimulatorGUI_IOMixin:
                 "schema_version": WARPSIMLAB_FINANCIAL_DATA_SCHEMA_VERSION,
                 "warpsimlab_version": self.warpsimlab_version,
             },
+
+            "MARKET_PERIOD_SELECTION": self.market_period_selection,
 
             # Husband Personal Information
             "DEFAULT_HUSBAND_AGE": self.husband.age,
@@ -598,114 +646,6 @@ class PortfolioSimulatorGUI_IOMixin:
             messagebox.showinfo("Saved", "Financial data saved successfully.")
         except Exception as e:
             messagebox.showerror("Error", f"Failed to save file:\n{e}")
-
-
-    def print_gui_state_table(self):
-        """Print all current GUI values in a neat table format."""
-
-        def money(var):
-            try:
-                return float(var.get().replace(",", ""))
-            except Exception:
-                return var.get()
-
-        def percent(var):
-            try:
-                return float(var.get())
-            except Exception:
-                return var.get()
-
-        def bool_str(var):
-            return "Yes" if var.get() else "No"
-
-        # Header
-        print("\n" + "-"*60)
-        print(f"{'Parameter':35} | {'Value'}")
-        print("-"*60)
-
-        # Personal data
-        h = self.husband
-        print(f"{'Husband Age':35} | {h.age}")
-        print(f"{'Husband Retirement Age':35} | {h.retire_age}")
-        print(f"{'Husband Income':35} | {h.income}")
-        print(f"{'Husband Social Security':35} | {h.ss} at age {h.ss_age}")
-        print(f"{'Husband Pension':35} | {h.pension} at age {h.pension_age}")
-        print(f"{'Husband Annuity':35} | {h.annuity} at age {h.annuity_age}")
-
-        if self.second_person_enabled.get():
-            print("Second person enabled\n")
-        else:
-            print("Second person disabled\n")
-
-        w = self.wife
-        print(f"{'Wife Age':35} | {w.age}")
-        print(f"{'Wife Retirement Age':35} | {w.retire_age}")
-        print(f"{'Wife Income':35} | {w.income}")
-        print(f"{'Wife Social Security':35} | {w.ss} at age {w.ss_age}")
-        print(f"{'Wife Pension':35} | {w.pension} at age {w.pension_age}")
-        print(f"{'Wife Annuity':35} | {w.annuity} at age {w.annuity_age}")
-
-        # Portfolio
-        print("Husband\n")
-        print(f"{'Equity Tax-Deferred':35} | {money(self.equity_pre_h_var)}")
-        print(f"{'Equity Taxable':35} | {money(self.equity_post_h_var)}")
-        print(f"{'Bond Tax-Deferred':35} | {money(self.bond_pre_h_var)}")
-        print(f"{'Bond Taxable':35} | {money(self.bond_post_h_var)}")
-        print(f"{'Cash Tax-Deferred':35} | {money(self.cash_pre_h_var)}")
-        print(f"{'Cash Taxable':35} | {money(self.cash_post_h_var)}")
-        print(f"{'Real Estate':35} | {money(self.real_estate_h_var)}")
-
-        print("Wife\n")
-        print(f"{'Equity Tax-Deferred':35} | {money(self.equity_pre_w_var)}")
-        print(f"{'Equity Taxable':35} | {money(self.equity_post_w_var)}")
-        print(f"{'Bond Tax-Deferred':35} | {money(self.bond_pre_w_var)}")
-        print(f"{'Bond Taxable':35} | {money(self.bond_post_w_var)}")
-        print(f"{'Cash Tax-Deferred':35} | {money(self.cash_pre_w_var)}")
-        print(f"{'Cash Taxable':35} | {money(self.cash_post_w_var)}")
-        print(f"{'Real Estate':35} | {money(self.real_estate_w_var)}")
-
-        # Simulation parameters
-        print(f"{'Years':35} | {self.years_var.get()}")
-        print(f"{'Number of Simulations':35} | {self.sims_var.get()}")
-        print(f"{'Average Fund Expenses':35} | {self.fund_expense_var.get()}")
-        print(f"{'Include RMDs':35} | {bool_str(self.include_rmd_var)}")
-        print(f"{'Show Sub Categories':35} | {bool_str(self.show_sub_categories_var)}")
-        print(f"{'Show Husband/Wife Assets':35} | {bool_str(self.show_husband_wife_assets_var)}")
-        print(f"{'Show Tax-Deferred/Taxable Assets':35} | {bool_str(self.show_pre_post_tax_assets_var)}")
-        print(f"{'Annotate Plots':35} | {bool_str(self.annotate_plots_var)}")
-        print(f"{'Constant Y Plots':35} | {bool_str(self.constant_y_plots_var)}")
-        print(f"{'Rebalance Every Year':35} | {bool_str(self.rebalance_every_year_var)}")
-        print(f"{'Include Real Estate':35} | {bool_str(self.include_realestate_var)}")
-
-        # Market assumptions
-        print(f"{'Inflation Rate (%)':35} | {self.inflation_var.get()}")
-        print(f"{'Equity Mean (%)':35} | {percent(self.eq_mean_var)}")
-        print(f"{'Bond Mean (%)':35} | {percent(self.bd_mean_var)}")
-        print(f"{'Cash Mean (%)':35} | {percent(self.cs_mean_var)}")
-        print(f"{'Real Estate Mean (%)':35} | {percent(self.re_mean_var)}")
-        print(f"{'Equity Std (%)':35} | {percent(self.eq_std_var)}")
-        print(f"{'Bond Std (%)':35} | {percent(self.bd_std_var)}")
-        print(f"{'Cash Std (%)':35} | {percent(self.cs_std_var)}")
-        print(f"{'Real Estate Std (%)':35} | {percent(self.re_std_var)}")
-
-        # Rebalance / custom allocations
-        print(f"{'Rebalance Option':35} | {self.rebalance_var.get()}")
-        if self.rebalance_var.get() == "custom":
-            print(f"{'Custom Stocks (%)':35} | {percent(self.custom_stock_var)}")
-            print(f"{'Custom Bonds (%)':35} | {percent(self.custom_bonds_var)}")
-            print(f"{'Custom Cash (%)':35} | {percent(self.custom_cash_var)}")
-
-        # Expenses
-        print(f"{'Expenses':35} | {money(self.expenses_var)}")
-
-        # Market data
-        print(f"{'Selected Market Data':35} | {self.historical_market_var.get()}")
-
-        # Second person enabled
-        print(f"{'Enable Second Person':35} | {bool_str(self.second_person_enabled)}")
-
-        # Footer
-        print("-"*60 + "\n")
 
 
 def print_simulation_members(sim_obj):

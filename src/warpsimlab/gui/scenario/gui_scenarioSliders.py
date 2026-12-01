@@ -16,7 +16,7 @@ class ScenarioControlValues:
     husband_ss_age: int
     wife_ret_age: int | None
     wife_ss_age: int | None
-    inflation: float
+    inflation_adjustment: float
     fund_expense: float
     stocks: float
     bonds: float
@@ -54,7 +54,6 @@ class ScenarioSlidersFrame(ScalableFrameMixin, ttk.LabelFrame):
         if not show_wife:
             self.wife = None
 
-        self.inflation = main_gui.inflation
         self.fund_expense = retirement_snapshots.fund_expense
 
         self.normal_label_font = tkfont.nametofont("TkDefaultFont").copy()
@@ -91,6 +90,7 @@ class ScenarioSlidersFrame(ScalableFrameMixin, ttk.LabelFrame):
         self.enable_annotations = tk.BooleanVar(value=True)
         self.calculate_real_dollars = tk.BooleanVar(value=True)
 
+        self.columnconfigure(0, weight=1)
         self.sliders_container = ttk.Frame(self)
         self.sliders_container.grid(row=1, column=0, columnspan=2, sticky="nsew")
         self.sliders_container.columnconfigure(0, weight=1)
@@ -226,24 +226,24 @@ class ScenarioSlidersFrame(ScalableFrameMixin, ttk.LabelFrame):
             self.wife_ss_label = None
             self.wife_ss_slider = None
 
-        self.inflation_value = tk.DoubleVar(value=self.inflation)
-        self.inflation_label_var = tk.StringVar(value=f"Inflation Rate (%): {self.inflation_value.get():.1f}")
+        self.inflation_value = tk.DoubleVar(value=0.0)
+        self.inflation_label_var = tk.StringVar(value="Inflation Adjustment (pp): +0.0")
         self.inflation_label = ttk.Label(
             cell01, textvariable=self.inflation_label_var, font=self.normal_label_font
         )
         self.inflation_label.grid(row=0, column=0, sticky="w", pady=(0, 2))
 
         self.inflation_slider = ttk.Scale(
-            cell01, from_=0, to=10, orient="horizontal", variable=self.inflation_value,
+            cell01, from_=-5.0, to=5.0, orient="horizontal", variable=self.inflation_value,
             command=self._update_inflation_label
         )
         self.inflation_slider.grid(row=1, column=0, sticky="ew")
         Tooltip(
             self.inflation_slider,
-            "Set a hypothetical annual inflation rate.\n"
-            "Investment returns remain unchanged, allowing you to\n"
-            "measure the impact of inflation on purchasing power\n"
-            "and retirement sustainability.",
+            "Adjust inflation by the specified number of percentage points.\n"
+            "This adjustment is in addition to the selected market assumptions.\n"
+            "Historical Risk applies the adjustment to each annual inflation rate.\n"
+            "Investment returns remain unchanged.",
             font=self._tooltip_font,
         )
 
@@ -406,8 +406,12 @@ class ScenarioSlidersFrame(ScalableFrameMixin, ttk.LabelFrame):
 
     def _update_inflation_label(self, val):
         value = round(float(val), 1)
+
+        if value == 0.0:
+            value = 0.0
+
         self.inflation_value.set(value)
-        self.inflation_label_var.set(f"Inflation Rate (%): {value:.1f}")
+        self.inflation_label_var.set(f"Inflation Adjustment (pp): {value:+.1f}")
 
 
     def _update_fund_expenses_label(self, val):
@@ -462,7 +466,7 @@ class ScenarioSlidersFrame(ScalableFrameMixin, ttk.LabelFrame):
 
         return ScenarioControlValues(
             husband_ret_age=self.tmp_ret_age_h.get(), husband_ss_age=self.tmp_ss_age_h.get(),
-            wife_ret_age=wife_ret_age, wife_ss_age=wife_ss_age, inflation=self.inflation_value.get(),
+            wife_ret_age=wife_ret_age, wife_ss_age=wife_ss_age, inflation_adjustment=self.inflation_value.get(),
             fund_expense=self.fund_expense_value.get(), stocks=self.stocks_percent.get(),
             bonds=self.bonds_percent.get(), cash=self.cash_percent.get(), dynamic_value=self.dynamic_value.get(),
             calculate_real_dollars=self.calculate_real_dollars.get(), enable_annotations=self.enable_annotations.get()

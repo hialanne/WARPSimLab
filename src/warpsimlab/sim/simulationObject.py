@@ -6,10 +6,10 @@ import numpy as np
 
 @dataclass(kw_only=True)
 class SimulationConfig:
-    # Required input fields: preserve existing constructor's required arguments.
+    # Required simulation inputs.
+
     start_year: int
     years_to_simulate: int
-    inflation_rate: float
     num_sims: int
     fund_expense: float
     use_fund_expenses: bool
@@ -22,17 +22,11 @@ class SimulationConfig:
     calculate_state_taxes: bool
     state_of_residence: str
     second_person_enabled: bool
-    eq_mean: float
-    bd_mean: float
-    cs_mean: float
-    eq_std: float
-    bd_std: float
-    cs_std: float
+
+    market_period_selection: dict
 
     # Optional investment and market assumptions.
     post_tax_equity_dividend_yield: float | None = None
-    post_tax_bond_interest_yield: float | None = None
-    post_tax_cash_interest_yield: float | None = None
     sim_initial_allocation_mode: str = "original-allocation"
     use_correlated_returns: bool = True
     custom_stock: float = 0.0
@@ -40,8 +34,6 @@ class SimulationConfig:
     custom_cash: float = 1.0
     rebalance_every_year: bool = False
     include_realestate: bool = False
-    re_mean: float = 3.0
-    re_std: float = 5.0
 
     # Simulation selection and historical market settings.
     sim_type: str | bool = False
@@ -95,15 +87,6 @@ class SimulationConfig:
     warpsimlab_version: str = "Unknown"
     loaded_data_file: str | None = None
 
-    # Fixed correlation inputs (the covariance / Cholesky are run state).
-    return_asset_order: tuple[str, ...] = ("eq", "bd", "cs", "re")
-    return_correlation_matrix: np.ndarray = field(default_factory=lambda: np.array([
-        [1.00, -0.20, 0.00, 0.55],
-        [-0.20, 1.00, 0.20, 0.10],
-        [0.00, 0.20, 1.00, 0.05],
-        [0.55, 0.10, 0.05, 1.00],
-    ], dtype=float))
-
     def __post_init__(self):
         if self.sim_initial_allocation_mode in (
             "none", "dont-rebalance", "maintain-current-allocation"
@@ -112,12 +95,6 @@ class SimulationConfig:
 
         if self.post_tax_equity_dividend_yield is None:
             self.post_tax_equity_dividend_yield = 0.015
-
-        if self.post_tax_bond_interest_yield is None:
-            self.post_tax_bond_interest_yield = max(0.0, self.bd_mean)
-
-        if self.post_tax_cash_interest_yield is None:
-            self.post_tax_cash_interest_yield = self.cs_mean
 
         if self.calculate_simulated_shortfall_rate is None:
             self.calculate_simulated_shortfall_rate = self.show_simulated_shortfall_rate
@@ -166,11 +143,18 @@ class SimulationConfig:
         else:
             self.scenario_explorer_annotations = deepcopy(self.scenario_explorer_annotations)
 
-        self.return_correlation_matrix = self.return_correlation_matrix.copy()
+        self.market_period_selection = deepcopy(self.market_period_selection)
 
 
 @dataclass
 class RunContext:
+    # Deterministic returns and constant inflation, as decimal fractions.
+    deterministic_eq_return: float | None = None
+    deterministic_bd_return: float | None = None
+    deterministic_cs_return: float | None = None
+    deterministic_re_return: float | None = None
+    constant_inflation_rate: float | None = None
+
     # Monte Carlo preparation and RNG.
     mc_means: np.ndarray | None = None
     mc_std_devs: np.ndarray | None = None
@@ -190,8 +174,6 @@ class RunContext:
 
     # Normalized execution assumptions, distinct from config inputs.
     post_tax_equity_dividend_yield_normalized: float | None = None
-    post_tax_bond_interest_yield_normalized: float | None = None
-    post_tax_cash_interest_yield_normalized: float | None = None
 
     # Path-independent tax and Medicare preparation.
     tax_2026_anchor_factor: float | None = None

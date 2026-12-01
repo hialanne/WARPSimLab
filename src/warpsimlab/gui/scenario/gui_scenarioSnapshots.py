@@ -21,7 +21,6 @@ class ScenarioSnapshots:
                     custom_bonds_percent=0.0, 
                     custom_cash_percent=0.0, 
                     rebalance_every_year=False,
-                    historical_data_multiplier = 1.0,
                     use_snapshot_annotations=False,
                     annotation_strings = None,  # list[list[dict]]; see class docstring
                     scenario_withdraw_pct = None,
@@ -34,7 +33,6 @@ class ScenarioSnapshots:
         self.custom_bonds_percent = custom_bonds_percent
         self.custom_cash_percent = custom_cash_percent
         self.rebalance_every_year = bool(rebalance_every_year)
-        self.historical_data_multiplier = historical_data_multiplier
         self.use_snapshot_annotations = use_snapshot_annotations
 
         if annotation_strings is None:

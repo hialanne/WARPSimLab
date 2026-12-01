@@ -145,6 +145,7 @@ def simulate_withdrawal_year(
         h_port,
         w_port,
         sim_config,
+        equity_return=year_returns["eq"],
         bond_return=year_returns["bd"],
         cash_return=year_returns["cs"], run_context=run_context)
 
@@ -439,7 +440,7 @@ def simulate_withdrawal_year(
 
     # Portfolio returns and fund expenses.
     equity_total_return = year_returns["eq"]
-    equity_dividend_yield = run_context.post_tax_equity_dividend_yield_normalized
+    equity_dividend_yield = portfolioEngine.effective_equity_dividend_yield(equity_total_return, run_context)
     taxable_equity_price_return = equity_total_return - equity_dividend_yield
     fund_expense_rate = sim_config.fund_expense if sim_config.use_fund_expenses else 0.0
 

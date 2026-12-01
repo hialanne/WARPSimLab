@@ -462,15 +462,20 @@ def _validate_sim_config(sim_config):
     )
     _require_integer("sim_config.num_sims", getattr(sim_config, "num_sims", None), strictly_positive=True)
 
-    _require_real("sim_config.inflation_rate", getattr(sim_config, "inflation_rate", None))
-    _require_real("sim_config.inflation_delta", getattr(sim_config, "inflation_delta", None))
-    _require_real("sim_config.fund_expense", getattr(sim_config, "fund_expense", None), minimum=0.0)
+    _require(
+        isinstance(sim_config.market_period_selection, dict),
+        "Market period selection must be a dictionary.",
+    )
 
-    for field in ("eq_mean", "bd_mean", "cs_mean", "re_mean"):
-        _require_real(f"sim_config.{field}", getattr(sim_config, field, None))
+    _require_real("sim_config.inflation_delta", sim_config.inflation_delta)
+    _require_real("sim_config.fund_expense", sim_config.fund_expense, minimum=0.0)
 
-    for field in ("eq_std", "bd_std", "cs_std", "re_std"):
-        _require_real(f"sim_config.{field}", getattr(sim_config, field, None), minimum=0.0)
+    inflation_rate = (
+        sim_config.market_period_selection["statistics"]["inflation"]["geometric_mean"] / 100.0
+        + sim_config.inflation_delta
+    )
+
+    _require_real("Inflation multiplier", 1.0 + inflation_rate, strictly_positive=True)
 
     _require_real(
         "sim_config.retirement_withdraw_pct",

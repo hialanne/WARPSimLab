@@ -52,20 +52,15 @@ def _build_percent_of_inflation_factors(sim_config, inflation_adjustment_pct, ru
         start_idx = int(run_context.hist_window_start_indices[sim_index])
 
         for year in range(1, years):
-            annual_inflation = float(run_context.hist_inflation[start_idx + year - 1]) + sim_config.inflation_delta
+            annual_inflation = float(run_context.hist_inflation[start_idx + year - 1])
             factors[year] = factors[year - 1] * (1.0 + annual_inflation * adjustment_fraction)
 
         return factors
 
-    annual_adjustment = (
-        (float(sim_config.inflation_rate) + sim_config.inflation_delta)
-        * adjustment_fraction
-    )
+    annual_adjustment = (run_context.constant_inflation_rate * adjustment_fraction)
 
     for year in range(1, years):
-        factors[year] = factors[year - 1] * (
-            1.0 + annual_adjustment
-        )
+        factors[year] = factors[year - 1] * (1.0 + annual_adjustment)
 
     return factors
 

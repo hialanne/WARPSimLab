@@ -21,9 +21,8 @@ def build_scenario_explorer_annotations(
     main_gui,
     tmp_ret_age_h,
     tmp_ret_age_w,
-    inflation,
+    inflation_adjustment,
     fund_expense,
-    historical_data_multiplier,
     stocks,
     bonds,
     cash,
@@ -53,13 +52,10 @@ def build_scenario_explorer_annotations(
             {"text": f"Retirement Age: Husband {tmp_ret_age_h}", "color": husband_color}
         ])
 
-    inflation_changed = inflation != main_gui.inflation
+    inflation_changed = inflation_adjustment != 0.0
     fund_expense_changed = fund_expense != main_gui.simulation_settings.get("fund_expense")
     inflation_color = "red" if inflation_changed else "black"
     fund_expense_color = "red" if fund_expense_changed else "black"
-
-    market_changed = historical_data_multiplier != 100.0
-    market_color = "red" if market_changed else "black"
 
     stocks_changed = stocks != baseline_stocks
     bonds_changed = bonds != baseline_bonds
@@ -69,12 +65,8 @@ def build_scenario_explorer_annotations(
     cash_color = "red" if cash_changed else "black"
 
     annotation_list.append([
-        {"text": f"Inflation rate: {inflation:.1f}%", "color": inflation_color},
+        {"text": f"Inflation Adjustment: {inflation_adjustment:+.1f} pp", "color": inflation_color},
         {"text": f", Fund Expenses: {fund_expense:.2f}%", "color": fund_expense_color},
-    ])
-
-    annotation_list.append([
-        {"text": f"Hypothetical Market Multiplier: {historical_data_multiplier:.0f}%", "color": market_color}
     ])
 
     annotation_list.append([

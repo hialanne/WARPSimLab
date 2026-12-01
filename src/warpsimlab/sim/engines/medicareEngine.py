@@ -18,7 +18,7 @@ IRMAA_TOP_THRESHOLD_FROZEN_THROUGH_YEAR = 2027
 
 def prepare_medicare_run_context(sim_config, run_context):
     """Prepare the configured start-year anchor independently of path inflation."""
-    base_multiplier = 1.0 + sim_config.inflation_rate + sim_config.inflation_delta
+    base_multiplier = 1.0 + run_context.constant_inflation_rate
     years_from_base = sim_config.start_year - IRMAA_BASE_YEAR
     run_context.medicare_2026_anchor_factor = base_multiplier ** years_from_base
     return run_context
@@ -93,7 +93,7 @@ def _get_2026_constant_factor(year, sim_config, run_context=None, path_context=N
     return run_context.medicare_2026_anchor_factor * path_context.medicare_inflation_factors[year]
 
 
-def _get_top_threshold_factor(year, sim_config, path_context=None):
+def _get_top_threshold_factor(year, sim_config, run_context, path_context=None):
     if path_context is None:
         path_context = PathContext()
     calendar_year = sim_config.start_year + year
@@ -104,7 +104,7 @@ def _get_top_threshold_factor(year, sim_config, path_context=None):
     start_year = sim_config.start_year
 
     if start_year >= IRMAA_TOP_THRESHOLD_FROZEN_THROUGH_YEAR:
-        base_multiplier = 1.0 + sim_config.inflation_rate + sim_config.inflation_delta
+        base_multiplier = 1.0 + run_context.constant_inflation_rate
         years_from_freeze = start_year - IRMAA_TOP_THRESHOLD_FROZEN_THROUGH_YEAR
         start_factor = base_multiplier ** years_from_freeze
         return start_factor * path_context.medicare_inflation_factors[year]
@@ -213,7 +213,7 @@ def _get_irmaa_thresholds(year, filing_status_single, sim_config, run_context=No
         factor = threshold_factor
 
         if index == 4:
-            factor = _get_top_threshold_factor(year, sim_config, path_context=path_context)
+            factor = _get_top_threshold_factor(year, sim_config, run_context, path_context=path_context)
 
         thresholds.append(_round_irmaa_threshold(base_threshold * factor))
 

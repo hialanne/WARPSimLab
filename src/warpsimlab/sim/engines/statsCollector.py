@@ -6,25 +6,9 @@ import numpy as np
 # Actual Stats Collector Function
 # ----------------------------
 
-def compute_portfolio_statistics(total_results, years, inflation_rate):
-    """
-    Compute median, 10th percentile, 90th percentile
-    for a portfolio over time.
+def compute_portfolio_statistics(total_results):
+    """Calculate portfolio percentiles across simulation paths."""
 
-    Args:
-        total_results (ndarray): 2D array with shape (num_sims, years + 1)
-        years (int): Number of years in the simulation
-        inflation_rate (float): Annual inflation rate
-
-    Returns:
-        dict: A dictionary containing:
-            - 'median' (ndarray)
-            - 'pct10' (ndarray)
-            - 'pct90' (ndarray)
-            - 'real_median' (ndarray)
-            - 'real_pct10' (ndarray)
-            - 'real_pct90' (ndarray)
-    """
     pct1  = np.percentile(total_results, 1 , axis=0)
     pct10 = np.percentile(total_results, 10, axis=0)
     pct20 = np.percentile(total_results, 20, axis=0)
@@ -54,13 +38,13 @@ def compute_portfolio_statistics(total_results, years, inflation_rate):
         'pct99': pct99,
     }
 
-def optional_stats(results, years, inflation_rate, enabled=True):
+def optional_stats(results, enabled=True):
 
     if not enabled or results is None:
         return None
 
-    stats = compute_portfolio_statistics(results, years, inflation_rate)
-    return stats['median']
+    stats = compute_portfolio_statistics(results)
+    return stats["median"]
 
 def aggregate_year_end_values(sim_h, sim_w, config):
     # Total portfolio (H + W)

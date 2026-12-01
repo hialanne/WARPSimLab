@@ -22,7 +22,6 @@
                 "original_url": "http://www.econ.yale.edu/~shiller/data.htm",
                 "source_file": "ie_data.xls",
                 "local_source_file": "ie_data(20261128-205312).xls",
-                "source_file_sha256": "89c5c210ae1ddd9b22bd2ad1d732ace653675060babf29891d7bd54526f506d7",
                 "worksheet": "Data",
                 "retrieval_date": "2026-11-28",
                 "series": [
@@ -56,7 +55,6 @@
                 "series_id": "M13002US35620M156NNBR",
                 "url": "https://fred.stlouisfed.org/series/M13002US35620M156NNBR",
                 "source_file": "M13002US35620M156NNBR.xlsx",
-                "source_file_sha256": "a378313720ada8cd73461f6e35a33868e731665c96d503cfa0ce0575dde0db9d",
                 "retrieval_date": "2026-11-28",
                 "source_first_year": 1857,
                 "source_last_year": 1971,
@@ -78,7 +76,6 @@
                 "url": "https://shillerdata.com/",
                 "original_url": "http://www.econ.yale.edu/~shiller/data.htm",
                 "source_file": "Fig3-1 (1).xls",
-                "source_file_sha256": "28fa997474e09bdd7bfebea88a438bf8b8a1d5721cce0747f42369a00ea83551",
                 "worksheet": "Data",
                 "retrieval_date": "2026-11-28",
                 "columns": {
@@ -102,7 +99,6 @@
                 "retrieval_date": "2026-11-28",
                 "source_file": "Pasted markdown(20261128-205246).md",
                 "source_format": "User-supplied Markdown copy of published annual table",
-                "source_file_sha256": "c4bf8cc5804827cf7ad9e91b60a8f74997185c93317ac97dd2c995fcb319627c",
                 "first_return_year": 1928,
                 "last_return_year": 2025,
                 "classification": "Published historical annual investment returns and rate proxies",
@@ -236,7 +232,6 @@
         "validation": {
             "validation_date": "2026-11-28",
             "legacy_file": "us_asset_returns_1876_2025.csv",
-            "legacy_source_file_sha256": "2394297a4508e4e21da5caefbb1bf8d44f0bfe4f3558b88e05ec2fd3a31d2c1b",
             "legacy_first_year": 1876,
             "legacy_last_year": 2025,
             "legacy_observations": 150,
@@ -291,18 +286,18 @@
         },
         "maintenance": {
             "update_frequency": "Annually",
-            "update_procedure": [
-                "Obtain and identify the latest original source files and published annual return table.",
-                "Record source dates and SHA-256 checksums.",
-                "Check revisions to existing historical observations and source methodology.",
-                "Regenerate early derived returns using the documented formulas; do not silently change the source splice.",
-                "Update published annual returns from Damodaran.",
-                "Validate coverage, year alignment, units, finite values, missing values and source agreement.",
-                "Regenerate historical market assumption statistics using the approved simulation methodology.",
-                "Update dataset version, coverage, observation counts and revision history.",
-                "Run historical data and numerical regression tests before release.",
-                "Confirm redistribution permissions and attribution requirements."
-            ]
+          "update_procedure": [
+            "Obtain and identify the latest original source files and published annual return table.",
+            "Record source dates.",
+            "Check revisions to existing historical observations and source methodology.",
+            "Regenerate early derived returns using the documented formulas; do not silently change the source splice.",
+            "Update published annual returns from Damodaran.",
+            "Validate coverage, year alignment, units, finite values, missing values and source agreement.",
+            "Regenerate historical market assumption statistics using the approved simulation methodology.",
+            "Update dataset version, coverage, observation counts and revision history.",
+            "Run historical data and numerical regression tests before release.",
+            "Confirm redistribution permissions and attribution requirements."
+          ]
         },
         "revision_history": [
             {
@@ -316,7 +311,7 @@
                     "Replaced inconsistent early housing returns with nominal home price appreciation.",
                     "Removed imputed early real estate observations and represented unavailable returns as null.",
                     "Adopted published Damodaran annual values for all four asset classes beginning in 1928.",
-                    "Added structured provenance, methodology, limitations, source checksums and validation documentation."
+                    "Added structured provenance, methodology, limitations and validation documentation."                
                 ]
             }
         ]

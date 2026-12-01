@@ -27,7 +27,9 @@ class PortfolioSimulatorGUI_NavigationMixin(ScalableClientMixin):
 
 
     def _apply_mode_to_top_buttons(self):
-        is_basic = self.mode_var.get() == "Basic"
+        self._applied_mode = self.mode_var.get()
+        is_basic = self._applied_mode == "Basic"
+
         legal_enabled = getattr(self, "legal_accepted", False)
 
         # Before legal acceptance, File remains available only for Exit.
@@ -216,13 +218,11 @@ class PortfolioSimulatorGUI_NavigationMixin(ScalableClientMixin):
         if MODE_DEBUG:
             print("MODE MENU CALLBACK:", self.mode_var.get())
 
+        if not self._clear_editor_frame():
+            self.mode_var.set(self._applied_mode)
+            return
+
         self._save_user_mode()
-
-        container = getattr(self, "edit_frame_container", None)
-        if container is not None:
-            for widget in container.winfo_children():
-                widget.destroy()
-
         self._apply_mode_to_top_buttons()
 
         tutorial_controller = getattr(self, "guided_tutorial_controller", None)
@@ -232,7 +232,6 @@ class PortfolioSimulatorGUI_NavigationMixin(ScalableClientMixin):
             return
 
         self.edit_main_home()
-
 
     def _on_second_person_changed(self):
         # one-way sync

@@ -262,6 +262,8 @@ def _build_simulation_totals(results, simulated_shortfall_rate=None):
 def _build_simulation_snapshot(sim_config, results):
     years = results.get("year", [])
     effective_years = len(years) - 1 if len(years) > 0 else 0
+    statistics = sim_config.market_period_selection["statistics"]
+    inflation = statistics["inflation"]["geometric_mean"] + sim_config.inflation_delta * 100.0
 
     if len(years) > 0:
         projection_end_year = int(years[-1])
@@ -273,7 +275,7 @@ def _build_simulation_snapshot(sim_config, results):
         "Years Simulated": effective_years,
         "Configured Years": getattr(sim_config, "years_to_simulate", None),
         "Projection End Year": projection_end_year,
-        "Inflation Rate": _rate_fraction_to_percent(getattr(sim_config, "inflation_rate", None)),
+        "Inflation Rate": inflation,
         "Plot Mode": getattr(sim_config, "inflation_mode", None),
         "Second Person Enabled": getattr(sim_config, "second_person_enabled", None),
         "Taxes Enabled": getattr(sim_config, "calculate_income_taxes", None),
@@ -584,6 +586,8 @@ def _build_assumptions_summary(
     household = _build_household_retirement_table(husband, wife, sim_config)
     withdrawal_assumptions = _build_withdrawal_assumptions(sim_config)
     sequence_assumptions = _build_sequence_of_returns_assumptions(sim_config)
+    statistics = sim_config.market_period_selection["statistics"]
+    inflation = statistics["inflation"]["geometric_mean"] + sim_config.inflation_delta * 100.0
 
     assumptions = {
         "Household & Retirement": household,
@@ -603,15 +607,18 @@ def _build_assumptions_summary(
         },
 
         "Market & Inflation Assumptions": {
-            "Inflation Rate": _rate_fraction_to_percent(getattr(sim_config, "inflation_rate", None)),
-            "Equity / Stock Mean Return": _rate_fraction_to_percent(getattr(sim_config, "eq_mean", None)),
-            "Bond Mean Return": _rate_fraction_to_percent(getattr(sim_config, "bd_mean", None)),
-            "Cash Mean Return": _rate_fraction_to_percent(getattr(sim_config, "cs_mean", None)),
-            "Real Estate Mean Return": _rate_fraction_to_percent(getattr(sim_config, "re_mean", None)),
-            "Equity / Stock Standard Deviation": _rate_fraction_to_percent(getattr(sim_config, "eq_std", None)),
-            "Bond Standard Deviation": _rate_fraction_to_percent(getattr(sim_config, "bd_std", None)),
-            "Cash Standard Deviation": _rate_fraction_to_percent(getattr(sim_config, "cs_std", None)),
-            "Real Estate Standard Deviation": _rate_fraction_to_percent(getattr(sim_config, "re_std", None)),
+            "Inflation Rate": inflation,
+            "Equity / Stock Geometric Mean Return": statistics["equities"]["geometric_mean"],
+            "Bond Geometric Mean Return": statistics["bonds"]["geometric_mean"],
+            "Cash Geometric Mean Return": statistics["cash"]["geometric_mean"],
+            "Real Estate Geometric Mean Return": statistics["real_estate"]["geometric_mean"],
+            "Equity / Stock Arithmetic Mean Return": statistics["equities"]["arithmetic_mean"],
+            "Bond Arithmetic Mean Return": statistics["bonds"]["arithmetic_mean"],
+            "Cash Arithmetic Mean Return": statistics["cash"]["arithmetic_mean"],
+            "Equity / Stock Sample Standard Deviation": statistics["equities"]["standard_deviation"],
+            "Bond Sample Standard Deviation": statistics["bonds"]["standard_deviation"],
+            "Cash Sample Standard Deviation": statistics["cash"]["standard_deviation"],
+            "Real Estate Sample Standard Deviation": statistics["real_estate"]["standard_deviation"],
             "Sequence Risk Enabled": getattr(sim_config, "sequence_risk_enabled", None),
         },
 

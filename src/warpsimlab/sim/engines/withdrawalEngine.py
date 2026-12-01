@@ -27,11 +27,11 @@ def _get_withdrawal_inflation_factor(year, sim_config, run_context=None, path_co
         start_idx = int(run_context.hist_window_start_indices[path_context.active_historical_sim_index])
         factor = 1.0
         for y in range(1, year + 1):
-            annual_inflation = float(run_context.hist_inflation[start_idx + (y - 1)]) + sim_config.inflation_delta
+            annual_inflation = float(run_context.hist_inflation[start_idx + (y - 1)])
             factor *= (1.0 + annual_inflation)
         return factor
 
-    return (1.0 + sim_config.inflation_rate + sim_config.inflation_delta) ** year
+    return (1.0 + run_context.constant_inflation_rate) ** year
 
 
 def calculate_rmd(balance, age):
@@ -82,7 +82,7 @@ def calculate_qcd(sim_portfolio, owner, age, alive, required_rmd, year, sim_conf
     else:
         requested = required_rmd * max(0.0, float(settings.get("percent", 0.0))) / 100.0
 
-    base_factor = 1.0 + sim_config.inflation_rate + sim_config.inflation_delta
+    base_factor = 1.0 + run_context.constant_inflation_rate
     limit = QCD_LIMIT_2026 * base_factor ** (sim_config.start_year - QCD_BASE_YEAR) * inflation_factor
     available = max(0.0, float(sim_portfolio.total_value_pre))
     qcd = min(requested, limit, available)

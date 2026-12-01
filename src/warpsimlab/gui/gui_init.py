@@ -19,6 +19,7 @@ from src.warpsimlab.gui.gui_run import PortfolioSimulatorGUI_RunMixin
 from src.warpsimlab.gui.gui_normalIncome import *
 from src.warpsimlab.gui.gui_specialIncome import SpecialIncomeEditFrame
 from src.warpsimlab.utils.io_utils import *
+from src.warpsimlab.utils.market_statistics import MarketStatistics
 from src.warpsimlab.gui.gui_portfolioDollars import *
 from src.warpsimlab.dataClasses.portfolio import Portfolio
 from src.warpsimlab.gui.gui_historicalData import *
@@ -322,21 +323,14 @@ class PortfolioSimulatorGUI(
     # Initialize Variables
     # ------------------------
     def _init_vars(self):
-        # Load market data
-        market_values = load_market_data()  # defaults to "25_year_data"
+        # Historical market statistics and current market period selection
+        self.market_statistics = MarketStatistics()
 
-        self.eq_mean = market_values["eq_mean"]
-        self.bd_mean = market_values["bd_mean"]
-        self.cs_mean = market_values["cs_mean"]
-        self.re_mean = market_values["re_mean"]
-
-        self.eq_std = market_values["eq_std"]
-        self.bd_std = market_values["bd_std"]
-        self.cs_std = market_values["cs_std"]
-        self.re_std = market_values["re_std"]
-
-        self.inflation = market_values["inflation"]
-        self.historical_market = "25_year_data"
+        self.market_period_selection = (
+            self.market_statistics.calculate_effective_statistics(
+                self.market_statistics.default_preset
+            )
+        )
 
         # Default simulation settings
         self.simulation_settings = {

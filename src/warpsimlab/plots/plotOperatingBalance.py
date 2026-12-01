@@ -132,7 +132,11 @@ def draw_operating_balance(
     plt.xlabel("Year")
     plt.ylabel("Amount ($)")
 
-    subtitle_text = f"Start Year: {sim_config.start_year} | Inflation: {sim_config.inflation_rate*100:.1f}%"
+    inflation = sim_config.market_period_selection["statistics"]["inflation"]["geometric_mean"]
+    inflation += sim_config.inflation_delta * 100.0
+
+    subtitle_text = f"Start Year: {sim_config.start_year} | Inflation: {inflation:.1f}%"
+
     plt.gcf().text(0.5, -0.05, subtitle_text, ha="center", fontsize=10)
 
     plt.grid(True, axis="y", linestyle="--", alpha=0.7)

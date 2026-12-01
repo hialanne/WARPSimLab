@@ -23,11 +23,11 @@ def _build_income_inflation_factors(sim_config, run_context=None, path_context=N
     if historical_mode_active:
         start_idx = int(run_context.hist_window_start_indices[path_context.active_historical_sim_index])
         for y in range(1, years):
-            annual_inflation = float(run_context.hist_inflation[start_idx + (y - 1)]) + sim_config.inflation_delta
+            annual_inflation = float(run_context.hist_inflation[start_idx + (y - 1)])
             factors[y] = factors[y - 1] * (1.0 + annual_inflation)
         return factors
 
-    base_mult = 1.0 + sim_config.inflation_rate + sim_config.inflation_delta
+    base_mult = 1.0 + run_context.constant_inflation_rate
     for y in range(1, years):
         factors[y] = factors[y - 1] * base_mult
 
@@ -53,16 +53,14 @@ def _build_pension_factors(sim_config, inflation_adjustment_pct, run_context=Non
     if historical_mode_active:
         start_idx = int(run_context.hist_window_start_indices[path_context.active_historical_sim_index])
         for y in range(1, years):
-            annual_inflation = float(run_context.hist_inflation[start_idx + (y - 1)]) + sim_config.inflation_delta
+            annual_inflation = float(run_context.hist_inflation[start_idx + (y - 1)])
             pension_step = 1.0 + (
                 annual_inflation * inflation_adjustment_pct / 100.0
             )
             factors[y] = factors[y - 1] * pension_step
         return factors
 
-    pension_mult = 1.0 + (
-        (sim_config.inflation_rate + sim_config.inflation_delta) * inflation_adjustment_pct / 100.0
-    )
+    pension_mult = 1.0 + (run_context.constant_inflation_rate * inflation_adjustment_pct / 100.0)
     for y in range(1, years):
         factors[y] = factors[y - 1] * pension_mult
 
@@ -100,12 +98,12 @@ def _build_special_income_factor(sim_config, adjustment_mode, adjustment_pct, st
         factor = start_factor
 
         for y in range(start_year + 1, year + 1):
-            annual_inflation = float(run_context.hist_inflation[hist_start_idx + (y - 1)]) + sim_config.inflation_delta
+            annual_inflation = float(run_context.hist_inflation[hist_start_idx + (y - 1)])
             factor *= 1.0 + annual_inflation * adjustment_pct / 100.0
 
         return factor
 
-    annual_step = (sim_config.inflation_rate + sim_config.inflation_delta) * adjustment_pct / 100.0
+    annual_step = run_context.constant_inflation_rate * adjustment_pct / 100.0
     return start_factor * (1.0 + annual_step) ** years_since_start
 
 

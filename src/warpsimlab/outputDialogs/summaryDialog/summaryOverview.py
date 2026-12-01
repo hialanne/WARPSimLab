@@ -143,10 +143,13 @@ def build_summary_tab(dialog, notebook):
     ttk.Separator(inputs_frame, orient="horizontal").pack(fill="x", pady=4)
     ttk.Label(inputs_frame, text="", font=body_font).pack(pady=6)
 
-    add_input_label("Expected Annual Stock Return:    ", f"{dialog.sim_config.eq_mean * 100:.2f}%")
-    add_input_label("Expected Annual Bond Return:     ", f"{dialog.sim_config.bd_mean * 100:.2f}%")
-    add_input_label("Expected Annual Cash Return:     ", f"{dialog.sim_config.cs_mean * 100:.2f}%")
-    add_input_label("Expected Inflation Rate:         ", f"{dialog.sim_config.inflation_rate * 100:.2f}%")
+    statistics = dialog.sim_config.market_period_selection["statistics"]
+    inflation = statistics["inflation"]["geometric_mean"] + dialog.sim_config.inflation_delta * 100.0
+
+    add_input_label("Expected Annual Stock Return:    ", f"{statistics['equities']['geometric_mean']:.2f}%")
+    add_input_label("Expected Annual Bond Return:     ", f"{statistics['bonds']['geometric_mean']:.2f}%")
+    add_input_label("Expected Annual Cash Return:     ", f"{statistics['cash']['geometric_mean']:.2f}%")
+    add_input_label("Expected Inflation Rate:         ", f"{inflation:.2f}%")
 
     ttk.Separator(inputs_frame, orient="horizontal").pack(fill="x", pady=4)
 

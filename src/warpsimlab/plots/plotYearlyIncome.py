@@ -228,7 +228,14 @@ def draw_yearly_income(
 
 
     # Optional subtitle with extra info
-    subtitle_text = f"Start Year: {sim_config.start_year} | Inflation: {sim_config.inflation_rate*100:.1f}%"
+    if sim_config.results_mode == "risk_analysis" and sim_config.risk_analysis_mode == "historical_windows":
+        inflation_text = "Historical annual rates"
+    else:
+        inflation = sim_config.market_period_selection["statistics"]["inflation"]["geometric_mean"]
+        inflation += sim_config.inflation_delta * 100.0
+        inflation_text = f"{inflation:.1f}%"
+
+    subtitle_text = f"Start Year: {sim_config.start_year} | Inflation: {inflation_text}"
     plt.gcf().text(0.5, -0.05, subtitle_text, ha='center', fontsize=10)
 
     plt.grid(True, axis="y", linestyle="--", alpha=0.7)
