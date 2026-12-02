@@ -7,9 +7,16 @@ bad_paths=$(
 )
 
 # New test files must be Python source unless explicitly approved.
+# New test files must be Python source unless explicitly approved.
 new_nonpython=$(
     git diff --cached --name-only --diff-filter=A -- tests/ |
-    grep -Ev '\.py$' || true
+    grep -Ev \
+        -e '\.py$' \
+        -e '^tests/reference_data/numerical/market_assumptions_redesign/manifest\.json$' \
+        -e '^tests/reference_data/numerical/market_assumptions_redesign/inputs/s4_(correlated|uncorrelated)\.json$' \
+        -e '^tests/reference_data/numerical/market_assumptions_redesign/outputs/s4_(correlated|uncorrelated)\.npz$' \
+        -e '^tests/reference_data/numerical/v1/historical/(asset_returns|inflation)\.json$' \
+        || true
 )
 
 if [ -n "$bad_paths" ] || [ -n "$new_nonpython" ]; then
