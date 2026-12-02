@@ -448,3 +448,36 @@ def test_cancel_changes_restores_working_options_and_closes(tk_root, parent_gui,
     assert frame.working_options["social_security_ages"] == [62, 67, 70]
     assert frame.working_options["output"]["open_report_in_browser"] is True
     assert parent_gui.calls == [("edit_blank", None)]
+
+
+def _dialog_texts(widget):
+    texts = []
+    for child in widget.winfo_children():
+        if "text" in child.keys():
+            texts.append(str(child.cget("text")))
+        texts.extend(_dialog_texts(child))
+    return texts
+
+
+def test_person_timing_lines_show_each_persons_own_ages(tk_root, parent_gui, mod):
+    parent_gui.husband = SimpleNamespace(age=61, retire_age=66, ss_age=69)
+    parent_gui.wife = SimpleNamespace(age=57, retire_age=63, ss_age=64)
+    frame = mod.RetirementSSComparisonReportFrame(tk_root, report_options={}, parent_gui=parent_gui)
+    texts = _dialog_texts(frame)
+
+    assert "You: Current Age 61, Retirement 66, Social Security 69" in texts
+    assert "Spouse: Current Age 57, Retirement 63, Social Security 64" in texts
+    for text in texts:
+        assert "Husband" not in text
+        assert "Wife" not in text
+
+
+def test_single_person_timing_lines_omit_spouse(tk_root, parent_gui, mod):
+    parent_gui.simulation_controls["second_person_enabled"] = False
+    parent_gui.husband = SimpleNamespace(age=61, retire_age=66, ss_age=69)
+    frame = mod.RetirementSSComparisonReportFrame(tk_root, report_options={}, parent_gui=parent_gui)
+    texts = _dialog_texts(frame)
+
+    assert "You: Current Age 61, Retirement 66, Social Security 69" in texts
+    for text in texts:
+        assert not text.startswith("Spouse:")

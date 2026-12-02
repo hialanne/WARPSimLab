@@ -8,6 +8,7 @@ from src.warpsimlab.gui.gui_validation import mark_validation_failed, parse_fini
 from src.warpsimlab.utils.tooltip import Tooltip
 from src.warpsimlab.gui.gui_utils import bind_entry_commit_on_return
 from src.warpsimlab.gui.gui_scaling import ScalableFrameMixin
+from src.warpsimlab.utils.person_labels import person_display_name
 
 class NormalIncomeEditFrame(ScalableFrameMixin, ttk.Frame):
     """
@@ -106,21 +107,21 @@ class NormalIncomeEditFrame(ScalableFrameMixin, ttk.Frame):
         row = 1
 
         # Left block headers
-        ttk.Label(self, text="Husband", font=self._person_header_font).grid(
+        ttk.Label(self, text="You", font=self._person_header_font).grid(
             row=row, column=1, sticky="w", pady=(10, 5), padx=(30, 0)
         )
         if wife_vars:
-            ttk.Label(self, text="Wife", font=self._person_header_font).grid(
+            ttk.Label(self, text="Spouse", font=self._person_header_font).grid(
                 row=row, column=2, sticky="w", pady=(10, 5), padx=(30, 0)
             )
 
         # Right block headers (Full mode only)
         if self.mode != "Basic":
-            ttk.Label(self, text="Husband", font=self._person_header_font).grid(
+            ttk.Label(self, text="You", font=self._person_header_font).grid(
                 row=row, column=4, sticky="w", pady=(10, 5), padx=(30, 0)
             )
             if wife_vars:
-                ttk.Label(self, text="Wife", font=self._person_header_font).grid(
+                ttk.Label(self, text="Spouse", font=self._person_header_font).grid(
                     row=row, column=5, sticky="w", pady=(10, 5), padx=(30, 0)
                 )
 
@@ -309,7 +310,7 @@ class NormalIncomeEditFrame(ScalableFrameMixin, ttk.Frame):
     def _validate_person_field_on_focusout(self, proposed_value, person_key, field_key):
         person = self.persons[person_key]
         var = self.vars[person_key][field_key]
-        person_label = "Husband" if person_key == "husband" else "Wife"
+        person_label = person_display_name(person_key)
         field_label = self._person_field_label(field_key)
 
         try:

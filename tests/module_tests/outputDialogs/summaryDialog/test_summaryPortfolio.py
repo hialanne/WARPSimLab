@@ -125,3 +125,14 @@ def test_single_person_retirement_uses_husband_retirement(tk_root):
     texts = _widget_texts(tab)
 
     assert "Portfolio Value in 2027" in texts
+
+
+@pytest.mark.parametrize("second_person_enabled", [True, False])
+def test_portfolio_tab_note_uses_you_and_spouse_wording(tk_root, second_person_enabled):
+    notebook = ttk.Notebook(tk_root)
+    tab = build_portfolio_tab(_make_dialog(second_person_enabled=second_person_enabled), notebook)
+    combined = "\n".join(_widget_texts(tab))
+
+    assert "Retirement year is the later of your or your spouse's retirement year, if applicable." in combined
+    assert "husband" not in combined.lower()
+    assert "wife" not in combined.lower()

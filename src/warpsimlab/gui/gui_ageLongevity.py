@@ -13,6 +13,7 @@ from src.warpsimlab.utils.longevity import (
     modeled_death_age_for_survival,
 )
 from src.warpsimlab.utils.tooltip import Tooltip
+from src.warpsimlab.utils.person_labels import person_display_name, person_possessive_name
 
 
 LONGEVITY_FIXED = "fixed_years"
@@ -120,14 +121,14 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
 
         row += 1
         ttk.Checkbutton(
-            self, text="Enable Second Person", variable=self.second_person_var, style="AgeLongevity.TCheckbutton"
+            self, text="Include Spouse", variable=self.second_person_var, style="AgeLongevity.TCheckbutton"
         ).grid(row=row, column=0, columnspan=3, sticky="w", pady=(0, 6))
 
         row += 1
-        row = self._add_age_row(row, "Husband", "husband")
+        row = self._add_age_row(row, person_possessive_name("husband"), "husband")
 
         if self.simulation_controls["second_person_enabled"]:
-            row = self._add_age_row(row, "Wife", "wife")
+            row = self._add_age_row(row, person_possessive_name("wife"), "wife")
 
         ttk.Separator(self, orient="horizontal").grid(
             row=row, column=0, columnspan=3, sticky="ew", pady=8
@@ -193,10 +194,10 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
             )
 
             row += 1
-            row = self._add_death_age_row(row, "Husband", "husband", editable=mode == LONGEVITY_CUSTOM)
+            row = self._add_death_age_row(row, person_possessive_name("husband"), "husband", editable=mode == LONGEVITY_CUSTOM)
 
             if self.simulation_controls["second_person_enabled"]:
-                self._add_death_age_row(row, "Wife", "wife", editable=mode == LONGEVITY_CUSTOM)
+                self._add_death_age_row(row, person_possessive_name("wife"), "wife", editable=mode == LONGEVITY_CUSTOM)
 
 
     def _add_age_row(self, row, label, person_key):
@@ -388,7 +389,7 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
     def _validate_age(self, proposed_value, person_key):
         person = self.persons[person_key]
         var = self.age_vars[person_key]
-        person_label = "Husband" if person_key == "husband" else "Wife"
+        person_label = person_display_name(person_key)
 
         try:
             value = parse_integer(proposed_value, allow_commas=True, minimum=0, maximum=120)
@@ -428,7 +429,7 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
     def _validate_death_age(self, proposed_value, person_key):
         person = self.persons[person_key]
         var = self.death_age_vars[person_key]
-        person_label = "Husband" if person_key == "husband" else "Wife"
+        person_label = person_display_name(person_key)
 
         try:
             value = parse_integer(proposed_value, allow_commas=True, minimum=0, maximum=120)

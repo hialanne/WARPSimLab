@@ -20,12 +20,12 @@ def test_year_row_financial_aggregation_and_household_ages():
     assert row["Pensions and Annuities"] == 110
     assert row["Age 1"] == 65 and row["Age 2"] == 60
     assert "Age" not in row
-    assert row["Life Event"] == "Husband Died"
+    assert row["Life Event"] == "Your Death"
     assert row["Filing Status"] == "Single"
     assert row["Taxes"] == 0
 
 
-@pytest.mark.parametrize("h,w,label", [(0, 0, ""), (1, 0, "Husband Died"), (0, 1, "Wife Died"), (1, 1, "Both Died")])
+@pytest.mark.parametrize("h,w,label", [(0, 0, ""), (1, 0, "Your Death"), (0, 1, "Spouse's Death"), (1, 1, "Both Died")])
 def test_life_event_labels(h, w, label):
     assert mod._build_life_event({"husband_death_event": [h], "wife_death_event": [w]}, 0) == label
 

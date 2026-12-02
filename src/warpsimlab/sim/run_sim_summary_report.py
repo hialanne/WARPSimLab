@@ -8,6 +8,7 @@ from datetime import datetime
 from .simulation import run_pipeline
 from src.warpsimlab.reports.report_data import SummaryReportData
 from src.warpsimlab.reports.summary_report import generate_summary_report
+from src.warpsimlab.utils.person_labels import person_display_name
 from src.warpsimlab.reports.report_plot_helpers import (
     save_cumulative_operating_balance_report_plot,
     save_income_projection_report_plot,
@@ -332,10 +333,10 @@ def _portfolio_total(portfolio, attrs):
 def _build_portfolio_inputs(husband_portfolio, wife_portfolio, sim_config):
     show_wife = getattr(sim_config, "second_person_enabled", False) and wife_portfolio is not None
 
-    portfolio_columns = ["Asset / Account Type", "Husband"]
+    portfolio_columns = ["Asset / Account Type", "You"]
 
     if show_wife:
-        portfolio_columns.append("Wife")
+        portfolio_columns.append("Spouse")
 
     portfolio_columns.append("Total")
 
@@ -412,9 +413,9 @@ def _build_household_retirement_table(husband, wife, sim_config):
     show_wife = getattr(sim_config, "second_person_enabled", False) and wife is not None
 
     if show_wife:
-        columns = ["Field", "Husband", "Wife", "Total"]
+        columns = ["Field", "You", "Spouse", "Total"]
     else:
-        columns = ["Field", "Husband"]
+        columns = ["Field", "You"]
 
     fields = [
         ("Current Age", "age", _fmt_assumption_number, False),
@@ -501,7 +502,7 @@ def _build_special_income_rows(sim_config):
         adjustment_pct = stream.get("adjustment_pct", stream.get("inflation_adjustment_pct", 100.0))
 
         rows.append({
-            "Owner": str(stream.get("owner", "")).title(),
+            "Owner": person_display_name(stream.get("owner")),
             "Description": stream.get("name") or "Special Income",
             "Annual Amount": stream.get("amount"),
             "Start Age": stream.get("start_age"),

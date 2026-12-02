@@ -109,9 +109,10 @@ def test_basic_mode_builds_basic_fields_only_single_person(tk_root, mod_no_toolt
     # Basic mode has 3 fields for one person.
     assert _count_entries(frame) == 3
 
-    # Should have only the left "Husband" header.
+    # Should have only the left "You" header.
     texts = _label_texts(frame)
-    assert texts.count("Husband") == 1
+    assert texts.count("You") == 1
+    assert texts.count("Spouse") == 0
 
 
 def test_basic_mode_builds_basic_fields_for_two_people(tk_root, mod_no_tooltip):
@@ -128,8 +129,8 @@ def test_basic_mode_builds_basic_fields_for_two_people(tk_root, mod_no_tooltip):
     assert _count_entries(frame) == 6
 
     texts = _label_texts(frame)
-    assert texts.count("Husband") == 1
-    assert texts.count("Wife") == 1
+    assert texts.count("You") == 1
+    assert texts.count("Spouse") == 1
 
 
 def test_advanced_mode_builds_full_left_and_right_blocks(tk_root, mod_no_tooltip):
@@ -146,5 +147,5 @@ def test_advanced_mode_builds_full_left_and_right_blocks(tk_root, mod_no_tooltip
     assert _count_entries(frame) == 26
 
     texts = _label_texts(frame)
-    assert texts.count("Husband") == 2
-    assert texts.count("Wife") == 2
+    assert texts.count("You") == 2
+    assert texts.count("Spouse") == 2

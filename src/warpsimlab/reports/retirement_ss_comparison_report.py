@@ -87,7 +87,7 @@ def _render_current_timing(report_data):
     person_rows = [
         f"""
         <tr>
-            <th>Husband</th>
+            <th>You</th>
             <td>{_safe(_fmt_age(husband["current_age"]))}</td>
             <td>{_safe(_fmt_age(husband["retirement_age"]))}</td>
             <td>{_safe(_fmt_age(husband["social_security_age"]))}</td>
@@ -100,7 +100,7 @@ def _render_current_timing(report_data):
         person_rows.append(
             f"""
             <tr>
-                <th>Wife</th>
+                <th>Spouse</th>
                 <td>{_safe(_fmt_age(wife["current_age"]))}</td>
                 <td>{_safe(_fmt_age(wife["retirement_age"]))}</td>
                 <td>{_safe(_fmt_age(wife["social_security_age"]))}</td>
@@ -394,8 +394,8 @@ def _render_social_security_comparison(
         <thead>
             <tr>
                 <th>Household Social Security Age</th>
-                <th>Husband Monthly SS</th>
-                <th>Wife Monthly SS</th>
+                <th>Your Monthly SS</th>
+                <th>Spouse's Monthly SS</th>
                 <th>Total Social Security Received</th>
                 <th>Monthly Retirement Income at Age 70</th>
                 <th>Monthly Retirement Income in Final Simulation Year</th>

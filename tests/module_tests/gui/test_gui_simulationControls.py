@@ -123,3 +123,16 @@ def test_csv_output_directory_default_exists(tk_root, no_tooltip, no_annotations
     frame.pack()
 
     assert "csv_output_dir" in control_vars["_controls_dict"]
+
+
+def test_last_retirement_age_tooltip_uses_you_and_spouse(tk_root, no_annotations_editor, control_vars, monkeypatch):
+    mod = no_annotations_editor
+    tooltips = []
+    monkeypatch.setattr(mod, "Tooltip", lambda widget, text, **kwargs: tooltips.append(text), raising=True)
+
+    mod.SimulationControlsEditFrame(tk_root, control_vars)
+
+    assert "Add a vertical line to mark the later retirement age of you or your spouse" in tooltips
+    for text in tooltips:
+        assert "husband" not in text.lower()
+        assert "wife" not in text.lower()

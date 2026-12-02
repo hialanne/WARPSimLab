@@ -140,7 +140,7 @@ class RetirementSSComparisonReportFrame(ScalableFrameMixin, ttk.Frame):
         ttk.Label(
             person_frame,
             text=(
-                f"Husband: Current Age {int(husband.age)}, Retirement {int(husband.retire_age)}, "
+                f"You: Current Age {int(husband.age)}, Retirement {int(husband.retire_age)}, "
                 f"Social Security {int(husband.ss_age)}"
             ),
             font=self._text_font,
@@ -152,7 +152,7 @@ class RetirementSSComparisonReportFrame(ScalableFrameMixin, ttk.Frame):
             ttk.Label(
                 person_frame,
                 text=(
-                    f"Wife: Current Age {int(wife.age)}, Retirement {int(wife.retire_age)}, "
+                    f"Spouse: Current Age {int(wife.age)}, Retirement {int(wife.retire_age)}, "
                     f"Social Security {int(wife.ss_age)}"
                 ),
                 font=self._text_font,

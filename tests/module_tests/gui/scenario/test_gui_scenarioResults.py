@@ -222,7 +222,8 @@ def test_rebuild_assumptions_expense_mode_shows_expected_fields(tk_root):
 
     texts = _assumption_texts(frame)
 
-    assert "Husband" in texts
+    assert "You" in texts
+    assert "Husband" not in texts
     assert "Retirement Age" in texts
     assert "Social Security Age" in texts
     assert "Inflation Adjustment" in texts
@@ -287,7 +288,8 @@ def test_rebuild_assumptions_includes_wife_when_present(tk_root):
 
     texts = _assumption_texts(frame)
 
-    assert "Wife" in texts
+    assert "Spouse" in texts
+    assert "Wife" not in texts
 
     frame.destroy()
 
@@ -304,7 +306,8 @@ def test_rebuild_assumptions_omits_wife_when_missing(tk_root):
 
     texts = _assumption_texts(frame)
 
-    assert "Wife" not in texts
+    assert "You" in texts
+    assert "Spouse" not in texts
 
     frame.destroy()
 
@@ -351,5 +354,53 @@ def test_unchanged_assumption_uses_normal_style(tk_root):
 
     assert len(unchanged_labels) >= 1
     assert any(label.cget("style") == "TLabel" for label in unchanged_labels)
+
+    frame.destroy()
+
+
+def _assumption_grid(frame):
+    cells = {}
+    for widget in frame.assumptions_frame.winfo_children():
+        if "text" in widget.keys():
+            info = widget.grid_info()
+            cells[(int(info["row"]), int(info["column"]))] = str(widget.cget("text"))
+    return cells
+
+
+def _section_rows(cells, section):
+    # Rows that follow a section heading, up to the next unindented row.
+    start = None
+    for (row, column), text in sorted(cells.items()):
+        if column == 0 and text == section:
+            start = row
+    assert start is not None, section
+    rows = {}
+    row = start + 1
+    while (row, 0) in cells and cells[(row, 0)] in ("Age", "Retirement Age", "Social Security Age"):
+        values = []
+        column = 1
+        while (row, column) in cells:
+            values.append(cells[(row, column)])
+            column += 1
+        rows[cells[(row, 0)]] = values
+        row += 1
+    return rows
+
+
+def test_assumption_sections_show_each_persons_own_values(tk_root):
+    frame = mod.ScenarioResultsFrame(tk_root)
+
+    original = _make_assumptions(husband_age=61, husband_retire_age=66, husband_ss_age=68,
+                                 wife_age=54, wife_retire_age=59, wife_ss_age=63)
+    changed = _make_assumptions(husband_age=61, husband_retire_age=67, husband_ss_age=68,
+                                wife_age=54, wife_retire_age=59, wife_ss_age=65)
+
+    frame._rebuild_assumptions(_make_view_model(original_assumptions=original, changed_assumptions=changed))
+    cells = _assumption_grid(frame)
+
+    assert _section_rows(cells, "You") == {"Age": ["61"], "Retirement Age": ["66", "67"],
+                                           "Social Security Age": ["68", "68"]}
+    assert _section_rows(cells, "Spouse") == {"Age": ["54"], "Retirement Age": ["59", "59"],
+                                              "Social Security Age": ["63", "65"]}
 
     frame.destroy()

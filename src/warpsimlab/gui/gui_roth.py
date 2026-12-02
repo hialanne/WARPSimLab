@@ -8,6 +8,7 @@ from src.warpsimlab.gui.gui_validation import mark_validation_failed, parse_fini
 from src.warpsimlab.utils.tooltip import Tooltip
 from src.warpsimlab.gui.gui_utils import bind_entry_commit_on_return
 from src.warpsimlab.gui.gui_scaling import ScalableFrameMixin
+from src.warpsimlab.utils.person_labels import person_display_name, person_key_from_display_name
 
 
 class RothEditFrame(ScalableFrameMixin, ttk.Frame):
@@ -196,6 +197,13 @@ class RothEditFrame(ScalableFrameMixin, ttk.Frame):
         return ["husband"]
 
 
+    def _owner_display_values(self):
+        display_values = []
+        for owner in self._owner_values():
+            display_values.append(person_display_name(owner))
+        return display_values
+
+
     def _normalize_flow(self, flow):
         flow.setdefault("owner", self._default_owner())
         flow.setdefault("type", "roth_ira_contribution")
@@ -234,7 +242,7 @@ class RothEditFrame(ScalableFrameMixin, ttk.Frame):
 
         row = self.next_row
 
-        owner_var = tk.StringVar(value=flow["owner"])
+        owner_var = tk.StringVar(value=person_display_name(flow["owner"]))
         type_var = tk.StringVar(value=self.TYPE_LABELS[flow["type"]])
         name_var = tk.StringVar(value=str(flow["name"]))
         amount_var = tk.StringVar(value=self._format_float_field("amount", flow["amount"]))
@@ -246,7 +254,7 @@ class RothEditFrame(ScalableFrameMixin, ttk.Frame):
         )
 
         owner_combo = ttk.Combobox(
-            self, textvariable=owner_var, values=self._owner_values(), width=10, state="readonly",
+            self, textvariable=owner_var, values=self._owner_display_values(), width=10, state="readonly",
             font=self._body_font, style="Roth.TCombobox"
         )
         owner_combo.grid(row=row, column=0, padx=5, pady=2, sticky="w")
@@ -345,7 +353,7 @@ class RothEditFrame(ScalableFrameMixin, ttk.Frame):
         )
         delete_button.grid(row=row, column=8, padx=5, pady=2, sticky="w")
 
-        owner_var.trace_add("write", lambda *_: flow.__setitem__("owner", owner_var.get()))
+        owner_var.trace_add("write", lambda *_: flow.__setitem__("owner", person_key_from_display_name(owner_var.get())))
         type_var.trace_add("write", lambda *_: self._set_flow_type(flow, type_var.get()))
         name_var.trace_add("write", lambda *_: flow.__setitem__("name", name_var.get()))
         enabled_var.trace_add("write", lambda *_: flow.__setitem__("enabled", bool(enabled_var.get())))

@@ -8,6 +8,7 @@ from src.warpsimlab.gui.gui_validation import mark_validation_failed, parse_fini
 from src.warpsimlab.utils.tooltip import Tooltip
 from src.warpsimlab.gui.gui_utils import bind_entry_commit_on_return
 from src.warpsimlab.gui.gui_scaling import ScalableFrameMixin
+from src.warpsimlab.utils.person_labels import person_display_name
 
 
 class PortfolioDollarsEditFrame(ScalableFrameMixin, ttk.Frame):
@@ -181,12 +182,12 @@ class PortfolioDollarsEditFrame(ScalableFrameMixin, ttk.Frame):
         row = 1
 
         if self.mode == "Basic":
-            ttk.Label(self, text="Husband", font=self._major_header_font).grid(
+            ttk.Label(self, text="You", font=self._major_header_font).grid(
                 row=row, column=1, sticky="w", padx=(30, 0), pady=(10, 5)
             )
 
             if self.w_vars:
-                ttk.Label(self, text="Wife", font=self._major_header_font).grid(
+                ttk.Label(self, text="Spouse", font=self._major_header_font).grid(
                     row=row, column=2, sticky="w", padx=(30, 0), pady=(10, 5)
                 )
 
@@ -301,13 +302,13 @@ class PortfolioDollarsEditFrame(ScalableFrameMixin, ttk.Frame):
             bucket_frame.columnconfigure(2, weight=1, uniform=f"{bucket_key}_person")
             bucket_frame.columnconfigure(3, weight=1, uniform=f"{bucket_key}_person")
 
-            ttk.Label(bucket_frame, text="Husband", font=self._column_header_font).grid(
+            ttk.Label(bucket_frame, text="You", font=self._column_header_font).grid(
                 row=0, column=1, sticky="w", padx=self._scaled_bucket_cell_padx, pady=(0, 5)
 
             )
 
             if self.w_vars:
-                ttk.Label(bucket_frame, text="Wife", font=self._column_header_font).grid(
+                ttk.Label(bucket_frame, text="Spouse", font=self._column_header_font).grid(
                     row=0, column=2, sticky="w", padx=self._scaled_bucket_cell_padx, pady=(0, 5)
                 )
 
@@ -387,12 +388,12 @@ class PortfolioDollarsEditFrame(ScalableFrameMixin, ttk.Frame):
         ttk.Label(footer_frame, text="Portfolio Total", font=self._major_header_font).grid(
             row=1, column=0, sticky="w", padx=(5, 15)
         )
-        ttk.Label(footer_frame, text="Husband", font=self._column_header_font).grid(
+        ttk.Label(footer_frame, text="You", font=self._column_header_font).grid(
             row=1, column=1, sticky="w", padx=15
         )
 
         if self.w_vars:
-            ttk.Label(footer_frame, text="Wife", font=self._column_header_font).grid(
+            ttk.Label(footer_frame, text="Spouse", font=self._column_header_font).grid(
                 row=1, column=2, sticky="w", padx=15
             )
 
@@ -454,7 +455,7 @@ class PortfolioDollarsEditFrame(ScalableFrameMixin, ttk.Frame):
         portfolio = self.husband_portfolio if person_key == "husband" else self.wife_portfolio
         vars_dict = self.h_vars if person_key == "husband" else self.w_vars
         var = vars_dict[field_key]
-        person_label = "Husband" if person_key == "husband" else "Wife"
+        person_label = person_display_name(person_key)
         field_label = self._portfolio_field_label(field_key)
 
         try:

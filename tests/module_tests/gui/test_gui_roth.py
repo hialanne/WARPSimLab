@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 import tkinter as tk
 from tkinter import ttk
 
@@ -77,7 +78,8 @@ def test_initial_flow_values_loaded(tk_root, patched_module):
 
     item = frame.row_vars[0]
 
-    assert item["vars"]["owner"].get() == "husband"
+    assert item["vars"]["owner"].get() == "You"
+    assert flow["owner"] == "husband"
     assert item["vars"]["type"].get() == frame.TYPE_LABELS["roth_ira_contribution"]
     assert item["vars"]["name"].get() == "Test Roth"
     assert item["vars"]["amount"].get() == "1,000"
@@ -319,3 +321,95 @@ def test_delete_flow_removes_flow(tk_root, patched_module):
 
     assert flows == []
     assert frame.row_vars == []
+
+def _owned_flows():
+    return [
+        _make_flow(owner="husband", type="roth_conversion", name="Conversion", amount=35000.0, start_age=69, end_age=70),
+        _make_flow(owner="wife", type="roth_ira_contribution", name="Spouse IRA", amount=7000.0, start_age=55, end_age=60),
+    ]
+
+
+def _displayed_flow_owners(frame):
+    displayed = []
+    for item in frame.row_vars:
+        displayed.append((item["flow"]["name"], item["vars"]["owner"].get()))
+    return displayed
+
+
+def _stored_flow_owners(flows):
+    stored = []
+    for flow in flows:
+        stored.append((flow["name"], flow["owner"]))
+    return stored
+
+
+def test_couple_roth_editor_displays_each_owner_without_changing_data(tk_root, patched_module):
+    flows = _owned_flows()
+    before = deepcopy(flows)
+    frame = patched_module.RothEditFrame(tk_root, roth_flows=flows, second_person_enabled=True)
+    frame.pack()
+    assert tuple(frame.row_vars[0]["widgets"][0].cget("values")) == ("You", "Spouse")
+    assert _displayed_flow_owners(frame) == [("Conversion", "You"), ("Spouse IRA", "Spouse")]
+    assert flows == before
+
+
+def test_roth_owner_selection_stores_internal_keys_in_both_directions(tk_root, patched_module):
+    flows = _owned_flows()
+    frame = patched_module.RothEditFrame(tk_root, roth_flows=flows, second_person_enabled=True)
+    frame.pack()
+    frame.row_vars[0]["vars"]["owner"].set("Spouse")
+    frame.row_vars[1]["vars"]["owner"].set("You")
+    assert _stored_flow_owners(flows) == [("Conversion", "wife"), ("Spouse IRA", "husband")]
+    frame.row_vars[0]["vars"]["owner"].set("You")
+    assert _stored_flow_owners(flows) == [("Conversion", "husband"), ("Spouse IRA", "husband")]
+    # The owner translation is independent of the existing flow-type translation.
+    assert flows[0]["type"] == "roth_conversion"
+    assert flows[1]["type"] == "roth_ira_contribution"
+    assert flows[0]["amount"] == 35000.0 and flows[1]["amount"] == 7000.0
+
+
+def test_roth_unsupported_owner_text_is_never_stored(tk_root, patched_module):
+    flows = _owned_flows()
+    frame = patched_module.RothEditFrame(tk_root, roth_flows=flows, second_person_enabled=True)
+    frame.pack()
+    reported = []
+    tk_root.report_callback_exception = lambda *args: reported.append(args[1])
+    for text in ("Husband", "wife", "Spouse's"):
+        frame.row_vars[1]["vars"]["owner"].set(text)
+        assert flows[1]["owner"] == "wife"
+    assert len(reported) == 3
+    for exc in reported:
+        assert isinstance(exc, ValueError)
+
+
+def test_single_person_roth_editor_offers_only_you_and_keeps_normalization(tk_root, patched_module):
+    flows = [_make_flow(owner="wife", name="Spouse IRA", amount=7000.0)]
+    frame = patched_module.RothEditFrame(tk_root, roth_flows=flows, second_person_enabled=False)
+    frame.pack()
+    assert flows[0]["owner"] == "husband"
+    assert tuple(frame.row_vars[0]["widgets"][0].cget("values")) == ("You",)
+    assert frame.row_vars[0]["vars"]["owner"].get() == "You"
+    assert frame._owner_values() == ["husband"]
+
+
+def test_new_roth_flow_defaults_to_primary_person(tk_root, patched_module):
+    flows = []
+    frame = patched_module.RothEditFrame(tk_root, roth_flows=flows, second_person_enabled=True)
+    frame.pack()
+    frame._add_new_flow()
+    assert flows[0]["owner"] == "husband"
+    assert frame.row_vars[0]["vars"]["owner"].get() == "You"
+
+
+def test_roth_delete_and_rebuild_keep_owner_associations(tk_root, patched_module):
+    flows = [_make_flow(owner="husband", name="First")] + _owned_flows()
+    frame = patched_module.RothEditFrame(tk_root, roth_flows=flows, second_person_enabled=True)
+    frame.pack()
+    frame._delete_flow(flows[0])
+    assert _displayed_flow_owners(frame) == [("Conversion", "You"), ("Spouse IRA", "Spouse")]
+    frame.row_vars[0]["vars"]["owner"].set("Spouse")
+    assert _stored_flow_owners(flows) == [("Conversion", "wife"), ("Spouse IRA", "wife")]
+    frame.destroy()
+    rebuilt = patched_module.RothEditFrame(tk_root, roth_flows=flows, second_person_enabled=True)
+    rebuilt.pack()
+    assert _displayed_flow_owners(rebuilt) == [("Conversion", "Spouse"), ("Spouse IRA", "Spouse")]

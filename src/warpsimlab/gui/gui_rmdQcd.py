@@ -7,6 +7,7 @@ from src.warpsimlab.gui.gui_validation import mark_validation_failed, parse_fini
 from src.warpsimlab.utils.tooltip import Tooltip
 from src.warpsimlab.gui.gui_utils import bind_entry_commit_on_return
 from src.warpsimlab.gui.gui_scaling import ScalableFrameMixin
+from src.warpsimlab.utils.person_labels import person_display_name
 
 
 class RmdQcdEditFrame(ScalableFrameMixin, ttk.Frame):
@@ -75,7 +76,7 @@ class RmdQcdEditFrame(ScalableFrameMixin, ttk.Frame):
         }
         self.qcd_vars[person] = vars_for_person
 
-        ttk.Label(self, text=person.capitalize(), font=self._header_font).grid(
+        ttk.Label(self, text=person_display_name(person), font=self._header_font).grid(
             row=5, column=col, columnspan=2, sticky="w", pady=(0, 6)
         )
         enabled_cb = ttk.Checkbutton(
@@ -153,5 +154,5 @@ class RmdQcdEditFrame(ScalableFrameMixin, ttk.Frame):
             formatted = "" if previous is None else f"{previous:,.0f}" if field == "amount" else f"{previous:g}"
             self.after_idle(lambda: var.set(formatted))
             mark_validation_failed(self)
-            messagebox.showerror("Invalid QCD Input", f"{person.capitalize()} / {field}: {exc}", parent=self.winfo_toplevel())
+            messagebox.showerror("Invalid QCD Input", f"{person_display_name(person)} / {field}: {exc}", parent=self.winfo_toplevel())
         return True

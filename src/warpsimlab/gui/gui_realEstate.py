@@ -8,6 +8,7 @@ from src.warpsimlab.gui.gui_validation import mark_validation_failed, parse_fini
 from src.warpsimlab.utils.tooltip import Tooltip
 from src.warpsimlab.gui.gui_utils import bind_entry_commit_on_return
 from src.warpsimlab.gui.gui_scaling import ScalableFrameMixin
+from src.warpsimlab.utils.person_labels import person_display_name
 
 
 class RealEstateEditFrame(ScalableFrameMixin, ttk.Frame):
@@ -89,12 +90,12 @@ class RealEstateEditFrame(ScalableFrameMixin, ttk.Frame):
     def _build_fields(self):
         row = 1
 
-        ttk.Label(self, text="Husband", font=self._major_header_font).grid(
+        ttk.Label(self, text="You", font=self._major_header_font).grid(
             row=row, column=1, sticky="w", padx=(30, 0), pady=(10, 5)
         )
 
         if self.wife_portfolio:
-            ttk.Label(self, text="Wife", font=self._major_header_font).grid(
+            ttk.Label(self, text="Spouse", font=self._major_header_font).grid(
                 row=row, column=2, sticky="w", padx=(30, 0), pady=(10, 5)
             )
 
@@ -143,11 +144,11 @@ class RealEstateEditFrame(ScalableFrameMixin, ttk.Frame):
         if person_key == "husband":
             portfolio = self.husband_portfolio
             var = self.h_real_estate_var
-            person_label = "Husband"
+            person_label = person_display_name(person_key)
         else:
             portfolio = self.wife_portfolio
             var = self.w_real_estate_var
-            person_label = "Wife"
+            person_label = person_display_name(person_key)
 
         try:
             parsed = self._parse_money(proposed_value)

@@ -74,10 +74,10 @@ def _build_life_event(results, index):
         return "Both Died"
 
     if husband_death:
-        return "Husband Died"
+        return "Your Death"
 
     if wife_death:
-        return "Wife Died"
+        return "Spouse's Death"
 
     return ""
 

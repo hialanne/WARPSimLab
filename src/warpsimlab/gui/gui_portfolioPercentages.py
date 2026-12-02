@@ -6,6 +6,7 @@ from tkinter import ttk, messagebox
 
 from src.warpsimlab.gui.gui_validation import parse_finite_float
 from src.warpsimlab.gui.gui_scaling import ScalableFrameMixin
+from src.warpsimlab.utils.person_labels import person_possessive_name
 
 
 class PortfolioPercentagesEditFrame(ScalableFrameMixin, ttk.Frame):
@@ -142,7 +143,7 @@ class PortfolioPercentagesEditFrame(ScalableFrameMixin, ttk.Frame):
         )
 
         self.total_vars["husband"] = tk.StringVar()
-        ttk.Label(self, text="Husband", font=self._major_header_font).grid(
+        ttk.Label(self, text="You", font=self._major_header_font).grid(
             row=row, column=1, sticky="w", padx=5
         )
         ttk.Entry(
@@ -151,7 +152,7 @@ class PortfolioPercentagesEditFrame(ScalableFrameMixin, ttk.Frame):
 
         if self.wife_portfolio is not None:
             self.total_vars["wife"] = tk.StringVar()
-            ttk.Label(self, text="Wife", font=self._major_header_font).grid(
+            ttk.Label(self, text="Spouse", font=self._major_header_font).grid(
                 row=row, column=2, sticky="w", padx=5
             )
             ttk.Entry(
@@ -172,12 +173,12 @@ class PortfolioPercentagesEditFrame(ScalableFrameMixin, ttk.Frame):
         ttk.Label(self, text="Tax Bucket", font=self._body_font).grid(
             row=row, column=0, sticky="w", padx=5
         )
-        ttk.Label(self, text="Husband", font=self._column_header_font).grid(
+        ttk.Label(self, text="You", font=self._column_header_font).grid(
             row=row, column=1, sticky="w", padx=5
         )
 
         if self.wife_portfolio is not None:
-            ttk.Label(self, text="Wife", font=self._column_header_font).grid(
+            ttk.Label(self, text="Spouse", font=self._column_header_font).grid(
                 row=row, column=2, sticky="w", padx=5
             )
 
@@ -231,13 +232,13 @@ class PortfolioPercentagesEditFrame(ScalableFrameMixin, ttk.Frame):
         allocation_frame.grid(row=row, column=0, columnspan=7, sticky="w", padx=5)
 
         husband_frame = ttk.LabelFrame(
-            allocation_frame, text="Husband", padding=(10, 6), style="PortfolioPercentages.TLabelframe"
+            allocation_frame, text="You", padding=(10, 6), style="PortfolioPercentages.TLabelframe"
         )
         husband_frame.grid(row=0, column=0, sticky="nw")
 
         if self.wife_portfolio is not None:
             wife_frame = ttk.LabelFrame(
-                allocation_frame, text="Wife", padding=(10, 6), style="PortfolioPercentages.TLabelframe"
+                allocation_frame, text="Spouse", padding=(10, 6), style="PortfolioPercentages.TLabelframe"
             )
             wife_frame.grid(row=0, column=1, sticky="nw", padx=(40, 0))
         else:
@@ -375,10 +376,7 @@ class PortfolioPercentagesEditFrame(ScalableFrameMixin, ttk.Frame):
                     self.asset_total_vars[(person_key, bucket)].set(f"{asset_total:.1f}%")
 
     def _validated_person_values(self, person_key):
-        if person_key == "husband":
-            person_label = "Husband"
-        else:
-            person_label = "Wife"
+        person_label = person_possessive_name(person_key)
 
         total = self._parse_money(self.total_vars[person_key].get())
 

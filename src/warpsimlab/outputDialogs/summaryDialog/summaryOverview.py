@@ -127,14 +127,14 @@ def build_summary_tab(dialog, notebook):
 
     ttk.Separator(inputs_frame, orient="horizontal").pack(fill="x", pady=4)
 
-    add_input_label("Husband Age:             ", dialog.husband.age)
-    add_input_label("Husband Retirement Age:  ", dialog.husband.retire_age)
-    add_input_label("Husband Modeled Death:   ", death_age_text(dialog.husband))
+    add_input_label("Your Age:                ", dialog.husband.age)
+    add_input_label("Your Retirement Age:     ", dialog.husband.retire_age)
+    add_input_label("Your Modeled Death:      ", death_age_text(dialog.husband))
 
     if dialog.sim_config.second_person_enabled:
-        add_input_label("Wife Age:                ", dialog.wife.age)
-        add_input_label("Wife Retirement Age:     ", dialog.wife.retire_age)
-        add_input_label("Wife Modeled Death:      ", death_age_text(dialog.wife))
+        add_input_label("Spouse's Age:            ", dialog.wife.age)
+        add_input_label("Spouse's Retirement Age: ", dialog.wife.retire_age)
+        add_input_label("Spouse's Modeled Death:  ", death_age_text(dialog.wife))
     else:
         add_empty_space("                ")
         add_empty_space("    ")

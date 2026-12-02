@@ -577,3 +577,28 @@ def test_generate_summary_report_returns_error_when_write_fails(tmp_path, monkey
     assert result.success is False
     assert result.report_path is None
     assert result.errors == ["cannot write"]
+
+
+@pytest.mark.parametrize("enabled,shown", [(True, "Yes"), (False, "No")])
+def test_render_kv_table_displays_spouse_included_for_internal_second_person_key(enabled, shown):
+    html = mod._render_kv_table({"Start Year": 2026, "Second Person Enabled": enabled})
+
+    assert f"<tr><th>Spouse Included</th><td>{shown}</td></tr>" in html
+    assert "Second Person" not in html
+    assert "<tr><th>Start Year</th><td>2026</td></tr>" in html
+
+
+def test_assumptions_appendix_shows_spouse_included_and_special_income_owner():
+    report_data = make_report_data(assumptions_summary={
+        "Simulation Settings": {"Second Person Enabled": True, "Start Year": 2026},
+        "Special Income": [{"Owner": "Spouse", "Description": "Royalties", "Annual Amount": 23000.0},
+                           {"Owner": "You", "Description": "Consulting", "Annual Amount": 11000.0}],
+    })
+
+    html = mod._render_assumptions_appendix(report_data)
+
+    assert "<tr><th>Spouse Included</th><td>Yes</td></tr>" in html
+    assert "Second Person Enabled" not in html
+    assert "<tr><td>Spouse</td><td>Royalties</td><td>$23,000</td></tr>" in html
+    assert "<tr><td>You</td><td>Consulting</td><td>$11,000</td></tr>" in html
+    assert "Husband" not in html and "Wife" not in html

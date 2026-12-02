@@ -64,8 +64,8 @@ def test_summary_displays_effective_horizon_and_modeled_death_ages(tk_root):
 
     assert any("Effective Modeled Years:" in text and "2" in text for text in texts)
     assert any("Effective End Year:" in text and "2027" in text for text in texts)
-    assert any("Husband Modeled Death:" in text and "88" in text for text in texts)
-    assert any("Wife Modeled Death:" in text and "90" in text for text in texts)
+    assert any("Your Modeled Death:" in text and "88" in text for text in texts)
+    assert any("Spouse's Modeled Death:" in text and "90" in text for text in texts)
 
 
 def _all_labels(widget):
@@ -112,8 +112,8 @@ def test_summary_displays_second_person_when_enabled(tk_root):
     tab = build_summary_tab(dialog, notebook)
     texts = _widget_texts(tab)
 
-    assert any("Wife Age:" in text and "58" in text for text in texts)
-    assert any("Wife Retirement Age:" in text and "66" in text for text in texts)
+    assert any("Spouse's Age:" in text and "58" in text for text in texts)
+    assert any("Spouse's Retirement Age:" in text and "66" in text for text in texts)
 
 
 def test_summary_omits_second_person_when_disabled(tk_root):
@@ -123,8 +123,10 @@ def test_summary_omits_second_person_when_disabled(tk_root):
     tab = build_summary_tab(dialog, notebook)
     texts = _widget_texts(tab)
 
-    assert not any("Wife Age:" in text for text in texts)
-    assert not any("Wife Retirement Age:" in text for text in texts)
+    assert any("Your Age:" in text and "60" in text for text in texts)
+    assert not any("Spouse's Age:" in text for text in texts)
+    assert not any("Spouse's Retirement Age:" in text for text in texts)
+    assert not any("Spouse's Modeled Death:" in text for text in texts)
 
 
 def test_positive_lifetime_funding_gap_is_red(tk_root):

@@ -118,8 +118,8 @@ def test_initializes_husband_controls_from_person(slider_module, tk_root):
 
     assert frame.tmp_ret_age_h.get() == 64
     assert frame.tmp_ss_age_h.get() == 68
-    assert frame.husband_label_var.get() == "Husband Retirement Age: 64"
-    assert frame.husband_ss_label_var.get() == "Husband Social Security Age: 68"
+    assert frame.husband_label_var.get() == "Your Retirement Age: 64"
+    assert frame.husband_ss_label_var.get() == "Your Social Security Age: 68"
 
     frame.destroy()
 
@@ -142,8 +142,8 @@ def test_initializes_wife_controls_when_enabled(slider_module, tk_root):
 
     assert frame.tmp_ret_age_w.get() == 63
     assert frame.tmp_ss_age_w.get() == 66
-    assert frame.wife_label_var.get() == "Wife Retirement Age: 63"
-    assert frame.wife_ss_label_var.get() == "Wife Social Security Age: 66"
+    assert frame.wife_label_var.get() == "Spouse's Retirement Age: 63"
+    assert frame.wife_ss_label_var.get() == "Spouse's Social Security Age: 66"
 
     frame.destroy()
 
@@ -434,5 +434,60 @@ def test_get_values_returns_wife_controls_when_present(slider_module, tk_root):
 
     assert values.wife_ret_age == 64
     assert values.wife_ss_age == 67
+
+    frame.destroy()
+
+
+def test_slider_labels_update_for_the_person_whose_slider_moved(slider_module, tk_root):
+    husband = DummyPerson(retire_age=64, ss_age=68)
+    wife = DummyPerson(retire_age=58, ss_age=62)
+    frame = _make_frame(slider_module, tk_root, show_wife=True, husband=husband, wife=wife)
+
+    frame.tmp_ret_age_w.set(61)
+    assert frame.wife_label_var.get() == "Spouse's Retirement Age: 61"
+    assert frame.husband_label_var.get() == "Your Retirement Age: 64"
+
+    frame.tmp_ss_age_h.set(70)
+    assert frame.husband_ss_label_var.get() == "Your Social Security Age: 70"
+    assert frame.wife_ss_label_var.get() == "Spouse's Social Security Age: 62"
+
+    frame.tmp_ret_age_h.set(67)
+    frame.tmp_ss_age_w.set(65)
+    assert frame.husband_label_var.get() == "Your Retirement Age: 67"
+    assert frame.wife_ss_label_var.get() == "Spouse's Social Security Age: 65"
+
+    values = frame.get_values()
+    assert (values.husband_ret_age, values.husband_ss_age) == (67, 70)
+    assert (values.wife_ret_age, values.wife_ss_age) == (61, 65)
+
+    frame.destroy()
+
+
+def test_slider_tooltips_address_you_and_your_spouse(slider_module, tk_root, monkeypatch):
+    tooltips = {}
+
+    def record_tooltip(widget, text, **kwargs):
+        tooltips[str(widget)] = text
+
+    monkeypatch.setattr(slider_module, "Tooltip", record_tooltip)
+    frame = _make_frame(slider_module, tk_root, show_wife=True)
+
+    assert tooltips[str(frame.husband_slider)].startswith("Adjust your retirement age for the simulation.")
+    assert tooltips[str(frame.husband_ss_slider)] == "Adjust your Social Security start age for the simulation."
+    assert tooltips[str(frame.wife_slider)] == "Adjust your spouse's retirement age for the simulation."
+    assert tooltips[str(frame.wife_ss_slider)] == "Adjust your spouse's Social Security start age for the simulation."
+    for text in tooltips.values():
+        assert "husband" not in text.lower()
+        assert "wife" not in text.lower()
+
+    frame.destroy()
+
+
+def test_single_person_slider_labels_contain_no_spouse_text(slider_module, tk_root):
+    frame = _make_frame(slider_module, tk_root, show_wife=False, husband=DummyPerson(retire_age=66, ss_age=69))
+
+    assert frame.husband_label_var.get() == "Your Retirement Age: 66"
+    assert frame.husband_ss_label_var.get() == "Your Social Security Age: 69"
+    assert frame.wife_slider is None
 
     frame.destroy()

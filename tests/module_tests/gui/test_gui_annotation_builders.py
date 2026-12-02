@@ -29,9 +29,9 @@ def test_scenario_annotations_highlight_only_changed_assumptions(manual, couple)
     fragments = [item for row in annotations for item in row]
     def color(text):
         return next(item["color"] for item in fragments if text in item["text"])
-    assert color("Husband 66") == "red"
+    assert color("You 66") == "red"
     if couple:
-        assert color("Wife 62") == "black"
+        assert color("Spouse 62") == "black"
     assert color("Inflation Adjustment: +0.0 pp") == "black"
     assert color("Fund Expenses") == "red"
     assert color("Stock 60") == "black"
@@ -54,3 +54,30 @@ def test_scenario_inflation_annotation_reports_percentage_point_adjustment(adjus
                 matches.append(item)
     assert len(matches) == 1
     assert matches[0]["color"] == expected_color
+
+
+def _scenario_annotation_fragments(tmp_ret_age_h, tmp_ret_age_w, couple):
+    gui = SimpleNamespace(husband=SimpleNamespace(retire_age=65), wife=SimpleNamespace(retire_age=62),
+        simulation_settings={"fund_expense": .2},
+        simulation_controls={"manual_expenses": True, "retirement_withdraw_pct": 4})
+    annotations = mod.build_scenario_explorer_annotations(main_gui=gui,
+        tmp_ret_age_h=tmp_ret_age_h, tmp_ret_age_w=tmp_ret_age_w if couple else None,
+        inflation_adjustment=0.0, fund_expense=.2, stocks=60, bonds=30, cash=10, baseline_stocks=60,
+        baseline_bonds=30, baseline_cash=10, wife_snapshot=object() if couple else None,
+        scenario_expense_multiplier=1.0, scenario_withdraw_pct=4)
+    return annotations[1]
+
+
+@pytest.mark.parametrize("tmp_h,tmp_w,you_color,spouse_color", [
+    (65, 62, "black", "black"), (66, 62, "red", "black"), (65, 60, "black", "red"), (67, 64, "red", "red")])
+def test_couple_retirement_annotation_colors_follow_the_changed_person(tmp_h, tmp_w, you_color, spouse_color):
+    fragments = _scenario_annotation_fragments(tmp_h, tmp_w, couple=True)
+    assert fragments == [{"text": "Retirement Age: ", "color": "black"},
+                         {"text": f"You {tmp_h}", "color": you_color},
+                         {"text": f", Spouse {tmp_w}", "color": spouse_color}]
+
+
+@pytest.mark.parametrize("tmp_h,color", [(65, "black"), (68, "red")])
+def test_single_person_retirement_annotation_names_only_you(tmp_h, color):
+    fragments = _scenario_annotation_fragments(tmp_h, None, couple=False)
+    assert fragments == [{"text": f"Retirement Age: You {tmp_h}", "color": color}]

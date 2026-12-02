@@ -37,6 +37,21 @@ YEAR_KEYS = {
     "Wife First RMD Year",
 }
 
+PERSON_LABELS = {
+    "Husband Age": "Your Age",
+    "Wife Age": "Spouse's Age",
+    "Husband Required RMD": "Your Required RMD",
+    "Wife Required RMD": "Spouse's Required RMD",
+    "Husband QCD": "Your QCD",
+    "Wife QCD": "Spouse's QCD",
+    "Husband First RMD Year": "Your First RMD Year",
+    "Wife First RMD Year": "Spouse's First RMD Year",
+    "Husband Lifetime Required RMD": "Your Lifetime Required RMD",
+    "Wife Lifetime Required RMD": "Spouse's Lifetime Required RMD",
+    "Husband Lifetime QCD": "Your Lifetime QCD",
+    "Wife Lifetime QCD": "Spouse's Lifetime QCD",
+}
+
 
 def _get_report_option(report_options, path, default=False):
     target = report_options
@@ -104,7 +119,7 @@ def _render_kv_table(data, emphasize_keys=None):
 
         rows.append(
             f"<tr{row_class}>"
-            f"<th>{_safe(key)}</th>"
+            f"<th>{_safe(PERSON_LABELS.get(key, key))}</th>"
             f"<td{value_class}>{_safe(_fmt_value(value, key=key))}</td>"
             "</tr>"
         )
@@ -548,9 +563,8 @@ def _render_yearly_tax_table(report_data):
         "Taxable HSA Withdrawals",
     ]
 
-    header_labels = {
-        "IRMAA Lookback MAGI": "2-Year Lookback MAGI",
-    }
+    header_labels = dict(PERSON_LABELS)
+    header_labels["IRMAA Lookback MAGI"] = "2-Year Lookback MAGI"
 
     def render_table(columns):
         header_html = "".join(
@@ -688,24 +702,24 @@ def _render_tax_insights(report_data):
     elif husband_first_rmd and wife_first_rmd:
         if husband_first_rmd == wife_first_rmd:
             observations.append(
-                f"Required Minimum Distributions begin for both husband and wife "
+                f"Required Minimum Distributions begin for both you and your spouse "
                 f"in {husband_first_rmd}."
             )
         else:
             observations.append(
-                f"Required Minimum Distributions begin for the husband in "
-                f"{husband_first_rmd} and for the wife in {wife_first_rmd}."
+                f"Required Minimum Distributions begin for you in "
+                f"{husband_first_rmd} and for your spouse in {wife_first_rmd}."
             )
 
     elif husband_first_rmd:
         observations.append(
-            f"Required Minimum Distributions begin for the husband in "
+            f"Required Minimum Distributions begin for you in "
             f"{husband_first_rmd}."
         )
 
     elif wife_first_rmd:
         observations.append(
-            f"Required Minimum Distributions begin for the wife in "
+            f"Required Minimum Distributions begin for your spouse in "
             f"{wife_first_rmd}."
         )
 
@@ -880,7 +894,11 @@ def _write_yearly_tax_csv(report_data, output_folder, safe_id):
             fieldnames=columns,
         )
 
-        writer.writeheader()
+        header_row = {}
+        for column in columns:
+            header_row[column] = PERSON_LABELS.get(column, column)
+
+        writer.writerow(header_row)
 
         for row in rows:
             writer.writerow(row)

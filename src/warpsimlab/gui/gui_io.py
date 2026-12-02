@@ -14,6 +14,7 @@ from src.warpsimlab.utils.io_utils import *
 from src.warpsimlab.utils.utilities import *
 from src.warpsimlab.gui.gui_validation import parse_finite_float
 from src.warpsimlab.utils.market_statistics import validate_saved_market_period_selection
+from src.warpsimlab.utils.person_labels import person_possessive_name
 
 WARPSIMLAB_FINANCIAL_DATA_METADATA_KEY = "WARPSIMLAB_METADATA"
 WARPSIMLAB_FINANCIAL_DATA_FILE_TYPE = "financial_data"
@@ -201,12 +202,12 @@ class PortfolioSimulatorGUI_IOMixin:
         for person in ("husband", "wife"):
             values = raw.get(person, {})
             if not isinstance(values, dict):
-                raise ValueError(f"Invalid QCD settings for {person}.")
+                raise ValueError(f"{person_possessive_name(person)} QCD settings are invalid.")
 
             enabled = values.get("enabled", False)
             mode = values.get("mode", "Fixed Amount")
             if not isinstance(enabled, bool) or mode not in ("Fixed Amount", "Percent of RMD"):
-                raise ValueError(f"Invalid QCD configuration for {person}.")
+                raise ValueError(f"{person_possessive_name(person)} QCD configuration is invalid.")
 
             numbers = {}
             defaults = {"amount": 0.0, "percent": 0.0, "start_age": 70.5, "end_age": None}
@@ -217,7 +218,7 @@ class PortfolioSimulatorGUI_IOMixin:
                     continue
 
                 if isinstance(raw_value, bool):
-                    raise ValueError(f"Invalid QCD {name} for {person}.")
+                    raise ValueError(f"{person_possessive_name(person)} QCD {name} is invalid.")
 
                 number = parse_finite_float(
                     str(raw_value), allow_commas=False, allow_scientific=False, minimum=0
@@ -225,11 +226,11 @@ class PortfolioSimulatorGUI_IOMixin:
                 numbers[name] = number
 
             if numbers["percent"] > 100 or not 70.5 <= numbers["start_age"] <= 120:
-                raise ValueError(f"QCD percentage or starting age is invalid for {person}.")
+                raise ValueError(f"{person_possessive_name(person)} QCD percentage or starting age is invalid.")
 
             if numbers["end_age"] is not None:
                 if numbers["end_age"] > 120 or numbers["end_age"] < numbers["start_age"]:
-                    raise ValueError(f"QCD ending age is invalid for {person}.")
+                    raise ValueError(f"{person_possessive_name(person)} QCD ending age is invalid.")
 
             result[person] = {"enabled": enabled, "mode": mode, **numbers}
 

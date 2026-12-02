@@ -14,6 +14,8 @@ from src.warpsimlab.reports.report_common import (
     open_html_report_in_browser,
 )
 
+CSV_HEADER_LABELS = {"Age 1": "Your Age", "Age 2": "Spouse's Age"}
+
 COMPACT_COLUMNS = [
     "Year",
     "Age",
@@ -277,6 +279,8 @@ def _render_year_table(report_data):
     )
 
     header_labels = {
+        "Age 1": "Your<br>Age",
+        "Age 2": "Spouse's<br>Age",
         "Gross Wages": "Gross<br>Wages",
         "Social Security": "Social<br>Security",
         "Pensions and Annuities": "Pensions<br>and<br>Annuities",
@@ -644,7 +648,11 @@ def _write_csv(report_data, output_folder, safe_report_id):
             extrasaction="ignore",
         )
 
-        writer.writeheader()
+        header_row = {}
+        for column in columns:
+            header_row[column] = CSV_HEADER_LABELS.get(column, column)
+
+        writer.writerow(header_row)
 
         for row in report_data.year_rows:
             writer.writerow({

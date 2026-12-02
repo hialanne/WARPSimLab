@@ -200,7 +200,7 @@ class SimulationControlsEditFrame(ScalableFrameMixin, ttk.Frame):
         add_overlay_check(
             "Mark Last Retirement Age",
             "overlay_retirement_age",
-            "Add a vertical line to mark last retirement age of husband or wife"
+            "Add a vertical line to mark the later retirement age of you or your spouse"
         )
 
         # -------------------------------------------------

@@ -8,6 +8,7 @@ from src.warpsimlab.gui.gui_validation import mark_validation_failed, parse_fini
 from src.warpsimlab.utils.tooltip import Tooltip
 from src.warpsimlab.gui.gui_utils import bind_entry_commit_on_return
 from src.warpsimlab.gui.gui_scaling import ScalableFrameMixin
+from src.warpsimlab.utils.person_labels import person_display_name, person_key_from_display_name
 
 
 class SpecialIncomeEditFrame(ScalableFrameMixin, ttk.Frame):
@@ -161,6 +162,13 @@ class SpecialIncomeEditFrame(ScalableFrameMixin, ttk.Frame):
         return ["husband"]
 
 
+    def _owner_display_values(self):
+        display_values = []
+        for owner in self._owner_values():
+            display_values.append(person_display_name(owner))
+        return display_values
+
+
     def _normalize_stream(self, stream):
         stream.setdefault("owner", self._default_owner())
         stream.setdefault("name", "")
@@ -212,7 +220,7 @@ class SpecialIncomeEditFrame(ScalableFrameMixin, ttk.Frame):
 
         row = self.next_row
 
-        owner_var = tk.StringVar(value=stream["owner"])
+        owner_var = tk.StringVar(value=person_display_name(stream["owner"]))
         name_var = tk.StringVar(value=str(stream["name"]))
         amount_var = tk.StringVar(value=self._format_float_field("amount", stream["amount"]))
         start_age_var = tk.StringVar(value=str(stream["start_age"]))
@@ -223,7 +231,7 @@ class SpecialIncomeEditFrame(ScalableFrameMixin, ttk.Frame):
         adjustment_pct_var = tk.StringVar(value=self._format_float_field("adjustment_pct", stream["adjustment_pct"]))
 
         owner_combo = ttk.Combobox(
-            self, textvariable=owner_var, values=self._owner_values(), width=10, state="readonly",
+            self, textvariable=owner_var, values=self._owner_display_values(), width=10, state="readonly",
             font=self._body_font, style="SpecialIncome.TCombobox"
         )
         owner_combo.grid(row=row, column=0, padx=5, pady=2, sticky="w")
@@ -379,7 +387,7 @@ class SpecialIncomeEditFrame(ScalableFrameMixin, ttk.Frame):
         )
         delete_button.grid(row=row, column=9, padx=5, pady=2, sticky="w")
 
-        owner_var.trace_add("write", lambda *_: stream.__setitem__("owner", owner_var.get()))
+        owner_var.trace_add("write", lambda *_: stream.__setitem__("owner", person_key_from_display_name(owner_var.get())))
         name_var.trace_add("write", lambda *_: stream.__setitem__("name", name_var.get()))
         taxable_var.trace_add("write", lambda *_: stream.__setitem__("taxable", bool(taxable_var.get())))
         enabled_var.trace_add("write", lambda *_: stream.__setitem__("enabled",bool(enabled_var.get())))

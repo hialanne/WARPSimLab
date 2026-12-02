@@ -81,7 +81,7 @@ def test_year_by_year_export_reconciles_live_finances_and_survivor_events(report
         "Taxes": "taxes", "Household Expenses": "expenses", "HSA Assets": "hsa_assets"}
     for label, key in columns.items():
         np.testing.assert_allclose([float(row[label]) for row in rows], summary[key], rtol=1e-12, atol=1e-8)
-    assert any(row["Life Event"] == "Husband Died" for row in rows)
+    assert any(row["Life Event"] == "Your Death" for row in rows)
     assert any(row["Filing Status"] == "Single" for row in rows)
     for key in ("social_security", "special_income", "medicare_cost", "irmaa", "hsa_qualified_withdrawals"):
         assert np.any(summary[key] > 0), key

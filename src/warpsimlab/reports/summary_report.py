@@ -17,6 +17,8 @@ from src.warpsimlab.reports.report_common import (
 )
 
 
+KEY_DISPLAY_LABELS = {"Second Person Enabled": "Spouse Included"}
+
 YEAR_KEYS = {
     "Year",
     "Start Year",
@@ -139,7 +141,7 @@ def _render_kv_table(data, emphasize_keys=None):
 
         rows.append(
             f"<tr{row_class}>"
-            f"<th>{_safe(key)}</th>"
+            f"<th>{_safe(KEY_DISPLAY_LABELS.get(key, key))}</th>"
             f"<td{value_class}>{_safe(_fmt_value(value, key=key))}</td>"
             "</tr>"
         )

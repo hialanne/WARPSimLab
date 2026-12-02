@@ -119,7 +119,7 @@ def build_portfolio_tab(dialog, notebook):
         "If enabled, the portfolio sustained fund expenses throughout the full simulation period.\n"
         "Assets are shown in real (inflation-adjusted) or nominal terms,\n"
         "depending on the simulation settings.\n"
-        "Retirement year is the later of the husband's or wife's, if applicable."
+        "Retirement year is the later of your or your spouse's retirement year, if applicable."
     )
 
     ttk.Label(summary_frame, text=summary_text, font=body_font, justify="left").pack(anchor="w")

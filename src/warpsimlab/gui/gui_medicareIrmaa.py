@@ -8,6 +8,7 @@ from src.warpsimlab.gui.gui_validation import mark_validation_failed, parse_fini
 from src.warpsimlab.gui.gui_utils import bind_entry_commit_on_return
 from src.warpsimlab.gui.gui_scaling import ScalableFrameMixin
 from src.warpsimlab.utils.tooltip import Tooltip
+from src.warpsimlab.utils.person_labels import person_display_name
 
 
 class MedicareIrmaaEditFrame(ScalableFrameMixin, ttk.Frame):
@@ -98,12 +99,12 @@ class MedicareIrmaaEditFrame(ScalableFrameMixin, ttk.Frame):
 
         row += 1
         ttk.Label(self, text="", font=self._body_font).grid(row=row, column=0, sticky="w")
-        ttk.Label(self, text="Husband", font=self._person_header_font).grid(
+        ttk.Label(self, text="You", font=self._person_header_font).grid(
             row=row, column=1, sticky="w", padx=(5, 0)
         )
 
         if "wife" in self.persons:
-            ttk.Label(self, text="Wife", font=self._person_header_font).grid(
+            ttk.Label(self, text="Spouse", font=self._person_header_font).grid(
                 row=row, column=2, sticky="w", padx=(5, 0)
             )
 
@@ -266,7 +267,7 @@ class MedicareIrmaaEditFrame(ScalableFrameMixin, ttk.Frame):
     def _validate_person_field(self, proposed_value, person_key, field):
         person = self.persons[person_key]
         var = self.vars[person_key][field]
-        person_label = "Husband" if person_key == "husband" else "Wife"
+        person_label = person_display_name(person_key)
         field_label = "Medicare Start Age" if field == "medicare_start_age" else "Annual Medicare Cost"
 
         try:

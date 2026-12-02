@@ -22,8 +22,8 @@ def build_basic_tutorial_steps(gui):
             "title": "Household -> Age & Longevity",
             "section_title": "What to review",
             "text": (
-                "Review the current household ages. Enable Second Person if you want to "
-                "model two people.\n\n"
+                "Review the current household ages. Select Include Spouse if you want to "
+                "model a spouse.\n\n"
                 "The Simulation Horizon section determines how long the simulation runs. "
                 "For this introductory tutorial, you can leave the existing horizon "
                 "settings unchanged."
@@ -254,8 +254,8 @@ def build_advanced_building_tutorial_steps(gui):
             "text": (
                 "Advanced mode separates investable assets by tax treatment and asset "
                 "class. Enter stocks, bonds, and cash in the Tax-Deferred, Taxable, "
-                "Roth, and HSA sections. Values are separated by person when Enable "
-                "Second Person is selected. Household and portfolio totals are "
+                "Roth, and HSA sections. Values are separated by person when Include "
+                "Spouse is selected. Household and portfolio totals are "
                 "calculated automatically. Real estate is entered separately."
             ),
             "screen_callback": gui.edit_portfolio_data,

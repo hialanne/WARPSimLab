@@ -189,7 +189,7 @@ def test_couple_apply_is_transactional_when_wife_is_invalid(mod, tk_root, monkey
     assert wife.equity_pre == pytest.approx(2222)
     assert frame.status_var.get() == ""
     assert len(shown_errors) == 1
-    assert "Wife tax bucket percentages must total 100%" in shown_errors[0][0][1]
+    assert "Spouse's tax bucket percentages must total 100%" in shown_errors[0][0][1]
 
 
 def test_display_totals_show_invalid_percentage_as_dashes(mod, tk_root):

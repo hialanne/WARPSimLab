@@ -156,8 +156,10 @@ def test_render_current_timing_contains_household_definitions():
         in html
     )
 
-    assert "Husband" in html
-    assert "Wife" in html
+    assert "<th>You</th>" in html
+    assert "<th>Spouse</th>" in html
+    assert "Husband" not in html
+    assert "Wife" not in html
 
 
 def test_render_retirement_comparison_marks_current_and_zero():
@@ -240,8 +242,8 @@ def test_render_social_security_comparison_handles_single_person():
         report_data
     )
 
-    assert "Husband Monthly SS" in html
-    assert "Wife Monthly SS" in html
+    assert "Your Monthly SS" in html
+    assert "Spouse's Monthly SS" in html
     assert "N/A" in html
 
 
@@ -359,3 +361,44 @@ def test_methodology_contains_historical_window_sampling_explanation():
 
     assert "current" in html
     assert "retirement and Social Security ages use all available historical" in html
+
+
+def _compact(html):
+    return "".join(html.split())
+
+
+def test_current_timing_rows_show_each_persons_own_values():
+    html = _compact(mod._render_current_timing(make_report_data([])))
+
+    assert "<tr><th>You</th><td>60</td><td>67</td><td>67</td><td>$24,000</td></tr>" in html
+    assert "<tr><th>Spouse</th><td>58</td><td>65</td><td>65</td><td>$12,000</td></tr>" in html
+
+
+def test_current_timing_omits_spouse_row_for_single_household():
+    report_data = make_report_data([])
+    report_data.baseline["wife"] = None
+
+    html = mod._render_current_timing(report_data)
+
+    assert "<th>You</th>" in html
+    assert "<th>Spouse</th>" not in html
+
+
+def test_social_security_comparison_places_monthly_amounts_under_matching_person():
+    case = make_case(67, 67, current=True, current_ss=True, husband_ss=30000.0, wife_ss=9600.0)
+
+    html = _compact(mod._render_social_security_comparison(make_report_data([case])))
+
+    assert "<th>YourMonthlySS</th><th>Spouse'sMonthlySS</th>" in html
+    assert "<td>$2,500</td><td>$800</td>" in html
+
+
+def test_single_household_social_security_comparison_shows_na_for_spouse_column():
+    case = make_case(67, 67, current=True, current_ss=True, husband_ss=30000.0)
+    case["wife"] = None
+
+    html = _compact(mod._render_social_security_comparison(make_report_data([case])))
+
+    # D9: the Spouse's column is retained for single households and shows N/A.
+    assert "<th>Spouse'sMonthlySS</th>" in html
+    assert "<td>$2,500</td><td>N/A</td>" in html

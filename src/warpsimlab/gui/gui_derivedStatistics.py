@@ -110,9 +110,9 @@ class DerivedStatisticsFrame(ScalableFrameMixin, ttk.Frame):
         )
         summary_frame.grid(row=1, column=0, sticky="nsew", padx=(5, 20), pady=(10, 8))
 
-        owners = [("Husband", "husband")]
+        owners = [("You", "husband")]
         if self.wife_portfolio is not None:
-            owners.append(("Wife", "wife"))
+            owners.append(("Spouse", "wife"))
         owners.append(("Household", "household"))
 
         for col, (text, owner) in enumerate(owners, start=1):

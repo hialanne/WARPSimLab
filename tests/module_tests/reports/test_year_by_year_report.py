@@ -413,3 +413,99 @@ def test_generate_year_by_year_report_returns_error_when_write_fails(tmp_path, m
     assert result.report_path is None
     assert result.output_folder == str(tmp_path)
     assert result.errors == ["cannot write"]
+
+
+def _couple_year_rows():
+    # Ages and life events differ by person so a reversed column is detected.
+    rows = []
+    for year, age_1, age_2, event, gross_income in ((2026, 66, 59, "", 1000.0), (2027, 67, 60, "Spouse's Death", 2000.0),
+                                                    (2028, 68, 61, "Your Death", 3000.0), (2029, 69, 62, "Both Died", 4000.0)):
+        rows.append({"Year": year, "Age 1": age_1, "Age 2": age_2, "Life Event": event, "Filing Status": "Single",
+                     "Gross Income": gross_income, "Taxes": 10.0, "Household Expenses": 20.0,
+                     "Retirement Withdrawals": 0.0, "Net Cash Flow": 30.0, "Total Portfolio": 400.0, "Total Assets": 500.0})
+    return rows
+
+
+def _single_year_rows():
+    return [{"Year": 2026, "Age": 66, "Life Event": "", "Gross Income": 1000.0, "Taxes": 10.0,
+             "Household Expenses": 20.0, "Retirement Withdrawals": 0.0, "Net Cash Flow": 30.0,
+             "Total Portfolio": 400.0, "Total Assets": 500.0}]
+
+
+@pytest.mark.parametrize("detail", ["Compact", "Detailed"])
+def test_couple_year_table_labels_person_age_columns(detail):
+    html = mod._render_year_table(make_report_data(report_options={"table_detail": detail}, year_rows=_couple_year_rows()))
+
+    assert "<th>Your<br>Age</th>" in html
+    assert "<th>Spouse's<br>Age</th>" in html
+    assert html.index("Your<br>Age") < html.index("Spouse's<br>Age")
+    assert "<td>66</td><td>59</td>" in html.replace("\n", "").replace(" ", "")
+    assert "Age 1" not in html and "Age 2" not in html
+
+
+def test_year_table_shows_life_events_for_each_person():
+    html = mod._render_year_table(make_report_data(report_options={"table_detail": "Detailed"},
+                                                   year_rows=_couple_year_rows()))
+
+    assert "Spouse&#x27;s Death" in html
+    assert "Your Death" in html
+    assert "Both Died" in html
+    assert "Husband" not in html and "Wife" not in html
+
+
+def test_single_person_year_table_keeps_plain_age_heading():
+    html = mod._render_year_table(make_report_data(report_options={"table_detail": "Detailed"},
+                                                   year_rows=_single_year_rows()))
+
+    assert "<th>Age</th>" in html
+    assert "Your" not in html and "Spouse" not in html
+
+
+@pytest.mark.parametrize("detail", ["Compact", "Detailed"])
+def test_couple_csv_maps_age_headers_and_keeps_column_order_and_values(tmp_path, detail):
+    report_data = make_report_data(report_options={"table_detail": detail}, year_rows=_couple_year_rows())
+    internal_columns = mod._selected_columns(report_data)
+
+    csv_path = mod._write_csv(report_data, output_folder=str(tmp_path), safe_report_id="couple")
+
+    with open(csv_path, newline="", encoding="utf-8") as f:
+        written = list(csv.reader(f))
+
+    expected_header = []
+    for column in internal_columns:
+        expected_header.append(mod.CSV_HEADER_LABELS.get(column, column))
+    assert written[0] == expected_header
+    assert written[0][:3] == ["Year", "Your Age", "Spouse's Age"]
+    for index, row in enumerate(report_data.year_rows):
+        expected_values = []
+        for column in internal_columns:
+            expected_values.append(str(row[column]))
+        assert written[index + 1] == expected_values
+    assert "Age 1" in report_data.year_rows[0]
+
+
+def test_couple_csv_life_events_round_trip_under_unchanged_life_event_column(tmp_path):
+    report_data = make_report_data(report_options={"table_detail": "Detailed"}, year_rows=_couple_year_rows())
+
+    csv_path = mod._write_csv(report_data, output_folder=str(tmp_path), safe_report_id="events")
+
+    with open(csv_path, newline="", encoding="utf-8") as f:
+        records = list(csv.DictReader(f))
+
+    events = []
+    for record in records:
+        events.append((record["Year"], record["Your Age"], record["Spouse's Age"], record["Life Event"]))
+    assert events == [("2026", "66", "59", ""), ("2027", "67", "60", "Spouse's Death"),
+                      ("2028", "68", "61", "Your Death"), ("2029", "69", "62", "Both Died")]
+
+
+def test_single_person_csv_header_is_unchanged(tmp_path):
+    report_data = make_report_data(report_options={"table_detail": "Detailed"}, year_rows=_single_year_rows())
+
+    csv_path = mod._write_csv(report_data, output_folder=str(tmp_path), safe_report_id="single")
+
+    with open(csv_path, newline="", encoding="utf-8") as f:
+        header = next(csv.reader(f))
+
+    assert header == mod._selected_columns(report_data)
+    assert header[:2] == ["Year", "Age"]

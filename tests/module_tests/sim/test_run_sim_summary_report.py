@@ -277,7 +277,7 @@ def test_build_portfolio_inputs_single_person():
     inputs = mod._build_portfolio_inputs(husband_portfolio, wife_portfolio, cfg)
     table = inputs["Starting Portfolio Inputs"]
 
-    assert table["columns"] == ["Asset / Account Type", "Husband", "Total"]
+    assert table["columns"] == ["Asset / Account Type", "You", "Total"]
     assert table["rows"][0] == ["Stocks Pre-Tax", "$100", "$100"]
     assert table["rows"][-1] == ["Total Assets", "$400", "$400"]
     assert inputs["Portfolio Settings"]["Fund Expenses Enabled"] is True
@@ -315,7 +315,7 @@ def test_build_household_retirement_table_couple_includes_totals():
 
     table = mod._build_household_retirement_table(husband, wife, cfg)
 
-    assert table["columns"] == ["Field", "Husband", "Wife", "Total"]
+    assert table["columns"] == ["Field", "You", "Spouse", "Total"]
     salary_row = next(row for row in table["rows"] if row[0] == "Salary / Wages")
     assert salary_row == ["Salary / Wages", "$100", "$200", "$300"]
 
@@ -456,3 +456,62 @@ def test_build_assumptions_summary_includes_tax_assumptions_and_payroll_flag():
     assert market["Bond Sample Standard Deviation"] == 5.0
     assert market["Cash Sample Standard Deviation"] == 1.0
     assert market["Real Estate Sample Standard Deviation"] == 10.0
+
+
+def test_special_income_rows_display_owner_for_each_stream():
+    cfg = SimpleNamespace(special_income_streams=[
+        {"owner": "wife", "name": "Royalties", "amount": 23000.0, "start_age": 63, "end_age": 68,
+         "enabled": True, "taxable": False, "adjustment_mode": "fixed", "adjustment_pct": 2.0},
+        {"owner": "husband", "name": "Consulting", "amount": 11000.0, "start_age": 66, "end_age": 70,
+         "enabled": True, "taxable": True, "adjustment_mode": "inflation", "adjustment_pct": 100.0},
+    ])
+
+    rows = mod._build_special_income_rows(cfg)
+
+    assert len(rows) == 2
+    assert (rows[0]["Owner"], rows[0]["Description"], rows[0]["Annual Amount"], rows[0]["Start Age"]) == ("Spouse", "Royalties", 23000.0, 63)
+    assert (rows[1]["Owner"], rows[1]["Description"], rows[1]["Annual Amount"], rows[1]["Start Age"]) == ("You", "Consulting", 11000.0, 66)
+    # The configuration keeps the internal ownership identifiers.
+    assert cfg.special_income_streams[0]["owner"] == "wife"
+    assert cfg.special_income_streams[1]["owner"] == "husband"
+
+
+def test_simulation_snapshot_keeps_internal_second_person_key():
+    cfg = SimpleNamespace(start_year=2025, years_to_simulate=2, market_period_selection=make_market_period_selection(),
+                          inflation_delta=0.0, inflation_mode="nominal", second_person_enabled=True,
+                          calculate_income_taxes=False, calculate_payroll_taxes=False, calculate_state_taxes=False,
+                          state_of_residence="TX", retirement_withdraw_mode="Off", sim_initial_allocation_mode="none",
+                          use_fund_expenses=False)
+
+    snapshot = mod._build_simulation_snapshot(cfg, {"year": [2025, 2026, 2027]})
+
+    assert snapshot["Second Person Enabled"] is True
+    assert "Spouse Included" not in snapshot
+
+
+def test_couple_portfolio_inputs_place_each_persons_values_under_their_column():
+    husband_portfolio = SimpleNamespace(equity_pre=100.0, equity_post=0.0, bond_pre=0.0, bond_post=0.0,
+                                        cash_pre=0.0, cash_post=0.0, real_estate=0.0)
+    wife_portfolio = SimpleNamespace(equity_pre=700.0, equity_post=0.0, bond_pre=0.0, bond_post=0.0,
+                                     cash_pre=0.0, cash_post=0.0, real_estate=0.0)
+    cfg = SimpleNamespace(second_person_enabled=True, use_fund_expenses=False, fund_expense=0.0,
+                          sim_initial_allocation_mode="none", rebalance_every_year=False)
+
+    table = mod._build_portfolio_inputs(husband_portfolio, wife_portfolio, cfg)["Starting Portfolio Inputs"]
+
+    assert table["columns"] == ["Asset / Account Type", "You", "Spouse", "Total"]
+    assert table["rows"][0] == ["Stocks Pre-Tax", "$100", "$700", "$800"]
+
+
+def test_single_person_household_table_has_only_your_column():
+    husband = SimpleNamespace(age=60, retire_age=65, income=100.0, ss=20.0, ss_age=67, pension=30.0, pension_age=65,
+                              annuity=40.0, annuity_age=70, annual_401k_contribution=10.0, annual_employer_match=5.0)
+
+    table = mod._build_household_retirement_table(husband, None, SimpleNamespace(second_person_enabled=False))
+
+    assert table["columns"] == ["Field", "You"]
+    salary_row = None
+    for row in table["rows"]:
+        if row[0] == "Salary / Wages":
+            salary_row = row
+    assert salary_row == ["Salary / Wages", "$100"]

@@ -44,12 +44,12 @@ def build_scenario_explorer_annotations(
         wife_color = "red" if wife_changed else "black"
         annotation_list.append([
             {"text": "Retirement Age: ", "color": "black"},
-            {"text": f"Husband {tmp_ret_age_h}", "color": husband_color},
-            {"text": f", Wife {tmp_ret_age_w}", "color": wife_color},
+            {"text": f"You {tmp_ret_age_h}", "color": husband_color},
+            {"text": f", Spouse {tmp_ret_age_w}", "color": wife_color},
         ])
     else:
         annotation_list.append([
-            {"text": f"Retirement Age: Husband {tmp_ret_age_h}", "color": husband_color}
+            {"text": f"Retirement Age: You {tmp_ret_age_h}", "color": husband_color}
         ])
 
     inflation_changed = inflation_adjustment != 0.0

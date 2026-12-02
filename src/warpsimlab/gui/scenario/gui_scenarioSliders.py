@@ -145,7 +145,7 @@ class ScenarioSlidersFrame(ScalableFrameMixin, ttk.LabelFrame):
 
         self.tmp_ret_age_h = tk.IntVar(value=self.husband.retire_age)
         self.tmp_ret_age_h.trace_add("write", self._update_husband_label)
-        self.husband_label_var = tk.StringVar(value=f"Husband Retirement Age: {self.tmp_ret_age_h.get()}")
+        self.husband_label_var = tk.StringVar(value=f"Your Retirement Age: {self.tmp_ret_age_h.get()}")
         self.husband_label = ttk.Label(
             cell00, textvariable=self.husband_label_var, font=self.normal_label_font
         )
@@ -157,14 +157,14 @@ class ScenarioSlidersFrame(ScalableFrameMixin, ttk.LabelFrame):
         self.husband_slider.grid(row=1, column=0, sticky="ew")
         Tooltip(
             self.husband_slider,
-            "Adjust the husband's retirement age for the simulation. This affects retirement date and "
+            "Adjust your retirement age for the simulation. This affects retirement date and "
             "scales Social Security appropriately. Pensions/annuity amounts are not changed.",
             font=self._tooltip_font,
         )
 
         self.tmp_ss_age_h = tk.IntVar(value=self.husband.ss_age)
         self.tmp_ss_age_h.trace_add("write", self._update_husband_ss_label)
-        self.husband_ss_label_var = tk.StringVar(value=f"Husband Social Security Age: {self.tmp_ss_age_h.get()}")
+        self.husband_ss_label_var = tk.StringVar(value=f"Your Social Security Age: {self.tmp_ss_age_h.get()}")
         self.husband_ss_label = ttk.Label(
             cell10, textvariable=self.husband_ss_label_var, font=self.normal_label_font
         )
@@ -176,14 +176,14 @@ class ScenarioSlidersFrame(ScalableFrameMixin, ttk.LabelFrame):
         self.husband_ss_slider.grid(row=1, column=0, sticky="ew")
         Tooltip(
             self.husband_ss_slider,
-            "Adjust the husband's Social Security start age for the simulation.",
+            "Adjust your Social Security start age for the simulation.",
             font=self._tooltip_font,
         )
 
         if self.wife is not None:
             self.tmp_ret_age_w = tk.IntVar(value=self.wife.retire_age)
             self.tmp_ret_age_w.trace_add("write", self._update_wife_label)
-            self.wife_label_var = tk.StringVar(value=f"Wife Retirement Age: {self.tmp_ret_age_w.get()}")
+            self.wife_label_var = tk.StringVar(value=f"Spouse's Retirement Age: {self.tmp_ret_age_w.get()}")
             self.wife_label = ttk.Label(
                 cell20, textvariable=self.wife_label_var, font=self.normal_label_font
             )
@@ -195,13 +195,13 @@ class ScenarioSlidersFrame(ScalableFrameMixin, ttk.LabelFrame):
             self.wife_slider.grid(row=1, column=0, sticky="ew")
             Tooltip(
                 self.wife_slider,
-                "Adjust the wife's retirement age for the simulation.",
+                "Adjust your spouse's retirement age for the simulation.",
                 font=self._tooltip_font,
             )
 
             self.tmp_ss_age_w = tk.IntVar(value=self.wife.ss_age)
             self.tmp_ss_age_w.trace_add("write", self._update_wife_ss_label)
-            self.wife_ss_label_var = tk.StringVar(value=f"Wife Social Security Age: {self.tmp_ss_age_w.get()}")
+            self.wife_ss_label_var = tk.StringVar(value=f"Spouse's Social Security Age: {self.tmp_ss_age_w.get()}")
             self.wife_ss_label = ttk.Label(
                 cell30, textvariable=self.wife_ss_label_var, font=self.normal_label_font
             )
@@ -213,7 +213,7 @@ class ScenarioSlidersFrame(ScalableFrameMixin, ttk.LabelFrame):
             self.wife_ss_slider.grid(row=1, column=0, sticky="ew")
             Tooltip(
                 self.wife_ss_slider,
-                "Adjust the wife's Social Security start age for the simulation.",
+                "Adjust your spouse's Social Security start age for the simulation.",
                 font=self._tooltip_font,
             )
         else:
@@ -389,19 +389,19 @@ class ScenarioSlidersFrame(ScalableFrameMixin, ttk.LabelFrame):
 
 
     def _update_husband_label(self, *args):
-        self.husband_label_var.set(f"Husband Retirement Age: {self.tmp_ret_age_h.get()}")
+        self.husband_label_var.set(f"Your Retirement Age: {self.tmp_ret_age_h.get()}")
 
 
     def _update_husband_ss_label(self, *args):
-        self.husband_ss_label_var.set(f"Husband Social Security Age: {self.tmp_ss_age_h.get()}")
+        self.husband_ss_label_var.set(f"Your Social Security Age: {self.tmp_ss_age_h.get()}")
 
 
     def _update_wife_ss_label(self, *args):
-        self.wife_ss_label_var.set(f"Wife Social Security Age: {self.tmp_ss_age_w.get()}")
+        self.wife_ss_label_var.set(f"Spouse's Social Security Age: {self.tmp_ss_age_w.get()}")
 
 
     def _update_wife_label(self, *args):
-        self.wife_label_var.set(f"Wife Retirement Age: {self.tmp_ret_age_w.get()}")
+        self.wife_label_var.set(f"Spouse's Retirement Age: {self.tmp_ret_age_w.get()}")
 
 
     def _update_inflation_label(self, val):

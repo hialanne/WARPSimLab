@@ -638,3 +638,178 @@ def test_generate_tax_report_returns_error_when_write_fails(tmp_path, monkeypatc
     assert result.report_path is None
     assert result.output_folder == str(tmp_path)
     assert result.errors == ["cannot write"]
+
+
+def _couple_tax_rows():
+    # Deliberately different values for the two people, so a reversed column is detected.
+    rows = []
+    for year, husband_age, wife_age, husband_rmd, wife_rmd, husband_qcd, wife_qcd in (
+            (2031, 72, 68, 11000.0, 0.0, 2000.0, 500.0), (2032, 73, 69, 11500.0, 250.0, 2100.0, 600.0)):
+        rows.append({
+            "Year": year, "Husband Age": husband_age, "Wife Age": wife_age, "Filing Status": "Married Filing Jointly",
+            "Gross Income": 90000.0 + year, "MAGI": 80000.0, "IRMAA Lookback MAGI": 75000.0,
+            "Federal Income Tax": 7000.0, "State Income Tax": 1000.0, "Payroll Tax": 0.0, "Total Taxes": 8000.0,
+            "Effective Tax Rate": 0.08, "Marginal Tax Bracket": 0.12, "Medicare Cost": 5000.0, "IRMAA": 0.0,
+            "Qualified Equity Distributions": 300.0, "Husband Required RMD": husband_rmd, "Wife Required RMD": wife_rmd,
+            "Husband QCD": husband_qcd, "Wife QCD": wife_qcd, "Required RMD": husband_rmd + wife_rmd,
+            "QCD": husband_qcd + wife_qcd, "Taxable RMD": husband_rmd + wife_rmd - husband_qcd - wife_qcd,
+        })
+    return rows
+
+
+def _html_tables(html):
+    import re
+    tables = []
+    for table in re.findall(r"<table class=\"wide-table\">(.*?)</table>", html, re.S):
+        headers = re.findall(r"<th>(.*?)</th>", table, re.S)
+        body_rows = []
+        for body_row in re.findall(r"<tr>(.*?)</tr>", table.split("<tbody>")[1], re.S):
+            body_rows.append(re.findall(r"<td[^>]*>(.*?)</td>", body_row, re.S))
+        tables.append((headers, body_rows))
+    return tables
+
+
+def _cell(table, header, row_index):
+    headers, body_rows = table
+    return body_rows[row_index][headers.index(header)]
+
+
+def test_yearly_tax_tables_label_person_columns_and_keep_their_values():
+    html = mod._render_yearly_tax_table(make_report_data(yearly_tax_rows=_couple_tax_rows()))
+    summary_table, bracket_table, distribution_table, account_table = _html_tables(html)
+
+    assert summary_table[0][:4] == ["Year", "Your Age", "Spouse&#x27;s Age", "Filing Status"]
+    assert _cell(summary_table, "Your Age", 0) == "72"
+    assert _cell(summary_table, "Spouse&#x27;s Age", 0) == "68"
+    assert _cell(summary_table, "Spouse&#x27;s Age", 1) == "69"
+    assert "2-Year Lookback MAGI" in summary_table[0]
+
+    expected_distribution_headers = ["Year", "Medicare Cost", "IRMAA", "Qualified Equity Distributions",
+                                     "Your Required RMD", "Spouse&#x27;s Required RMD", "Your QCD", "Spouse&#x27;s QCD",
+                                     "Required RMD", "QCD", "Taxable RMD"]
+    assert distribution_table[0] == expected_distribution_headers
+    assert distribution_table[1][1][4:8] == ["$11,500", "$250", "$2,100", "$600"]
+    assert distribution_table[1][0][4:8] == ["$11,000", "$0", "$2,000", "$500"]
+    assert "Husband" not in html and "Wife" not in html
+
+
+def test_single_person_yearly_tax_table_keeps_plain_age_column():
+    html = mod._render_yearly_tax_table(make_report_data())
+    summary_table = _html_tables(html)[0]
+
+    assert summary_table[0][:2] == ["Year", "Age"]
+    assert _cell(summary_table, "Age", 1) == "61"
+    assert "Your" not in html and "Spouse" not in html
+
+
+def test_rmd_summary_card_labels_people_and_formats_by_internal_key():
+    rmd_summary = {"Husband First RMD Year": 2031, "Wife First RMD Year": None, "Largest Total Required RMD": 11750.0,
+                   "Husband Lifetime Required RMD": 22500.0, "Wife Lifetime Required RMD": 250.0,
+                   "Husband Lifetime QCD": 4100.0, "Wife Lifetime QCD": 1100.0, "Lifetime Required RMD": 22750.0}
+    html = mod._render_rmd_analysis(make_report_data(rmd_summary=rmd_summary))
+
+    assert "<tr><th>Your First RMD Year</th><td>2031</td></tr>" in html
+    assert "<tr><th>Spouse&#x27;s First RMD Year</th><td>No RMD</td></tr>" in html
+    assert "<tr><th>Your Lifetime Required RMD</th><td>$22,500</td></tr>" in html
+    assert "<tr><th>Spouse&#x27;s Lifetime Required RMD</th><td>$250</td></tr>" in html
+    assert "<tr><th>Your Lifetime QCD</th><td>$4,100</td></tr>" in html
+    assert "<tr><th>Spouse&#x27;s Lifetime QCD</th><td>$1,100</td></tr>" in html
+    assert "Husband" not in html and "Wife" not in html
+    # The report data keeps its internal keys.
+    assert list(rmd_summary)[:2] == ["Husband First RMD Year", "Wife First RMD Year"]
+
+
+def test_rmd_summary_card_formats_spouse_year_and_missing_primary_year():
+    rmd_summary = {"Husband First RMD Year": None, "Wife First RMD Year": 2033}
+    html = mod._render_rmd_analysis(make_report_data(rmd_summary=rmd_summary))
+
+    assert "<tr><th>Your First RMD Year</th><td>No RMD</td></tr>" in html
+    assert "<tr><th>Spouse&#x27;s First RMD Year</th><td>2033</td></tr>" in html
+
+
+RMD_SENTENCES = (
+    "Required Minimum Distributions begin for both you and your spouse in 2031.",
+    "Required Minimum Distributions begin for you in 2031 and for your spouse in 2034.",
+    "Required Minimum Distributions begin for you in 2031.",
+    "Required Minimum Distributions begin for your spouse in 2034.",
+    "Required Minimum Distributions begin in 2035.",
+)
+
+
+@pytest.mark.parametrize("rmd_summary,expected", [
+    ({"Husband First RMD Year": 2031, "Wife First RMD Year": 2031}, RMD_SENTENCES[0]),
+    ({"Husband First RMD Year": 2031, "Wife First RMD Year": 2034}, RMD_SENTENCES[1]),
+    ({"Husband First RMD Year": 2031, "Wife First RMD Year": None}, RMD_SENTENCES[2]),
+    ({"Husband First RMD Year": None, "Wife First RMD Year": 2034}, RMD_SENTENCES[3]),
+    ({"First RMD Year": 2035}, RMD_SENTENCES[4]),
+])
+def test_rmd_insight_sentence_names_the_correct_person(rmd_summary, expected):
+    html = mod._render_tax_insights(make_report_data(rmd_summary=rmd_summary))
+
+    assert expected in html
+    for sentence in RMD_SENTENCES:
+        if sentence != expected:
+            assert sentence not in html
+    assert "husband" not in html.lower() and "wife" not in html.lower()
+
+
+def test_rmd_insight_sentence_omitted_without_rmds():
+    html = mod._render_tax_insights(make_report_data(rmd_summary={"Husband First RMD Year": None,
+                                                                  "Wife First RMD Year": None}))
+
+    assert "Required Minimum Distributions begin" not in html
+
+
+def test_yearly_tax_csv_maps_person_headers_and_preserves_columns_and_values(tmp_path):
+    rows = _couple_tax_rows()
+    report_data = make_report_data(yearly_tax_rows=rows)
+
+    mod._write_yearly_tax_csv(report_data, str(tmp_path), "couple")
+
+    with open(tmp_path / "tax_year_by_year_couple.csv", newline="", encoding="utf-8") as f:
+        written = list(csv.reader(f))
+
+    internal_columns = list(rows[0].keys())
+    expected_header = []
+    for column in internal_columns:
+        expected_header.append(mod.PERSON_LABELS.get(column, column))
+    assert written[0] == expected_header
+    assert written[0][1:3] == ["Your Age", "Spouse's Age"]
+    assert written[0][16:20] == ["Your Required RMD", "Spouse's Required RMD", "Your QCD", "Spouse's QCD"]
+    # D8: only person labels are mapped in CSV.
+    assert "IRMAA Lookback MAGI" in written[0]
+    assert len(written) == 3
+    for index, row in enumerate(rows):
+        expected_values = []
+        for column in internal_columns:
+            expected_values.append(str(row[column]))
+        assert written[index + 1] == expected_values
+    assert "Husband Age" in report_data.yearly_tax_rows[0]
+    assert "Your Age" not in report_data.yearly_tax_rows[0]
+
+
+def test_yearly_tax_csv_consumers_see_display_column_names_with_matching_values(tmp_path):
+    mod._write_yearly_tax_csv(make_report_data(yearly_tax_rows=_couple_tax_rows()), str(tmp_path), "couple")
+
+    with open(tmp_path / "tax_year_by_year_couple.csv", newline="", encoding="utf-8") as f:
+        reader = csv.DictReader(f)
+        records = list(reader)
+
+    assert "Husband Age" not in reader.fieldnames
+    assert records[1]["Your Age"] == "73"
+    assert records[1]["Spouse's Age"] == "69"
+    assert records[1]["Your Required RMD"] == "11500.0"
+    assert records[1]["Spouse's Required RMD"] == "250.0"
+    assert records[1]["Your QCD"] == "2100.0"
+    assert records[1]["Spouse's QCD"] == "600.0"
+
+
+def test_single_person_yearly_tax_csv_header_is_unchanged(tmp_path):
+    report_data = make_report_data()
+
+    mod._write_yearly_tax_csv(report_data, str(tmp_path), "single")
+
+    with open(tmp_path / "tax_year_by_year_single.csv", newline="", encoding="utf-8") as f:
+        header = next(csv.reader(f))
+
+    assert header == list(report_data.yearly_tax_rows[0].keys())

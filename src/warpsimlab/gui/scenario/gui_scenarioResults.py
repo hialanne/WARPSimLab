@@ -210,7 +210,7 @@ class ScenarioResultsFrame(ScalableFrameMixin, ttk.LabelFrame):
         changed = view_model.changed_assumptions
 
         row = 1
-        row = self._add_assumption_section(frame, row, "Husband")
+        row = self._add_assumption_section(frame, row, "You")
         row = self._add_assumption_original_only_row(frame, row, "Age", original.husband_age)
         row = self._add_assumption_row(
             frame, row, "Retirement Age", original.husband_retire_age, changed.husband_retire_age, "age"
@@ -220,7 +220,7 @@ class ScenarioResultsFrame(ScalableFrameMixin, ttk.LabelFrame):
         )
 
         if original.wife_age is not None and changed.wife_age is not None:
-            row = self._add_assumption_section(frame, row, "Wife")
+            row = self._add_assumption_section(frame, row, "Spouse")
             row = self._add_assumption_original_only_row(frame, row, "Age", original.wife_age)
             row = self._add_assumption_row(
                 frame, row, "Retirement Age", original.wife_retire_age, changed.wife_retire_age, "age"
