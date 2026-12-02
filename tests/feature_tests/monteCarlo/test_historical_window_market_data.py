@@ -30,15 +30,16 @@ def historical_config(**overrides):
     return make_simulation(**values)
 
 
-def test_historical_windows_replay_installed_annual_observations():
-    config = historical_config()
+@pytest.mark.parametrize("stride,starts", [(1, (1929, 1930, 1931)), (2, (1929, 1931))])
+def test_historical_windows_replay_installed_annual_observations(stride, starts):
+    config = historical_config(historical_window_stride=stride)
     run_context = RunContext()
     monteCarloEngine.prepare_market_path_sampling(config, run_context=run_context)
     assets = raw_rows("us_asset_returns.json")
     inflation = raw_rows("us_inflation.json")
 
-    assert run_context.hist_num_windows == 3
-    for window, start_year in enumerate((1929, 1930, 1931)):
+    assert run_context.hist_num_windows == len(starts)
+    for window, start_year in enumerate(starts):
         path = monteCarloEngine.generate_market_path(config, 3, sim_index=window, run_context=run_context)
         rates = monteCarloEngine.build_historical_inflation_rate_path(config, 3, window, run_context=run_context)
         for offset in range(3):

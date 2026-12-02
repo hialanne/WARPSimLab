@@ -92,7 +92,7 @@ def test_normalize_options_uses_defaults(tk_root, parent_gui, mod):
     assert frame.working_options["output"]["open_report_in_browser"] is False
 
 
-def test_normalize_options_preserves_supplied_values(tk_root, parent_gui, mod):
+def test_normalize_options_preserves_supplied_values(mod):
     options = {
         "equity_percentages": [40, 60, 80],
         "output": {
@@ -100,24 +100,16 @@ def test_normalize_options_preserves_supplied_values(tk_root, parent_gui, mod):
         },
     }
 
-    frame = mod.AssetAllocationComparisonReportFrame(
-        tk_root,
-        report_options=options,
-        parent_gui=parent_gui,
-    )
+    frame_type = mod.AssetAllocationComparisonReportFrame
+    context = SimpleNamespace(DEFAULT_OPTIONS=frame_type.DEFAULT_OPTIONS)
+    normalized = frame_type._normalize_options(context, options)
 
-    assert frame.working_options["equity_percentages"] == [40, 60, 80]
-    assert frame.working_options["output"]["generate_html"] is True
-    assert frame.working_options["output"]["open_report_in_browser"] is True
+    assert normalized["equity_percentages"] == [40, 60, 80]
+    assert normalized["output"]["generate_html"] is True
+    assert normalized["output"]["open_report_in_browser"] is True
 
 
-def test_portfolio_components_combines_all_account_types(tk_root, parent_gui, mod):
-    frame = mod.AssetAllocationComparisonReportFrame(
-        tk_root,
-        report_options={},
-        parent_gui=parent_gui,
-    )
-
+def test_portfolio_components_combines_all_account_types(mod):
     portfolio = SimpleNamespace(
         equity_pre=10.0,
         equity_post=20.0,
@@ -133,7 +125,7 @@ def test_portfolio_components_combines_all_account_types(tk_root, parent_gui, mo
         hsa_cash=8.0,
     )
 
-    equity, bonds, cash = frame._portfolio_components(portfolio)
+    equity, bonds, cash = mod.AssetAllocationComparisonReportFrame._portfolio_components(None, portfolio)
 
     assert equity == pytest.approx(100.0)
     assert bonds == pytest.approx(10.0)

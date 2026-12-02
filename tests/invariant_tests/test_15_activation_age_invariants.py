@@ -19,7 +19,7 @@ def test_social_security_starts_no_earlier_than_configured_age(make_case):
 
     assert np.allclose(ss[:7], 0.0)
     assert np.all(ss[7:] >= 0.0)
-    assert np.any(ss[7:] > 0.0)
+    assert ss[7] > 0.0
 
 
 def test_pension_starts_no_earlier_than_configured_age(make_case):
@@ -38,7 +38,7 @@ def test_pension_starts_no_earlier_than_configured_age(make_case):
 
     assert np.allclose(pension[:5], 0.0)
     assert np.all(pension[5:] >= 0.0)
-    assert np.any(pension[5:] > 0.0)
+    assert pension[5] > 0.0
 
 
 def test_annuity_starts_no_earlier_than_configured_age(make_case):
@@ -57,4 +57,4 @@ def test_annuity_starts_no_earlier_than_configured_age(make_case):
 
     assert np.allclose(annuity[:6], 0.0)
     assert np.all(annuity[6:] >= 0.0)
-    assert np.any(annuity[6:] > 0.0)
+    assert annuity[6] > 0.0

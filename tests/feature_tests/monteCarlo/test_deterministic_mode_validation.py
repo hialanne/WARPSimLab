@@ -64,16 +64,3 @@ def test_mocked_core_paths_are_identical_when_sampling_is_off(monkeypatch):
     assert_all_paths_identical(results["cash"])
     assert_all_paths_identical(results["bonds"])
     assert_all_paths_identical(results["real_estate"])
-
-
-def test_deterministic_mode_validation_is_strict_about_shape():
-    paths = np.array(
-        [
-            [100.0, 107.0, 114.49],
-            [100.0, 107.0, 114.49],
-            [100.0, 107.0, 114.49],
-        ]
-    )
-
-    assert paths.shape == (3, 3)
-    assert_all_paths_identical(paths, atol=1e-12)

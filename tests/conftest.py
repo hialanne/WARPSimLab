@@ -201,3 +201,39 @@ def scenario_builders():
         make_config=make_config,
     )
 
+
+
+def pytest_addoption(parser):
+    parser.addoption("--require-tk", action="store_true", help="Fail when a GUI test cannot initialize Tcl/Tk")
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = yield
+    if item.config.getoption("--require-tk") and report.skipped and call.excinfo is not None:
+        reason = str(call.excinfo.value)
+        if reason.startswith(("Tk not available", "Tk unavailable")):
+            report.outcome = "failed"
+            report.longrepr = f"Tcl/Tk test environment initialization failed: {reason}"
+    return report
+
+
+@pytest.fixture
+def short_history(tmp_path_factory):
+    """Keep repeated report and persistence workflows on a bounded real calendar span."""
+    import json
+    from pathlib import Path
+
+    from src.warpsimlab.utils.io_utils import get_data_file_path
+
+    output = tmp_path_factory.mktemp("short_history")
+    paths = {}
+    for setting, filename in (("historical_asset_returns_file", "us_asset_returns.json"),
+                              ("historical_inflation_file", "us_inflation.json")):
+        dataset = json.loads(Path(get_data_file_path(filename)).read_text(encoding="utf-8"))
+        dataset["data"] = [row for row in dataset["data"] if 1985 <= row[0] <= 2004]
+        dataset["metadata"].update(first_year=1985, last_year=2004, observations=20)
+        path = output / filename
+        path.write_text(json.dumps(dataset), encoding="utf-8")
+        paths[setting] = str(path)
+    return paths

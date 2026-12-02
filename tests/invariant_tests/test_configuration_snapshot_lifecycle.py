@@ -29,8 +29,8 @@ def mutable_ids(value):
 @pytest.mark.parametrize("report_type", ["summary_report", "year_by_year_report", "tax_report",
     "monte_carlo_risk_report", "historical_window_risk_report", "asset_allocation_comparison_report",
     "spending_comparison_report", "retirement_ss_comparison_report"])
-def test_complete_reports_never_mutate_origin_or_prior_execution_snapshots(report_home, monkeypatch, report_type):
-    gui = make_gui(report_home)
+def test_complete_reports_never_mutate_origin_or_prior_execution_snapshots(report_home, monkeypatch, short_history, report_type):
+    gui = make_gui(report_home, **short_history)
     case = inputs_from_gui(gui, report_type)
     origin = case["sim_config"]
     origin_before = deepcopy(vars(origin))
@@ -172,3 +172,5 @@ def test_explicit_root_reaches_the_presentation_boundary(monkeypatch, mode, modu
     simulation.run_simulation(**case, root=root)
     assert roots == [root]
     assert_tree_equal(vars(case["sim_config"]), before)
+
+

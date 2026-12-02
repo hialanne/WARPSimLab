@@ -159,3 +159,57 @@ def test_failed_report_write_can_be_retried_without_changing_finances(report_hom
     assert result.success, result.errors
     assert Path(result.report_path).is_file()
     assert_tree_equal(run_pipeline(**case)["core"], expected)
+
+
+@pytest.mark.parametrize("dollar_mode,ending", [("nominal", [0, 100, 200]), ("real", [0, 80, 160])])
+def test_historical_risk_paths_reconcile_to_plot_and_report_csv(report_home, dollar_mode, ending):
+    import json
+    import matplotlib.pyplot as plt
+    from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
+    from src.warpsimlab.plots.plotPortfolioProjection import draw_portfolio_projection
+    from src.warpsimlab.sim.run_sim_risk_reports import run_sim_historical_window_risk_report
+    from tests.architectural_helpers import make_person, make_portfolio, make_simulation
+
+    assets = report_home / "returns.json"
+    inflation = report_home / "inflation.json"
+    years = (2000, 2001, 2002)
+    assets.write_text(json.dumps({"metadata": {}, "data": [[y, r, 0, 0, 0] for y, r in zip(years, (-100, 0, 100))]}))
+    inflation.write_text(json.dumps({"metadata": {}, "data": [[y, 25] for y in years]}))
+    config = make_simulation(
+        results_mode="risk_analysis", risk_analysis_mode="historical_windows", inflation_mode=dollar_mode,
+        historical_asset_returns_file=str(assets), historical_inflation_file=str(inflation),
+        report_options=dict(output=dict(generate_html=True, generate_csv=True, open_report_in_browser=False)),
+    )
+    inputs = (make_portfolio(equity_pre=100), make_portfolio(), make_person(), make_person(),
+              DynamicExpenses(), config)
+    pipeline = run_pipeline(*inputs)
+    np.testing.assert_array_equal(pipeline["core"]["historical_window_start_year"], years)
+    np.testing.assert_allclose(pipeline["core"]["total_assets"], [[100, amount] for amount in ending], rtol=0, atol=1e-8)
+    plot_data = pipeline["portfolio_plot_data"]
+    np.testing.assert_allclose(plot_data.percentiles["median"], [100, ending[1]], rtol=0, atol=1e-8)
+    fig, ax = plt.subplots()
+    try:
+        draw_portfolio_projection(ax, pipeline["years_list"], plot_data, sim_config=config)
+        median, = (line for line in ax.lines if line.get_label() == "Median Total Assets")
+        np.testing.assert_array_equal(median.get_xdata(), [0, 1])
+        np.testing.assert_allclose(median.get_ydata(), [100, ending[1]], rtol=0, atol=1e-8)
+    finally:
+        plt.close(fig)
+
+    report = run_sim_historical_window_risk_report(*inputs)
+    assert report.success, report.errors
+    folder = Path(report.output_folder)
+    percentile_csv, = folder.glob("risk_percentiles_*.csv")
+    with percentile_csv.open(encoding="utf-8-sig", newline="") as source:
+        rows = list(csv.DictReader(source))
+    assert [int(row["Year"]) for row in rows] == [2026, 2027]
+    assert [float(row["Median"]) for row in rows] == pytest.approx([100, ending[1]])
+    assert float(rows[1]["10th Percentile"]) == pytest.approx(ending[1] / 5)
+    assert float(rows[1]["90th Percentile"]) == pytest.approx(ending[1] * 1.8)
+    failure_csv, = folder.glob("risk_failure_statistics_*.csv")
+    with failure_csv.open(encoding="utf-8-sig", newline="") as source:
+        stats = {row["Metric"]: row["Value"] for row in csv.DictReader(source)}
+    assert int(stats["Portfolio Depleted Count"]) == 1
+    assert float(stats["Simulated Shortfall Rate"]) == pytest.approx(100 / 3)
+    assert int(stats["Earliest Portfolio Depletion Year"]) == 2027
+

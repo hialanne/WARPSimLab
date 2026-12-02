@@ -93,6 +93,21 @@ def test_default_historical_datasets_load_from_data_files():
     assert returns["file_path"] == get_data_file_path("us_asset_returns.json")
     assert inflation["file_path"] == get_data_file_path("us_inflation.json")
     np.testing.assert_array_equal(returns["years"], inflation["years"])
+    for filename, loaded, width in (
+        ("us_asset_returns.json", returns, 5), ("us_inflation.json", inflation, 2),
+    ):
+        dataset = json.loads(Path(loaded["file_path"]).read_text(encoding="utf-8"))
+        rows = dataset["data"]
+        metadata = dataset["metadata"]
+        assert rows, filename
+        assert all(len(row) == width and type(row[0]) is int for row in rows), filename
+        years = [row[0] for row in rows]
+        assert years == list(range(years[0], years[-1] + 1)), filename
+        assert (years[0], years[-1], len(years)) == (
+            metadata["first_year"], metadata["last_year"], metadata["observations"],
+        ), filename
+        assert loaded["num_years"] == len(years), filename
+        np.testing.assert_array_equal(loaded["years"], years)
     assert returns["num_years"] == 154
 
 
@@ -110,3 +125,4 @@ def test_load_financial_json_decode_error(tmp_path, capsys):
     path.write_text("{")
     assert load_financial_data_from_json(path) is None
     assert "JSON decode error" in capsys.readouterr().out
+

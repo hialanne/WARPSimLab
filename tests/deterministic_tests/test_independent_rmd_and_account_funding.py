@@ -1,7 +1,7 @@
 """RMD/conversion and mixed-account funding oracles with all engines active."""
 
 import pytest
-from tests.architectural_helpers import make_market_period_selection
+from tests.architectural_helpers import make_market_period_selection, make_simulation
 
 
 @pytest.mark.parametrize("expense_mode", [True, False], ids=["expenses", "retirement"])
@@ -120,3 +120,56 @@ def test_inherited_assets_use_survivor_rmd_age_and_only_survivor_conversion_sche
     assert result["total_assets"][0] == pytest.approx([
         36_500, 36_500 - state_first, 36_500 - state_first - state_second], rel=0, abs=1e-7)
     assert result["filing_status_single"][0].tolist() == [False, False, True]
+
+
+def test_survivor_ledger_reconciles_charity_conversion_spending_and_unfunded_tax(run_financial_case):
+    settings = make_simulation().qcd_settings
+    settings["wife"].update(enabled=True, amount=400)
+    result = run_financial_case(
+        husband=dict(age=70, modeled_death_age=71), wife=dict(age=72, retire_age=65),
+        h_assets=dict(cash_pre=26_500), w_assets=dict(cash_post=100),
+        years_to_simulate=2, second_person_enabled=True, tax_filing_status="Married filing jointly",
+        include_rmd=True, qcd_settings=settings, calculate_income_taxes=True,
+        calculate_state_taxes=True, state_of_residence="CO",
+        expenses=[dict(start_year=2027, end_year=2027, cost=1_000 / .75), dict(start_year=2028, cost=20_000 / .75)],
+        roth_flows=[dict(name="Survivor conversion", owner="wife", enabled=True, type="roth_conversion",
+                         amount=10_000, start_age=73, end_age=73, inflation_adjustment_pct=0)],
+    )
+    # Inherit 26,500. The age-73 RMD is 1,000, of which 400 goes to charity.
+    # The joint federal deduction covers all income. CO charges 4.4% on 10,600.
+    # A 100 cash balance and 600 spendable RMD leave a 766.40 emergency draw.
+    # Its additional state tax is unfunded because the taxable cash is gone.
+    first_tax = 10_600 * .044
+    first_draw = 1_000 + first_tax - 600 - 100
+    first_unfunded_tax = first_draw * .044
+    closing_pre = 26_500 - 1_000 - 10_000 - first_draw
+
+    # At age 74, use the actual prior year closing balance and divisor 25.5.
+    # The survivor spends the remaining pretax funds and part of the Roth.
+    second_rmd = closing_pre / 25.5
+    second_baseline_tax = (second_rmd - 400) * .044
+    second_draw = closing_pre - second_rmd
+    second_unfunded_tax = second_draw * .044
+    second_roth_draw = 20_000 + second_baseline_tax - (closing_pre - 400)
+    closing_roth = 10_000 - second_roth_draw
+    expected = {
+        "rmd_husband": [0, 0, 0],
+        "rmd_wife": [0, 1_000, second_rmd],
+        "qcd_wife": [0, 400, 400],
+        "roth_conversions": [0, 10_000, 0],
+        "emergency_pre_tax_used": [0, first_draw, second_draw],
+        "roth_withdrawals": [0, 0, second_roth_draw],
+        "state_income_tax": [0, first_tax + first_unfunded_tax, second_baseline_tax + second_unfunded_tax],
+        "federal_ordinary_tax": [0, 0, 0],
+        "final_tax_delta_deducted": [0, 0, 0],
+        "final_tax_delta_uncovered": [0, first_unfunded_tax, second_unfunded_tax],
+        "funding_gap": [0, first_unfunded_tax, second_unfunded_tax],
+        "pre_tax_assets": [26_500, closing_pre, 0],
+        "post_tax_assets": [100, 0, 0],
+        "roth_assets": [0, 10_000, closing_roth],
+        "total_assets": [26_600, 26_600 - 400 - 1_000 - first_tax, closing_roth],
+    }
+    for key, values in expected.items():
+        assert result[key][0] == pytest.approx(values, rel=0, abs=1e-7), key
+    assert result["filing_status_single"][0].tolist() == [False, False, True]
+

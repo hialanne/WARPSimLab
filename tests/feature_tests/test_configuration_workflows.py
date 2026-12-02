@@ -29,9 +29,10 @@ def market_warnings(monkeypatch):
 
 
 @pytest.mark.parametrize("market", ["deterministic", "monte_carlo", "historical_windows"])
-def test_edit_save_load_and_rerun_complete_financial_plan(tmp_path, monkeypatch, dialogs, market_warnings, market):
+def test_edit_save_load_and_rerun_complete_financial_plan(tmp_path, monkeypatch, dialogs, market_warnings, short_history, market):
     couple = True
-    gui = make_gui(tmp_path, second_person_enabled=couple,
+    history = short_history if market == "historical_windows" else {}
+    gui = make_gui(tmp_path, **history, second_person_enabled=couple,
         tax_filing_status="Married filing jointly" if couple else "Single",
         results_mode="fill" if market == "deterministic" else "risk_analysis",
         risk_analysis_mode="historical_windows" if market == "historical_windows" else "monte_carlo")
@@ -50,7 +51,7 @@ def test_edit_save_load_and_rerun_complete_financial_plan(tmp_path, monkeypatch,
     # Schema 3 files persist the market period selection, but not all simulation controls.
     assert document["WARPSIMLAB_METADATA"]["schema_version"] == 3
     assert document["MARKET_PERIOD_SELECTION"] == gui.market_period_selection
-    reloaded = make_gui(tmp_path, second_person_enabled=couple,
+    reloaded = make_gui(tmp_path, **history, second_person_enabled=couple,
         tax_filing_status="Married filing jointly" if couple else "Single",
         results_mode=gui.simulation_controls["results_mode"],
         risk_analysis_mode=gui.simulation_controls["risk_analysis_mode"])
@@ -147,3 +148,55 @@ def test_rejected_financial_contents_preserve_existing_person(tmp_path, dialogs)
     assert len(dialogs) == 1
     assert "Invalid longevity mode" in dialogs[0][1]
     assert gui.husband.age == original_age
+
+
+def test_live_owner_edit_and_market_assumptions_survive_save_and_execution(tmp_path, monkeypatch, dialogs):
+    import tkinter as tk
+
+    from src.warpsimlab.gui.gui_specialIncome import SpecialIncomeEditFrame
+
+    gui = make_gui(tmp_path, years_to_simulate=3)
+    gui.wife.age = 65
+    gui.husband.age = 68
+    gui.special_income_streams[:] = [dict(name="Consulting", owner="husband", amount=12_000,
+        start_age=66, end_age=66, taxable=True, enabled=True, adjustment_mode="none", adjustment_pct=0)]
+    gui.market_period_selection = gui.market_statistics.calculate_effective_statistics(
+        "25_year_data", {"equities": 1.5})
+    expected_selection = gui.market_period_selection
+    edited_path = tmp_path / "edited.json"
+    monkeypatch.setattr(gui_io.filedialog, "asksaveasfilename", lambda **kwargs: str(edited_path))
+    monkeypatch.setattr(gui_io.messagebox, "showwarning", lambda *args, **kwargs: pytest.fail(str(args)))
+
+    try:
+        root = tk.Tk()
+    except tk.TclError as exc:
+        pytest.fail(f"Tcl/Tk test environment initialization failed: {exc}", pytrace=False)
+    try:
+        root.withdraw()
+        editor = SpecialIncomeEditFrame(root, gui.special_income_streams, second_person_enabled=True)
+        editor.row_vars[0]["vars"]["owner"].set("Spouse")
+        root.update_idletasks()
+        gui.save_values_to_json()
+    finally:
+        root.destroy()
+    assert not dialogs
+    assert json.loads(edited_path.read_text(encoding="utf-8"))["SPECIAL_INCOME_STREAMS"][0]["owner"] == "wife"
+
+    reloaded = make_gui(tmp_path, years_to_simulate=3)
+    reloaded._load_from_json(edited_path)
+    assert not dialogs
+    case = inputs_from_gui(reloaded)
+    config = case["sim_config"]
+    assert config.market_period_selection == expected_selection
+    assert config.market_period_selection["adjustments"]["equities"] == 1.5
+    core = run_pipeline(**case)["core"]
+    inflation = expected_selection["statistics"]["inflation"]["geometric_mean"] / 100
+    np.testing.assert_allclose(core["breakdown_by_class"]["special_income"][0],
+                               [0, 12_000 * (1 + inflation), 0, 0], rtol=0, atol=1e-8)
+    unadjusted = reloaded.market_statistics.calculate_effective_statistics("25_year_data")
+    reloaded.market_period_selection = unadjusted
+    baseline = run_pipeline(**inputs_from_gui(reloaded))["core"]
+    assert core["total_assets"][0, 1] > baseline["total_assets"][0, 1]
+
+
+
