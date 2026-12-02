@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from tests.architectural_helpers import make_market_period_selection
 
 
 @pytest.mark.parametrize("qualified,taxable,irmaa", [
@@ -44,8 +45,8 @@ def test_terminal_year_freezes_all_buckets_before_returns_fees_and_scheduled_flo
                      pension_age=60, medicare_start_age=60, medicare_annual_cost=1_000),
         h_assets=dict(cash_post=1_000, cash_pre=1_000, cash_roth=1_000,
                       hsa_cash=1_000, real_estate=1_000),
-        years_to_simulate=4, inflation_rate=.10, inflation_mode=dollar_mode,
-        cs_mean=annual_return, re_mean=annual_return,
+        years_to_simulate=4, inflation_mode=dollar_mode,
+        market_period_selection=make_market_period_selection(cash=annual_return * 100.0, real_estate=annual_return * 100.0, inflation=10.0),
         include_realestate=True, use_fund_expenses=True, fund_expense=.01,
         expenses=[dict(start_year=2027, cost=2_000)],
         roth_flows=[dict(name="Not after death", owner="husband", enabled=True,

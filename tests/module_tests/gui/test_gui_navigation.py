@@ -1,6 +1,9 @@
 # test_gui_navigation.py
 
+import types
+
 from src.warpsimlab.gui import gui_navigation
+from src.warpsimlab.gui.gui_editors import PortfolioSimulatorGUI_EditorsMixin
 
 
 class DummyVar:
@@ -152,6 +155,7 @@ def test_save_user_mode_ignores_invalid_mode(monkeypatch, tmp_path):
 
 def test_on_mode_changed_destroys_editor_children_and_calls_home():
     gui = _make_gui()
+    gui._clear_editor_frame = types.MethodType(PortfolioSimulatorGUI_EditorsMixin._clear_editor_frame, gui)
     gui.edit_frame_container = DummyContainer()
     gui.guided_tutorial_controller = DummyTutorialController(active=False)
 
@@ -168,6 +172,7 @@ def test_on_mode_changed_destroys_editor_children_and_calls_home():
 
 def test_on_mode_changed_refreshes_active_tutorial_instead_of_home():
     gui = _make_gui()
+    gui._clear_editor_frame = types.MethodType(PortfolioSimulatorGUI_EditorsMixin._clear_editor_frame, gui)
     gui.edit_frame_container = DummyContainer()
     gui.guided_tutorial_controller = DummyTutorialController(active=True)
 
@@ -180,6 +185,21 @@ def test_on_mode_changed_refreshes_active_tutorial_instead_of_home():
 
     assert gui.guided_tutorial_controller.refresh_calls == 1
     assert home_calls == []
+
+
+def test_on_mode_changed_restores_applied_mode_when_pending_edits_are_not_committed():
+    gui = _make_gui("Advanced")
+    gui._applied_mode = "Basic"
+    gui._clear_editor_frame = lambda: False
+    calls = []
+    gui._save_user_mode = lambda: calls.append("save")
+    gui._apply_mode_to_top_buttons = lambda: calls.append("buttons")
+    gui.edit_main_home = lambda: calls.append("home")
+
+    gui._on_mode_changed()
+
+    assert gui.mode_var.get() == "Basic"
+    assert calls == []
 
 
 def test_on_second_person_changed_syncs_tax_and_rebuilds_person_editor():

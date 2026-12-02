@@ -14,6 +14,7 @@ from src.warpsimlab.outputDialogs.summaryDialog.summaryCashFlow import build_cas
 from src.warpsimlab.outputDialogs.summaryDialog.summaryIncome import build_income_tab
 from src.warpsimlab.outputDialogs.summaryDialog.summaryOverview import build_summary_tab
 from src.warpsimlab.outputDialogs.summaryDialog.summaryPortfolio import build_portfolio_tab
+from tests.architectural_helpers import make_market_period_selection
 
 
 @pytest.fixture
@@ -99,10 +100,8 @@ def _make_tab_dialog():
         sim_config=SimpleNamespace(
             second_person_enabled=True,
             always_use_expense_mode=True,
-            eq_mean=0.07,
-            bd_mean=0.03,
-            cs_mean=0.02,
-            inflation_rate=0.025,
+            market_period_selection=make_market_period_selection(equities=7.0, bonds=3.0, cash=2.0, inflation=2.5),
+            inflation_delta=0.0,
             fund_expense=0.001,
         ),
         _report_header_font=("Arial", 14, "bold"),

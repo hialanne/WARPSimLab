@@ -17,13 +17,24 @@ def test_schema_and_required_inputs_match_approved_design(scenario_builders):
     required = {name for name, p in inspect.signature(SimulationConfig).parameters.items() if p.default is p.empty}
     declared = {f.name for f in fields(SimulationConfig) if f.default is MISSING and f.default_factory is MISSING}
     assert required == {
-        "start_year", "years_to_simulate", "inflation_rate", "num_sims", "fund_expense", "use_fund_expenses",
+        "start_year", "years_to_simulate", "num_sims", "fund_expense", "use_fund_expenses",
         "inflation_mode", "results_mode", "include_rmd", "calculate_income_taxes", "calculate_payroll_taxes",
         "tax_filing_status", "calculate_state_taxes", "state_of_residence", "second_person_enabled",
-        "eq_mean", "bd_mean", "cs_mean", "eq_std", "bd_std", "cs_std"}
+        "market_period_selection"}
     assert declared == required
-    assert len(fields(SimulationConfig)) == 77
-    assert len(fields(RunContext)) == 22
+    # 4.7.0: 77 former fields, less 13 legacy market inputs, plus market_period_selection.
+    removed = {"inflation_rate", "eq_mean", "bd_mean", "cs_mean", "re_mean", "eq_std", "bd_std", "cs_std", "re_std",
+               "return_correlation_matrix", "return_asset_order", "post_tax_bond_interest_yield", "post_tax_cash_interest_yield"}
+    assert len(fields(SimulationConfig)) == 77 - len(removed) + 1
+    for config_field in fields(SimulationConfig):
+        assert config_field.name not in removed
+    run_fields = set()
+    for run_field in fields(RunContext):
+        run_fields.add(run_field.name)
+    assert {"deterministic_eq_return", "deterministic_bd_return", "deterministic_cs_return", "deterministic_re_return",
+            "constant_inflation_rate"} <= run_fields
+    assert not {"post_tax_bond_interest_yield_normalized", "post_tax_cash_interest_yield_normalized", "hist_re"} & run_fields
+    assert len(run_fields) == 24
     assert len(fields(PathContext)) == 11
     assert [f.name for f in fields(SimData)] == ["config", "run", "path"]
     inputs = {name: getattr(initial, name) for name in required}
@@ -31,14 +42,12 @@ def test_schema_and_required_inputs_match_approved_design(scenario_builders):
     assert set(vars(config)) == {field.name for field in fields(SimulationConfig)}
     assert config.sim_initial_allocation_mode == "original-allocation"
     assert config.rebalance_every_year is False
-    assert config.re_mean == 3.0
-    assert config.re_std == 5.0
+    assert config.include_realestate is False
     assert config.post_tax_equity_dividend_yield == 0.015
-    assert config.post_tax_bond_interest_yield == max(0.0, config.bd_mean)
-    assert config.post_tax_cash_interest_yield == config.cs_mean
     assert config.historical_window_stride == 1
     assert config.risk_analysis_mode == "monte_carlo"
-    assert config.return_asset_order == ("eq", "bd", "cs", "re")
+    assert config.historical_asset_returns_file == "us_asset_returns.json"
+    assert config.historical_inflation_file == "us_inflation.json"
     assert all(p.kind is p.KEYWORD_ONLY for p in inspect.signature(SimulationConfig).parameters.values())
     assert not {"root", "husband_portfolio", "wife_portfolio"} & vars(config).keys()
     assert not any(name.startswith("_") for name in vars(config))
@@ -91,20 +100,20 @@ def test_nested_inputs_and_replacements_are_independent(tmp_path, name):
     assert second_nested["nested"] == [1]
 
 
-def test_matrix_copy_and_resolved_yields_survive_replacement(tmp_path):
+def test_market_selection_copy_and_resolved_yield_survive_replacement(tmp_path):
     config = make_gui(tmp_path).build_simulation_from_gui("portfolio_sim")
-    matrix = config.return_correlation_matrix.copy()
-    first = replace(config, return_correlation_matrix=matrix, bd_mean=-0.02, post_tax_bond_interest_yield=None)
-    second = replace(first, bd_mean=0.08, cs_mean=0.05)
-    assert first.post_tax_bond_interest_yield == 0.0
-    assert second.post_tax_bond_interest_yield == 0.0
-    assert second.post_tax_cash_interest_yield == first.post_tax_cash_interest_yield
+    selection = config.market_period_selection
+    first = replace(config, market_period_selection=selection, post_tax_equity_dividend_yield=None)
+    second = replace(first)
     assert first.post_tax_equity_dividend_yield == 0.015
-    matrix[0, 0] = 9
-    assert first.return_correlation_matrix[0, 0] == 1
-    first.return_correlation_matrix[0, 0] = 8
-    assert second.return_correlation_matrix[0, 0] == 1
-    assert not np.shares_memory(first.return_correlation_matrix, second.return_correlation_matrix)
+    assert second.post_tax_equity_dividend_yield == 0.015
+    assert_tree_equal(second.market_period_selection, selection)
+    selection["correlation"]["matrix"][0][0] = 9
+    selection["statistics"]["equities"]["geometric_mean"] = 50.0
+    assert first.market_period_selection["correlation"]["matrix"][0][0] == 1
+    assert first.market_period_selection["statistics"]["equities"]["geometric_mean"] == 7.0
+    first.market_period_selection["correlation"]["matrix"][0][0] = 8
+    assert second.market_period_selection["correlation"]["matrix"][0][0] == 1
 
 
 def test_path_cache_defaults_are_independent_and_wrapper_keeps_references(tmp_path):
@@ -135,14 +144,16 @@ def test_config_defaults_are_independent(scenario_builders):
     first.report_options["output"] = {}
     first.user_annotation_strings.append("user")
     first.scenario_explorer_annotations.append("scenario")
-    first.return_correlation_matrix[0, 0] = 8
+    first.market_period_selection["correlation"]["matrix"][0][0] = 8
+    first.market_period_selection["statistics"]["inflation"]["geometric_mean"] = 50.0
     assert second.historical_magi == {"two_years_prior": None, "one_year_prior": None}
     assert second.special_income_streams == []
     assert second.roth_flows == []
     assert second.report_options == {}
     assert second.user_annotation_strings == []
     assert second.scenario_explorer_annotations == []
-    assert second.return_correlation_matrix[0, 0] == 1
+    assert second.market_period_selection["correlation"]["matrix"][0][0] == 1
+    assert second.market_period_selection["statistics"]["inflation"]["geometric_mean"] == 0.0
 
 
 def test_gui_assembly_does_not_require_presentation_or_portfolios(tmp_path):
@@ -176,7 +187,7 @@ def test_gui_config_snapshots_match_and_detach_inputs(tmp_path):
     assert config.special_income_streams[0]["amount"] != gui.special_income_streams[0]["amount"]
 
 
-@pytest.mark.parametrize("override", [{}, {"num_sims": 0}, {"eq_std": -1}, {"calculate_income_taxes": "yes"},
+@pytest.mark.parametrize("override", [{}, {"num_sims": 0}, {"inflation_delta": -2.0}, {"calculate_income_taxes": "yes"},
     {"historical_window_stride": 0}, {"historical_magi": {"wrong": 1}}, {"special_income_streams": [{}]},
     {"roth_flows": [{}]}, {"sim_initial_allocation_mode": "custom", "custom_stock": 0.9, "custom_cash": 0.9}])
 def test_validation_results_match_independent_snapshots(tmp_path, override):

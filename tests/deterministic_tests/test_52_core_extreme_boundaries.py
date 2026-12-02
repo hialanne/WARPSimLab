@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from tests.architectural_helpers import make_person as build_person, make_portfolio, make_simulation
+from tests.architectural_helpers import make_person as build_person, make_portfolio, make_simulation, make_market_period_selection
 
 from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.sim.engines import monteCarloEngine
@@ -27,7 +27,7 @@ def make_config(
 ):
     config = make_simulation(
         years_to_simulate=years_to_simulate,
-        inflation_rate=inflation_rate,
+        market_period_selection=make_market_period_selection(inflation=inflation_rate * 100.0),
         inflation_mode=inflation_mode,
         results_mode="baseline",
         sim_initial_allocation_mode="dont-rebalance",
@@ -69,7 +69,6 @@ def install_market_path(
     cash_return=0.0,
     real_estate_return=0.0,
 ):
-    monkeypatch.setattr(monteCarloEngine, 'prepare_market_path_sampling', lambda sim_config, run_context=None: None)
 
     def fake_generate_market_path(sim_config, years_to_simulate, sim_index=None, run_context=None):
         equity = np.zeros(

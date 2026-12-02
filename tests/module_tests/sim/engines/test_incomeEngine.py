@@ -12,6 +12,8 @@ from src.warpsimlab.sim.engines.incomeEngine import (
     calculate_pre_tax_401k_contributions,
     apply_employee_401k_to_income,
 )
+from src.warpsimlab.sim.engines import monteCarloEngine
+from tests.architectural_helpers import make_market_period_selection
 
 
 def make_person(
@@ -53,7 +55,7 @@ def make_config(
     years_to_simulate=10,
 ):
     return types.SimpleNamespace(
-        inflation_rate=inflation_rate,
+        market_period_selection=make_market_period_selection(inflation=inflation_rate * 100.0),
         inflation_delta=inflation_delta,
         second_person_enabled=second_person_enabled,
         years_to_simulate=years_to_simulate,
@@ -63,10 +65,14 @@ def make_config(
     )
 
 
-def init_income(husband, wife, sim_config, *, path_context=None):
+def init_income(husband, wife, sim_config, *, path_context=None, run_context=None):
     if path_context is None:
         path_context = PathContext()
-    initialize_income_engine_for_simulation(husband, wife, sim_config, path_context=path_context)
+    if run_context is None:
+        run_context = RunContext()
+    # Run preparation supplies the constant inflation consumed by the income engine.
+    monteCarloEngine.prepare_market_path_sampling(sim_config, run_context=run_context)
+    initialize_income_engine_for_simulation(husband, wife, sim_config, run_context=run_context, path_context=path_context)
     return sim_config
 
 
@@ -93,11 +99,11 @@ def test_income_breakdown_inflation_applies_to_work_ss_and_configured_pension():
         annuity=0.0,
     )
     sim_config = make_config(
-        inflation_rate=0.10,
+        inflation_rate=0.1,
         second_person_enabled=False,
         years_to_simulate=10,
     )
-    init_income(husband, wife, sim_config, path_context=path_context)
+    init_income(husband, wife, sim_config, path_context=path_context, run_context=run_context)
 
     out = calculate_income_breakdown(
         husband,
@@ -135,11 +141,10 @@ def test_income_breakdown_second_person_disabled_should_ignore_wife_rmd_everywhe
     husband = make_person(income=0.0, ss=0.0, pension=0.0, annuity=0.0)
     wife = make_person(income=0.0, ss=0.0, pension=0.0, annuity=0.0)
     sim_config = make_config(
-        inflation_rate=0.0,
         second_person_enabled=False,
         years_to_simulate=10,
     )
-    init_income(husband, wife, sim_config, path_context=path_context)
+    init_income(husband, wife, sim_config, path_context=path_context, run_context=run_context)
 
     out = calculate_income_breakdown(
         husband,
@@ -183,8 +188,8 @@ def test_calculate_social_security_matches_min_rule_and_inflation():
         annuity=0.0,
         retire_age=0,
     )
-    sim_config = make_config(inflation_rate=0.10, second_person_enabled=True)
-    init_income(husband, wife, sim_config, path_context=path_context)
+    sim_config = make_config(inflation_rate=0.1, second_person_enabled=True)
+    init_income(husband, wife, sim_config, path_context=path_context, run_context=run_context)
 
     h_ss, w_ss = calculate_social_security(husband, wife, year=1, sim_config=sim_config, run_context=run_context, path_context=path_context)
 
@@ -201,8 +206,8 @@ def test_calculate_social_security_returns_zero_for_disabled_wife():
     wife = make_person(
         age=90, ss_age=60, ss=999.0, income=0.0, pension=0.0, annuity=0.0, retire_age=0
     )
-    sim_config = make_config(inflation_rate=0.0, second_person_enabled=False)
-    init_income(husband, wife, sim_config, path_context=path_context)
+    sim_config = make_config(second_person_enabled=False)
+    init_income(husband, wife, sim_config, path_context=path_context, run_context=run_context)
 
     h_ss, w_ss = calculate_social_security(husband, wife, year=0, sim_config=sim_config, run_context=run_context, path_context=path_context)
 
@@ -228,7 +233,7 @@ def test_calculate_pre_tax_401k_contributions_inflated_until_retirement():
     )
     husband = person
     wife = make_person(income=0.0, ss=0.0, pension=0.0, annuity=0.0)
-    sim_config = make_config(inflation_rate=0.10, second_person_enabled=False)
+    sim_config = make_config(inflation_rate=0.1, second_person_enabled=False)
     init_income(husband, wife, sim_config, path_context=path_context)
 
     employee, employer = calculate_pre_tax_401k_contributions(
@@ -251,7 +256,7 @@ def test_calculate_pre_tax_401k_contributions_zero_when_retired():
     )
     husband = person
     wife = make_person(income=0.0, ss=0.0, pension=0.0, annuity=0.0)
-    sim_config = make_config(inflation_rate=0.10)
+    sim_config = make_config(inflation_rate=0.1)
     init_income(husband, wife, sim_config, path_context=path_context)
 
     employee, employer = calculate_pre_tax_401k_contributions(
@@ -274,7 +279,7 @@ def test_calculate_pre_tax_401k_contributions_employee_capped_by_current_work_in
     )
     husband = person
     wife = make_person(income=0.0, ss=0.0, pension=0.0, annuity=0.0)
-    sim_config = make_config(inflation_rate=0.0)
+    sim_config = make_config()
     init_income(husband, wife, sim_config, path_context=path_context)
 
     employee, employer = calculate_pre_tax_401k_contributions(
@@ -297,7 +302,7 @@ def test_calculate_pre_tax_401k_contributions_employer_zero_when_employee_zero()
     )
     husband = person
     wife = make_person(income=0.0, ss=0.0, pension=0.0, annuity=0.0)
-    sim_config = make_config(inflation_rate=0.0)
+    sim_config = make_config()
     init_income(husband, wife, sim_config, path_context=path_context)
 
     employee, employer = calculate_pre_tax_401k_contributions(

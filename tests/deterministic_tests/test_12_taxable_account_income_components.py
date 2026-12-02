@@ -6,7 +6,9 @@ import numpy as np
 import pytest
 from types import SimpleNamespace
 
+from src.warpsimlab.sim.engines import monteCarloEngine
 from src.warpsimlab.sim.run_sim_core import simulate_yearly_portfolios
+from tests.architectural_helpers import make_market_period_selection
 
 try:
     from src.warpsimlab.sim.engine import taxEngine
@@ -61,7 +63,10 @@ def make_sim(*, years, inflation_rate=0.0, inflation_mode="nominal"):
         start_year=2026,
         years_to_simulate=years,
         inflation_delta=0.0,
-        inflation_rate=inflation_rate,
+        market_period_selection=make_market_period_selection(bonds=4.0, cash=8.0, inflation=inflation_rate * 100.0),
+        sequence_risk_enabled=False,
+        sequence_risk_timing="None",
+        sequence_risk_depth="Moderate",
         num_sims=1,
         fund_expense=0.0,
         use_fund_expenses=False,
@@ -82,17 +87,7 @@ def make_sim(*, years, inflation_rate=0.0, inflation_mode="nominal"):
             "one_year_prior": None,
         },
         second_person_enabled=False,
-        eq_mean=0.0,
-        bd_mean=0.04,
-        cs_mean=0.08,
-        re_mean=0.0,
-        eq_std=0.0,
-        bd_std=0.0,
-        cs_std=0.0,
-        re_std=0.0,
         post_tax_equity_dividend_yield=0.02,
-        post_tax_bond_interest_yield=0.04,
-        post_tax_cash_interest_yield=0.08,
         sim_type="portfolio_sim",
         sim_initial_allocation_mode="dont-rebalance",
         rebalance_every_year=False,
@@ -150,10 +145,13 @@ def test_taxable_account_income_components_nominal():
     results = run_sim(cfg, husband_portfolio)
 
     expected_qd = 100_000.0 * 0.02
-    expected_bond_interest = 50_000.0 * cfg.bd_mean
-    expected_cash_interest = 25_000.0 * cfg.cs_mean    
+    # Positive realized taxable bond and cash returns are taxable interest: 4% and 8% configured returns.
+    expected_bond_interest = 50_000.0 * 0.04
+    expected_cash_interest = 25_000.0 * 0.08
     expected_ordinary = expected_bond_interest + expected_cash_interest
 
+    # Run preparation supplies the constant inflation used by the tax anchor, as in the core.
+    monteCarloEngine.prepare_market_path_sampling(cfg, run_context=run_context)
     taxEngine.initialize_tax_engine_for_simulation(cfg, run_context=run_context, path_context=path_context)
     year_cache = taxEngine.prepare_tax_year_cache(1, cfg, run_context=run_context, path_context=path_context)
 

@@ -15,6 +15,7 @@ from src.warpsimlab.sim.engines import rothEngine
 from src.warpsimlab.sim.engines import taxEngine
 from src.warpsimlab.sim.run_sim_core import simulate_yearly_portfolios
 from src.warpsimlab.sim.simulationObject import SimulationConfig
+from tests.architectural_helpers import make_market_period_selection
 
 
 def make_person(*, age=40, retire_age=65, income=0.0):
@@ -102,7 +103,7 @@ def make_config(
     return SimulationConfig(
         start_year=2026,
         years_to_simulate=1,
-        inflation_rate=0.0,
+        market_period_selection=make_market_period_selection(),
         num_sims=1,
         fund_expense=fund_expense,
         use_fund_expenses=use_fund_expenses,
@@ -115,15 +116,7 @@ def make_config(
         calculate_state_taxes=calculate_state_taxes,
         state_of_residence=state_of_residence,
         second_person_enabled=second_person_enabled,
-        eq_mean=0.0,
-        bd_mean=0.0,
-        cs_mean=0.0,
-        eq_std=0.0,
-        bd_std=0.0,
-        cs_std=0.0,
         post_tax_equity_dividend_yield=dividend_yield,
-        post_tax_bond_interest_yield=0.0,
-        post_tax_cash_interest_yield=0.0,
         sim_type="portfolio_sim",
         sim_initial_allocation_mode=initial_allocation_mode,
         custom_stock=0.50,
@@ -131,8 +124,6 @@ def make_config(
         custom_cash=0.20,
         rebalance_every_year=rebalance_every_year,
         include_realestate=False,
-        re_mean=0.0,
-        re_std=0.0,
         output_csv="None",
         retirement_withdraw_mode="Off",
         retirement_withdraw_pct=4.0,
@@ -264,6 +255,8 @@ def test_couple_roth_shortfall_preserves_owner_and_flow_type_allocation():
     husband = make_person(age=40)
     wife = make_person(age=40)
 
+    # Run preparation supplies the constant inflation used by Roth flow factors, as in the core.
+    monteCarloEngine.prepare_market_path_sampling(config, run_context=run_context)
     rothEngine.initialize_roth_engine_for_simulation(config, husband, wife, run_context=run_context, path_context=path_context)
 
     requested = rothEngine.prepare_requested_roth_flows(

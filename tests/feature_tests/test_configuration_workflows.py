@@ -21,8 +21,15 @@ def dialogs(monkeypatch):
     return errors
 
 
+@pytest.fixture
+def market_warnings(monkeypatch):
+    warnings = []
+    monkeypatch.setattr(gui_io.messagebox, "showwarning", lambda *a, **k: warnings.append(a))
+    return warnings
+
+
 @pytest.mark.parametrize("market", ["deterministic", "monte_carlo", "historical_windows"])
-def test_edit_save_load_and_rerun_complete_financial_plan(tmp_path, monkeypatch, dialogs, market):
+def test_edit_save_load_and_rerun_complete_financial_plan(tmp_path, monkeypatch, dialogs, market_warnings, market):
     couple = True
     gui = make_gui(tmp_path, second_person_enabled=couple,
         tax_filing_status="Married filing jointly" if couple else "Single",
@@ -40,8 +47,9 @@ def test_edit_save_load_and_rerun_complete_financial_plan(tmp_path, monkeypatch,
     document = json.loads(path.read_text())
     assert document["DEFAULT_HUSBAND_RETIRE"] == 71
     assert document["EXPENSES"][-1]["is_hsa_eligible"] is True
-    # Financial files persist financial inputs, not market assumptions or all
-    # simulation controls. Preserve this documented separation on reload.
+    # Schema 3 files persist the market period selection, but not all simulation controls.
+    assert document["WARPSIMLAB_METADATA"]["schema_version"] == 3
+    assert document["MARKET_PERIOD_SELECTION"] == gui.market_period_selection
     reloaded = make_gui(tmp_path, second_person_enabled=couple,
         tax_filing_status="Married filing jointly" if couple else "Single",
         results_mode=gui.simulation_controls["results_mode"],
@@ -50,8 +58,14 @@ def test_edit_save_load_and_rerun_complete_financial_plan(tmp_path, monkeypatch,
     reloaded.special_income_streams.clear()
     reloaded.roth_flows.clear()
     reloaded.expensesDict.expenses.clear()
+    reloaded.market_period_selection = reloaded.market_statistics.calculate_effective_statistics("50_year_data")
     reloaded._load_from_json(path)
     assert not dialogs
+    # Controlled test assumptions are not a distributed preset: they are retained exactly, with a warning.
+    assert reloaded.market_period_selection == gui.market_period_selection
+    assert len(market_warnings) == 1
+    assert market_warnings[0][0] == "Market Assumptions Differ"
+    assert "Saved historical preset is no longer available: Controlled Test Assumptions." in market_warnings[0][1]
     assert reloaded.loaded_data_file == str(path)
     assert reloaded._load_recent_data_dirs() == [tmp_path]
     assert_tree_equal(run_pipeline(**inputs_from_gui(reloaded))["core"], edited)
@@ -80,7 +94,7 @@ def test_basic_advanced_basic_switch_runs_visible_finances_without_losing_truth(
 
 
 @pytest.mark.parametrize("payload", ["{broken json", '{"WARPSIMLAB_METADATA": {"file_type": "wrong"}}'])
-def test_rejected_file_then_valid_load_preserves_runnable_plan(tmp_path, monkeypatch, dialogs, payload):
+def test_rejected_file_then_valid_load_preserves_runnable_plan(tmp_path, monkeypatch, dialogs, market_warnings, payload):
     gui = make_gui(tmp_path)
     expected = run_pipeline(**inputs_from_gui(gui))["core"]
     good, bad = tmp_path / "good.json", tmp_path / "bad.json"

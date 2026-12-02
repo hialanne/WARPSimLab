@@ -13,13 +13,18 @@ def _sequence_config(
     offset=0,
     length="Medium",
     depth="Moderate",
+    results_mode="fill",
 ):
+    # Deterministic run with real estate included, so real estate shocks apply.
     return SimpleNamespace(
         sequence_risk_enabled=enabled,
         sequence_risk_timing=timing,
         sequence_risk_start_year_offset=offset,
         sequence_risk_length=length,
         sequence_risk_depth=depth,
+        results_mode=results_mode,
+        sim_type="portfolio_sim",
+        include_realestate=True,
     )
 
 
@@ -159,24 +164,37 @@ def test_disabled_overlay_returns_original_object_and_unapplied_metadata():
     }
 
 
-def test_singular_correlated_covariance_factor_reconstructs_covariance():
-    standard_deviations = np.array([0.15, 0.0, 0.01, 0.10])
-    correlation = np.array(
-        [
-            [1.0, 0.0, 0.2, 0.4],
-            [0.0, 1.0, 0.0, 0.0],
-            [0.2, 0.0, 1.0, 0.1],
-            [0.4, 0.0, 0.1, 1.0],
-        ]
-    )
-    covariance = monteCarloEngine.build_covariance_matrix(
-        standard_deviations,
-        correlation,
-    )
+def test_risk_analysis_overlay_never_shocks_excluded_real_estate():
+    market_path = _market_path(years=5)
+    market_path["re"] = np.zeros(6)
+    config = _sequence_config(length="Medium", depth="Severe", results_mode="risk_analysis")
 
-    factor = monteCarloEngine.build_covariance_factor(covariance)
+    adjusted, metadata = monteCarloEngine.apply_sequence_risk_overlay(market_path, config, years_to_simulate=5, withdrawal_start_year=2)
 
-    assert np.linalg.matrix_rank(covariance) == 3
-    assert factor.shape == (4, 4)
-    assert factor @ factor.T == pytest.approx(covariance, abs=1e-12)
-    assert factor[1] == pytest.approx(np.zeros(4), abs=1e-12)
+    assert adjusted["eq"][2:5] == pytest.approx([-0.35, -0.21, -0.07])
+    assert adjusted["bd"][2:5] == pytest.approx([-0.10, -0.06, -0.02])
+    np.testing.assert_array_equal(adjusted["re"], np.zeros(6))
+    assert metadata["applied"] is True
+
+
+def test_validated_zero_dispersion_assumptions_support_correlated_monte_carlo():
+    """Assumptions accepted by saved-file validation must be usable by correlated Monte Carlo.
+
+    The removed build_covariance_factor supported singular covariance (a zero-deviation asset).
+    Either validation must reject zero deviations or correlated sampling must handle them.
+    """
+    from src.warpsimlab.sim.simulationObject import RunContext
+    from src.warpsimlab.utils.market_statistics import validate_saved_market_period_selection
+    from tests.architectural_helpers import make_market_period_selection
+
+    selection = make_market_period_selection(equities=7.0, bonds=3.0, cash=2.0, standard_deviations={"equities": 15.0, "cash": 1.0})
+    try:
+        validate_saved_market_period_selection(selection)
+    except ValueError:
+        return
+    config = SimpleNamespace(results_mode="risk_analysis", sim_type="portfolio_sim", risk_analysis_mode="monte_carlo",
+                             use_correlated_returns=True, inflation_delta=0.0, market_period_selection=selection)
+    run_context = RunContext()
+    monteCarloEngine.prepare_market_path_sampling(config, run_context=run_context)
+    path = monteCarloEngine.generate_market_path(config, 3, run_context=run_context)
+    np.testing.assert_allclose(path["bd"][1:], 0.03, rtol=0, atol=1e-15)

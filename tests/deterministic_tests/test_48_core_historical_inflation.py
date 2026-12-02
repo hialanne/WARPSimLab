@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from tests.architectural_helpers import make_person, make_portfolio, make_simulation
+from tests.architectural_helpers import make_person, make_portfolio, make_simulation, make_market_period_selection
 
 from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.sim.engines import monteCarloEngine
@@ -15,7 +15,7 @@ def make_config(
 ):
     config = make_simulation(
         years_to_simulate=years_to_simulate,
-        inflation_rate=0.99,
+        market_period_selection=make_market_period_selection(inflation=99.0),
         inflation_mode=inflation_mode,
         results_mode="risk_analysis",
         sim_initial_allocation_mode="dont-rebalance",
@@ -68,6 +68,9 @@ def install_historical_data(
 
     def fake_prepare_market_path_sampling(sim_config, run_context=None):
         data_length = len(inflation_rates)
+
+        # Production also prepares the configured constant inflation in every mode.
+        run_context.constant_inflation_rate = sim_config.market_period_selection["statistics"]["inflation"]["geometric_mean"] / 100.0
 
         run_context.hist_num_windows = len(window_start_indices)
         run_context.hist_window_start_indices = window_start_indices.copy()

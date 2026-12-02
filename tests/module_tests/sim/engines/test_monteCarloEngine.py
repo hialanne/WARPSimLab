@@ -2,368 +2,177 @@ from __future__ import annotations
 
 from src.warpsimlab.sim.simulationObject import RunContext
 
-from dataclasses import dataclass
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from src.warpsimlab.sim.engines import monteCarloEngine
+from tests.architectural_helpers import make_market_period_selection
 
 
-@dataclass
-class SimConfigFactory:
-    results_mode: str = "risk_analysis"
-    sim_type: str = "portfolio_sim"
-    risk_analysis_mode: str = "monte_carlo"
-    use_correlated_returns: bool = True
-
-    eq_mean: float = 0.10
-    bd_mean: float = 0.04
-    cs_mean: float = 0.02
-    re_mean: float = 0.03
-
-    eq_std: float = 0.15
-    bd_std: float = 0.07
-    cs_std: float = 0.01
-    re_std: float = 0.10
-
-    return_correlation_matrix: np.ndarray | None = None
-
-    def build(self, **overrides) -> SimpleNamespace:
-        data = {
-            "results_mode": self.results_mode,
-            "sim_type": self.sim_type,
-            "risk_analysis_mode": self.risk_analysis_mode,
-            "use_correlated_returns": self.use_correlated_returns,
-            "eq_mean": self.eq_mean,
-            "bd_mean": self.bd_mean,
-            "cs_mean": self.cs_mean,
-            "re_mean": self.re_mean,
-            "eq_std": self.eq_std,
-            "bd_std": self.bd_std,
-            "cs_std": self.cs_std,
-            "re_std": self.re_std,
-            "return_correlation_matrix": (
-                self.return_correlation_matrix
-                if self.return_correlation_matrix is not None
-                else np.array(
-                    [
-                        [1.00, -0.20, 0.00, 0.55],
-                        [-0.20, 1.00, 0.20, 0.10],
-                        [0.00, 0.20, 1.00, 0.05],
-                        [0.55, 0.10, 0.05, 1.00],
-                    ],
-                    dtype=float,
-                )
-            ),
-        }
-        data.update(overrides)
-        return SimpleNamespace(**data)
+# Distinct arithmetic and geometric means identify which statistic each simulation mode uses (percent).
+GEOMETRIC_MEANS = dict(equities=8.0, bonds=3.5, cash=1.5, real_estate=4.5, inflation=2.4)
+ARITHMETIC_MEANS = dict(equities=10.0, bonds=4.0, cash=2.0, real_estate=5.0, inflation=2.6)
+STANDARD_DEVIATIONS = dict(equities=15.0, bonds=7.0, cash=1.0, real_estate=10.0, inflation=1.5)
+# Series order: equities, bonds, cash, real estate, inflation. Real estate and inflation entries must be ignored.
+CORRELATIONS = [[1.00, -0.20, 0.00, 0.55, -0.30], [-0.20, 1.00, 0.20, 0.10, -0.20], [0.00, 0.20, 1.00, 0.05, 0.35],
+                [0.55, 0.10, 0.05, 1.00, 0.10], [-0.30, -0.20, 0.35, 0.10, 1.00]]
 
 
-@pytest.fixture
-def sim_factory() -> SimConfigFactory:
-    return SimConfigFactory()
+def make_config(**overrides):
+    selection = make_market_period_selection(**GEOMETRIC_MEANS, arithmetic_means=ARITHMETIC_MEANS,
+                                             standard_deviations=STANDARD_DEVIATIONS, correlation_matrix=CORRELATIONS)
+    values = dict(results_mode="risk_analysis", sim_type="portfolio_sim", risk_analysis_mode="monte_carlo",
+                  use_correlated_returns=True, inflation_delta=0.0, market_period_selection=selection)
+    values.update(overrides)
+    return SimpleNamespace(**values)
 
 
-def test_prepare_market_path_sampling_sets_expected_arrays_for_correlated_mode(sim_factory):
+def test_prepare_market_path_sampling_uses_arithmetic_means_sample_deviations_and_asset_correlations():
     run_context = RunContext()
-    sim_config = sim_factory.build(
-        results_mode="risk_analysis",
-        use_correlated_returns=True,
-    )
+    monteCarloEngine.prepare_market_path_sampling(make_config(), run_context=run_context)
 
-    monteCarloEngine.prepare_market_path_sampling(sim_config, run_context=run_context)
-
-    assert np.allclose(run_context.mc_means, np.array([sim_config.eq_mean, sim_config.bd_mean, sim_config.cs_mean, sim_config.re_mean]))
-    assert np.allclose(run_context.mc_std_devs, np.array([sim_config.eq_std, sim_config.bd_std, sim_config.cs_std, sim_config.re_std]))
-
-    expected_cov = monteCarloEngine.build_covariance_matrix(run_context.mc_std_devs, sim_config.return_correlation_matrix)
-
-    assert run_context.mc_cov_matrix.shape == (4, 4)
-    assert np.allclose(run_context.mc_cov_matrix, expected_cov)
-    assert run_context.mc_cholesky.shape == (4, 4)
-    assert np.allclose(run_context.mc_cholesky @ run_context.mc_cholesky.T, expected_cov)
+    np.testing.assert_allclose(run_context.mc_means, [0.10, 0.04, 0.02], rtol=0, atol=1e-15)
+    np.testing.assert_allclose(run_context.mc_std_devs, [0.15, 0.07, 0.01], rtol=0, atol=1e-15)
+    # Independently expected covariance: sd_i * sd_j * rho_ij for equities, bonds and cash only.
+    expected_cov = np.array([[0.15 * 0.15, 0.15 * 0.07 * -0.20, 0.0], [0.15 * 0.07 * -0.20, 0.07 * 0.07, 0.07 * 0.01 * 0.20],
+                             [0.0, 0.07 * 0.01 * 0.20, 0.01 * 0.01]])
+    assert run_context.mc_cov_matrix.shape == (3, 3)
+    np.testing.assert_allclose(run_context.mc_cov_matrix, expected_cov, rtol=1e-12, atol=1e-15)
+    assert run_context.mc_cholesky.shape == (3, 3)
+    np.testing.assert_allclose(run_context.mc_cholesky @ run_context.mc_cholesky.T, expected_cov, rtol=1e-12, atol=1e-15)
+    assert run_context.mc_seed == monteCarloEngine.MONTE_CARLO_SEED
 
 
-def test_prepare_market_path_sampling_non_monte_carlo_leaves_covariance_unset(sim_factory):
+def test_prepare_market_path_sampling_uses_geometric_means_for_deterministic_returns_and_constant_inflation():
     run_context = RunContext()
-    sim_config = sim_factory.build(
-        results_mode="summary",
-        use_correlated_returns=True,
-    )
+    monteCarloEngine.prepare_market_path_sampling(make_config(results_mode="fill", inflation_delta=0.01), run_context=run_context)
 
-    monteCarloEngine.prepare_market_path_sampling(sim_config, run_context=run_context)
+    assert run_context.deterministic_eq_return == pytest.approx(0.08, abs=1e-15)
+    assert run_context.deterministic_bd_return == pytest.approx(0.035, abs=1e-15)
+    assert run_context.deterministic_cs_return == pytest.approx(0.015, abs=1e-15)
+    assert run_context.deterministic_re_return == pytest.approx(0.045, abs=1e-15)
+    # Constant inflation is the geometric mean plus the Scenario Explorer decimal delta.
+    assert run_context.constant_inflation_rate == pytest.approx(0.024 + 0.01, abs=1e-15)
+    assert run_context.mc_means is None
+    assert run_context.mc_std_devs is None
+    assert run_context.mc_cov_matrix is None
+    assert run_context.mc_cholesky is None
+    assert run_context.mc_rng is None
 
-    assert np.allclose(run_context.mc_means, np.array([sim_config.eq_mean, sim_config.bd_mean, sim_config.cs_mean, sim_config.re_mean]))
-    assert np.allclose(run_context.mc_std_devs, np.array([sim_config.eq_std, sim_config.bd_std, sim_config.cs_std, sim_config.re_std]))
+
+def test_prepare_market_path_sampling_uncorrelated_leaves_covariance_unset():
+    run_context = RunContext()
+    monteCarloEngine.prepare_market_path_sampling(make_config(use_correlated_returns=False), run_context=run_context)
+
+    np.testing.assert_allclose(run_context.mc_means, [0.10, 0.04, 0.02], rtol=0, atol=1e-15)
+    np.testing.assert_allclose(run_context.mc_std_devs, [0.15, 0.07, 0.01], rtol=0, atol=1e-15)
     assert run_context.mc_cov_matrix is None
     assert run_context.mc_cholesky is None
 
 
-def test_prepare_market_path_sampling_uncorrelated_leaves_covariance_unset(sim_factory):
+def test_generate_market_path_non_risk_returns_constant_geometric_means_including_real_estate():
     run_context = RunContext()
-    sim_config = sim_factory.build(
-        results_mode="risk_analysis",
-        use_correlated_returns=False,
-    )
-
+    sim_config = make_config(results_mode="fill")
     monteCarloEngine.prepare_market_path_sampling(sim_config, run_context=run_context)
 
-    assert np.allclose(run_context.mc_means, np.array([sim_config.eq_mean, sim_config.bd_mean, sim_config.cs_mean, sim_config.re_mean]))
-    assert np.allclose(run_context.mc_std_devs, np.array([sim_config.eq_std, sim_config.bd_std, sim_config.cs_std, sim_config.re_std]))
-    assert run_context.mc_cov_matrix is None
-    assert run_context.mc_cholesky is None
+    path = monteCarloEngine.generate_market_path(sim_config, 5, run_context=run_context)
 
-
-def test_generate_market_path_non_monte_carlo_returns_constant_means(sim_factory):
-    run_context = RunContext()
-    sim_config = sim_factory.build(
-        results_mode="summary",
-        sim_type="portfolio_sim",
-    )
-
-    years_to_simulate = 5
-    path = monteCarloEngine.generate_market_path(sim_config, years_to_simulate, run_context=run_context)
-
-    assert set(path.keys()) == {"eq", "bd", "cs", "re"}
-
-    expected_by_key = {
-        "eq": sim_config.eq_mean,
-        "bd": sim_config.bd_mean,
-        "cs": sim_config.cs_mean,
-        "re": sim_config.re_mean,
-    }
-
-    for key, expected in expected_by_key.items():
-        assert path[key].shape == (years_to_simulate + 1,)
+    assert set(path) == {"eq", "bd", "cs", "re"}
+    for key, expected in (("eq", 0.08), ("bd", 0.035), ("cs", 0.015), ("re", 0.045)):
+        assert path[key].shape == (6,)
         assert path[key][0] == 0.0
-        assert np.allclose(path[key][1:], expected)
+        np.testing.assert_allclose(path[key][1:], expected, rtol=0, atol=1e-15)
 
 
-def test_generate_market_path_path_based_correlated_has_expected_shapes(sim_factory):
+@pytest.mark.parametrize("correlated", [True, False])
+def test_generate_market_path_monte_carlo_samples_three_assets_and_excludes_real_estate(correlated):
     run_context = RunContext()
-    sim_config = sim_factory.build(
-        risk_analysis_mode="monte_carlo",
-        use_correlated_returns=True,
-    )
+    sim_config = make_config(use_correlated_returns=correlated)
     monteCarloEngine.prepare_market_path_sampling(sim_config, run_context=run_context)
 
-    years_to_simulate = 7
-    path = monteCarloEngine.generate_market_path(sim_config, years_to_simulate, run_context=run_context)
+    path = monteCarloEngine.generate_market_path(sim_config, 7, run_context=run_context)
 
-    for key in ("eq", "bd", "cs", "re"):
-        assert path[key].shape == (years_to_simulate + 1,)
+    for key in ("eq", "bd", "cs"):
+        assert path[key].shape == (8,)
         assert path[key][0] == 0.0
         assert np.all(np.isfinite(path[key][1:]))
+        assert np.all(path[key][1:] > -1.0)
+    np.testing.assert_array_equal(path["re"], np.zeros(8))
 
 
-def test_generate_market_path_path_based_uncorrelated_has_expected_shapes(sim_factory):
+def test_correlated_monte_carlo_draws_follow_seeded_cholesky_transform():
     run_context = RunContext()
-    sim_config = sim_factory.build(
-        risk_analysis_mode="monte_carlo",
-        use_correlated_returns=False,
-    )
+    sim_config = make_config()
     monteCarloEngine.prepare_market_path_sampling(sim_config, run_context=run_context)
 
-    years_to_simulate = 6
-    path = monteCarloEngine.generate_market_path(sim_config, years_to_simulate, run_context=run_context)
+    path = monteCarloEngine.generate_market_path(sim_config, 4, run_context=run_context)
 
-    for key in ("eq", "bd", "cs", "re"):
-        assert path[key].shape == (years_to_simulate + 1,)
-        assert path[key][0] == 0.0
-        assert np.all(np.isfinite(path[key][1:]))
+    # Independent reconstruction from the documented seed, means, deviations and correlations.
+    deviations = np.array([0.15, 0.07, 0.01])
+    correlations = np.array([[1.0, -0.2, 0.0], [-0.2, 1.0, 0.2], [0.0, 0.2, 1.0]])
+    factor = np.linalg.cholesky(np.outer(deviations, deviations) * correlations)
+    normals = np.random.default_rng(monteCarloEngine.MONTE_CARLO_SEED).normal(size=(4, 3))
+    expected = normals @ factor.T + np.array([0.10, 0.04, 0.02])
+    np.testing.assert_allclose(np.column_stack([path["eq"][1:], path["bd"][1:], path["cs"][1:]]), expected, rtol=1e-12, atol=1e-15)
 
 
-def test_prepare_market_path_sampling_rejects_independent_annual_sampling(sim_factory):
+def test_monte_carlo_sampling_resamples_annual_vectors_below_total_loss():
     run_context = RunContext()
-    sim_config = sim_factory.build(
-        risk_analysis_mode="independentAnnualSampling",
-        use_correlated_returns=False,
-    )
+    # A -150% equity mean forces rejection; resampled vectors must stay above -100%.
+    selection = make_market_period_selection(equities=-150.0, standard_deviations=dict(equities=60.0, bonds=1.0, cash=1.0))
+    sim_config = make_config(use_correlated_returns=False, market_period_selection=selection)
+    monteCarloEngine.prepare_market_path_sampling(sim_config, run_context=run_context)
+
+    path = monteCarloEngine.generate_market_path(sim_config, 5, run_context=run_context)
+
+    assert np.all(path["eq"][1:] >= -1.0)
+
+
+def test_prepare_market_path_sampling_rejects_independent_annual_sampling():
+    run_context = RunContext()
+    sim_config = make_config(risk_analysis_mode="independentAnnualSampling", use_correlated_returns=False)
 
     with pytest.raises(ValueError, match="Unsupported risk_analysis_mode: independentAnnualSampling"):
         monteCarloEngine.prepare_market_path_sampling(sim_config, run_context=run_context)
 
 
-def test_generate_market_path_independent_mode_returns_nan_placeholders(sim_factory):
+def test_generate_market_path_rejects_unsupported_risk_mode():
     run_context = RunContext()
-    sim_config = sim_factory.build(
-        risk_analysis_mode="independentAnnualSampling",
-        use_correlated_returns=False,
-    )
+    sim_config = make_config(risk_analysis_mode="independentAnnualSampling", use_correlated_returns=False)
 
-    years_to_simulate = 4
-    path = monteCarloEngine.generate_market_path(sim_config, years_to_simulate, run_context=run_context)
-
-    for key in ("eq", "bd", "cs", "re"):
-        assert path[key].shape == (years_to_simulate + 1,)
-        assert path[key][0] == 0.0
-        assert np.all(np.isnan(path[key][1:]))
+    with pytest.raises(ValueError, match="Unsupported risk_analysis_mode: independentAnnualSampling"):
+        monteCarloEngine.generate_market_path(sim_config, 4, run_context=run_context)
 
 
-def test_generate_market_path_requires_prepared_sampling_data(sim_factory, diagnostic_home):
+def test_generate_market_path_requires_prepared_sampling_data(diagnostic_home):
     run_context = RunContext()
-    sim_config = sim_factory.build(
-        results_mode="risk_analysis",
-        use_correlated_returns=False,
-    )
-    run_context.mc_means = None
-    run_context.mc_std_devs = None
+    sim_config = make_config(use_correlated_returns=False)
 
     with pytest.raises(RuntimeError, match="Monte Carlo sampling data not prepared"):
         monteCarloEngine.generate_market_path(sim_config, years_to_simulate=3, run_context=run_context)
 
 
-def test_generate_market_path_correlated_requires_prepared_cholesky(sim_factory, diagnostic_home):
+def test_generate_market_path_correlated_requires_prepared_cholesky(diagnostic_home):
     run_context = RunContext()
-    sim_config = sim_factory.build(
-        results_mode="risk_analysis",
-        use_correlated_returns=True,
-    )
-    run_context.mc_means = np.array([sim_config.eq_mean, sim_config.bd_mean, sim_config.cs_mean, sim_config.re_mean], dtype=float)
-    run_context.mc_std_devs = np.array([sim_config.eq_std, sim_config.bd_std, sim_config.cs_std, sim_config.re_std], dtype=float)
+    sim_config = make_config(use_correlated_returns=True)
+    run_context.mc_means = np.array([0.10, 0.04, 0.02])
+    run_context.mc_std_devs = np.array([0.15, 0.07, 0.01])
     run_context.mc_cholesky = None
 
     with pytest.raises(RuntimeError, match="Cholesky factor not prepared"):
         monteCarloEngine.generate_market_path(sim_config, years_to_simulate=3, run_context=run_context)
 
 
-def test_validate_correlation_matrix_accepts_valid_matrix():
-    corr = np.array(
-        [
-            [1.0, 0.2, 0.0, 0.1],
-            [0.2, 1.0, -0.1, 0.0],
-            [0.0, -0.1, 1.0, 0.3],
-            [0.1, 0.0, 0.3, 1.0],
-        ],
-        dtype=float,
-    )
-
-    monteCarloEngine.validate_correlation_matrix(corr)
-
-
-def test_validate_correlation_matrix_rejects_bad_shape():
-    corr = np.eye(3)
-
-    with pytest.raises(ValueError, match=r"shape \(4, 4\)"):
-        monteCarloEngine.validate_correlation_matrix(corr)
-
-
-def test_validate_correlation_matrix_rejects_non_symmetric_matrix():
-    corr = np.array(
-        [
-            [1.0, 0.1, 0.0, 0.0],
-            [0.2, 1.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 0.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ],
-        dtype=float,
-    )
-
-    with pytest.raises(ValueError, match="symmetric"):
-        monteCarloEngine.validate_correlation_matrix(corr)
-
-
-def test_validate_correlation_matrix_rejects_bad_diagonal():
-    corr = np.array(
-        [
-            [0.9, 0.0, 0.0, 0.0],
-            [0.0, 1.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 0.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ],
-        dtype=float,
-    )
-
-    with pytest.raises(ValueError, match="diagonal"):
-        monteCarloEngine.validate_correlation_matrix(corr)
-
-
-def test_validate_correlation_matrix_rejects_out_of_range_values():
-    corr = np.array(
-        [
-            [1.0, 1.2, 0.0, 0.0],
-            [1.2, 1.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 0.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ],
-        dtype=float,
-    )
-
-    with pytest.raises(ValueError, match="between -1 and 1"):
-        monteCarloEngine.validate_correlation_matrix(corr)
-
-
-def test_validate_correlation_matrix_rejects_not_positive_semidefinite():
-    corr = np.array(
-        [
-            [1.0, -0.9, -0.9, -0.9],
-            [-0.9, 1.0, -0.9, -0.9],
-            [-0.9, -0.9, 1.0, -0.9],
-            [-0.9, -0.9, -0.9, 1.0],
-        ],
-        dtype=float,
-    )
-
-    with pytest.raises(ValueError, match="positive semidefinite"):
-        monteCarloEngine.validate_correlation_matrix(corr)
-
-
 def test_build_covariance_matrix_returns_expected_matrix():
-    std_devs = np.array([0.15, 0.07, 0.01, 0.10], dtype=float)
-    corr = np.array(
-        [
-            [1.0, 0.2, 0.0, 0.1],
-            [0.2, 1.0, 0.3, 0.0],
-            [0.0, 0.3, 1.0, 0.4],
-            [0.1, 0.0, 0.4, 1.0],
-        ],
-        dtype=float,
-    )
+    std_devs = np.array([0.15, 0.07, 0.01], dtype=float)
+    corr = np.array([[1.0, 0.2, 0.0], [0.2, 1.0, 0.3], [0.0, 0.3, 1.0]], dtype=float)
 
     cov = monteCarloEngine.build_covariance_matrix(std_devs, corr)
-    expected = np.diag(std_devs) @ corr @ np.diag(std_devs)
 
-    assert cov.shape == (4, 4)
-    assert np.allclose(cov, expected)
-    assert np.allclose(cov, cov.T)
-
-
-def test_build_covariance_matrix_rejects_bad_std_dev_shape():
-    std_devs = np.array([0.15, 0.07, 0.01], dtype=float)
-    corr = np.eye(4)
-
-    with pytest.raises(ValueError, match=r"shape \(4,\)"):
-        monteCarloEngine.build_covariance_matrix(std_devs, corr)
-
-
-def test_build_covariance_matrix_rejects_invalid_correlation_matrix():
-    std_devs = np.array([0.15, 0.07, 0.01, 0.10], dtype=float)
-    corr = np.array(
-        [
-            [1.0, 2.0, 0.0, 0.0],
-            [2.0, 1.0, 0.0, 0.0],
-            [0.0, 0.0, 1.0, 0.0],
-            [0.0, 0.0, 0.0, 1.0],
-        ],
-        dtype=float,
-    )
-
-    with pytest.raises(ValueError):
-        monteCarloEngine.build_covariance_matrix(std_devs, corr)
-
-
-def test_debug_validate_correlated_sampling_runs_for_valid_inputs(sim_factory, capsys, monkeypatch):
-    monkeypatch.setattr(np.random, "multivariate_normal", np.random.default_rng(321).multivariate_normal)
-
-    sim_config = sim_factory.build(
-        use_correlated_returns=True,
-    )
-
-    monteCarloEngine.debug_validate_correlated_sampling(sim_config, sample_size=200)
-
-    captured = capsys.readouterr()
-    assert "Target correlation matrix:" in captured.out
-    assert "Empirical correlation matrix:" in captured.out
+    expected = np.array([[0.0225, 0.15 * 0.07 * 0.2, 0.0], [0.15 * 0.07 * 0.2, 0.0049, 0.07 * 0.01 * 0.3],
+                         [0.0, 0.07 * 0.01 * 0.3, 0.0001]])
+    assert cov.shape == (3, 3)
+    np.testing.assert_allclose(cov, expected, rtol=1e-12, atol=1e-15)
+    np.testing.assert_allclose(cov, cov.T, rtol=1e-15, atol=1e-18)

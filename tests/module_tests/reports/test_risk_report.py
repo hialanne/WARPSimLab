@@ -266,11 +266,16 @@ def test_render_method_explanation_historical_and_monte_carlo():
 
     assert "Method Explanation" in historical_html
     assert "Historical Window Analysis" in historical_html
-    assert "actual historical market" in historical_html
+    # Adjusted windows are hypothetical variations of history, not actual historical returns (4.7.0).
+    assert "periods of historical market and inflation data" in historical_html
+    assert "market adjustments" in historical_html
+    assert "hypothetical variations of historical market conditions" in historical_html
 
     assert "Method Explanation" in monte_html
     assert "Monte Carlo Analysis" in monte_html
     assert "simulated market paths" in monte_html
+    for html in (historical_html, monte_html):
+        assert "Real estate is excluded from portfolio risk analysis." in html
 
 
 def test_render_method_explanation_can_be_disabled():

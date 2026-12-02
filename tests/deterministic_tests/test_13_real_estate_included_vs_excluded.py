@@ -3,6 +3,7 @@ import pytest
 from types import SimpleNamespace
 
 from src.warpsimlab.sim.run_sim_core import simulate_yearly_portfolios
+from tests.architectural_helpers import make_market_period_selection
 
 
 class FlatExpenses:
@@ -52,7 +53,10 @@ def make_sim(*, years, include_realestate, inflation_rate=0.0, inflation_mode="n
         start_year=2026,
         years_to_simulate=years,
         inflation_delta=0.0,
-        inflation_rate=inflation_rate,
+        market_period_selection=make_market_period_selection(inflation=inflation_rate * 100.0),
+        sequence_risk_enabled=False,
+        sequence_risk_timing="None",
+        sequence_risk_depth="Moderate",
         num_sims=1,
         fund_expense=0.0,
         use_fund_expenses=False,
@@ -74,17 +78,7 @@ def make_sim(*, years, include_realestate, inflation_rate=0.0, inflation_mode="n
             "one_year_prior": None,
         },
         second_person_enabled=False,
-        eq_mean=0.0,
-        bd_mean=0.0,
-        cs_mean=0.0,
-        re_mean=0.0,
-        eq_std=0.0,
-        bd_std=0.0,
-        cs_std=0.0,
-        re_std=0.0,
         post_tax_equity_dividend_yield=0.0,
-        post_tax_bond_interest_yield=0.0,
-        post_tax_cash_interest_yield=0.0,
         sim_type="portfolio_sim",
         sim_initial_allocation_mode="dont-rebalance",
         rebalance_every_year=False,

@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 
 from src.warpsimlab.outputDialogs.summaryDialog.summaryOverview import build_summary_tab
+from tests.architectural_helpers import make_market_period_selection
 
 
 @pytest.fixture
@@ -44,10 +45,8 @@ def _make_dialog(second_person_enabled=True, funding_gap=0.0, shortfall_rate=0.0
         wife=SimpleNamespace(age=58, retire_age=66, modeled_death_age=90),
         sim_config=SimpleNamespace(
             second_person_enabled=second_person_enabled,
-            eq_mean=0.07,
-            bd_mean=0.03,
-            cs_mean=0.02,
-            inflation_rate=0.025,
+            market_period_selection=make_market_period_selection(equities=7.0, bonds=3.0, cash=2.0, inflation=2.5),
+            inflation_delta=0.0,
             fund_expense=0.001,
         ),
         _report_header_font=("Arial", 14, "bold"),

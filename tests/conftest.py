@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 from src.warpsimlab.sim.simulationObject import SimulationConfig
+from tests.architectural_helpers import make_market_period_selection
 
 import pytest
 
@@ -132,7 +133,7 @@ def make_config(**overrides):
     base = dict(
         start_year=2025,
         years_to_simulate=1,
-        inflation_rate=0.0,
+        market_period_selection=make_market_period_selection(),
         inflation_delta=0.0,
         num_sims=1,
         risk_analysis_mode="monte_carlo",
@@ -153,15 +154,7 @@ def make_config(**overrides):
         irmaa_enabled=False,
         historical_magi={"two_years_prior": None, "one_year_prior": None},
         second_person_enabled=False,
-        eq_mean=0.0,
-        bd_mean=0.0,
-        cs_mean=0.0,
-        eq_std=0.0,
-        bd_std=0.0,
-        cs_std=0.0,
         post_tax_equity_dividend_yield=0.0,
-        post_tax_bond_interest_yield=0.0,
-        post_tax_cash_interest_yield=0.0,
         sim_type="portfolio_sim",
         sim_initial_allocation_mode="none",
         custom_stock=0.0,
@@ -171,8 +164,6 @@ def make_config(**overrides):
         constant_y_plots=False,
         rebalance_every_year=False,
         include_realestate=False,
-        re_mean=0.0,
-        re_std=0.0,
         output_csv="None",
         csv_output_dir=None,
         retirement_withdraw_mode="Off",

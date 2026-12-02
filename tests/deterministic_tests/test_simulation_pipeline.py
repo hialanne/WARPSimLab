@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from src.warpsimlab.sim.simulation import run_pipeline
+from tests.architectural_helpers import make_market_period_selection
 
 
 def test_run_pipeline_single_person_manual_expenses_exact_basics(scenario_builders):
@@ -75,7 +76,7 @@ def test_run_pipeline_real_mode_deflates_outputs(scenario_builders):
     sim_config = make_config(
         years_to_simulate=1,
         inflation_mode="real",
-        inflation_rate=0.10,
+        market_period_selection=make_market_period_selection(inflation=10.0),
         always_use_expense_mode=True,
         second_person_enabled=False,
         calculate_income_taxes=False,

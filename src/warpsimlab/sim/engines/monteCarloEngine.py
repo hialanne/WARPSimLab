@@ -236,7 +236,13 @@ def prepare_market_path_sampling(sim_config, run_context=None):
         if sim_config.use_correlated_returns:
             corr_matrix = _get_monte_carlo_correlation_matrix(sim_config)
             run_context.mc_cov_matrix = build_covariance_matrix(run_context.mc_std_devs, corr_matrix)
-            run_context.mc_cholesky = np.linalg.cholesky(run_context.mc_cov_matrix)
+
+            if 0.0 in run_context.mc_std_devs:
+                # Support zero-variance assets without factoring a singular covariance matrix.
+                std_diag = np.diag(run_context.mc_std_devs)
+                run_context.mc_cholesky = std_diag @ np.linalg.cholesky(corr_matrix)
+            else:
+                run_context.mc_cholesky = np.linalg.cholesky(run_context.mc_cov_matrix)
 
         return run_context
 

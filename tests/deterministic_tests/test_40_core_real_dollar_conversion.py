@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from tests.architectural_helpers import make_person as build_person, make_portfolio, make_simulation
+from tests.architectural_helpers import make_person as build_person, make_portfolio, make_simulation, make_market_period_selection
 
 from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.sim.engines import monteCarloEngine
@@ -61,7 +61,7 @@ def make_config(
 ):
     return make_simulation(
         years_to_simulate=years_to_simulate,
-        inflation_rate=INFLATION_RATE,
+        market_period_selection=make_market_period_selection(inflation=INFLATION_RATE * 100.0),
         fund_expense=fund_expense,
         use_fund_expenses=use_fund_expenses,
         inflation_mode=inflation_mode,

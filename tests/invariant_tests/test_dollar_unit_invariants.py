@@ -1,7 +1,7 @@
 """Currency-unit changes preserve path economics, metadata and lagged tax history."""
 
 import copy
-import csv
+import json
 from pathlib import Path
 
 import numpy as np
@@ -29,15 +29,18 @@ MONEY_FIELDS = (
 
 
 def discount_factors(case, core, market):
-    """Derive currency factors from public inputs and raw CSV data, not engines."""
+    """Derive currency factors from public inputs and raw JSON data, not engines."""
     config = case["sim_config"]
     years = core["total_assets"].shape[1]
     if market != "historical":
-        row = (1 + config.inflation_rate + config.inflation_delta) ** np.arange(years)
+        inflation = config.market_period_selection["statistics"]["inflation"]["geometric_mean"] / 100
+        row = (1 + inflation + config.inflation_delta) ** np.arange(years)
         return np.broadcast_to(row, core["total_assets"].shape)
     filename = Path(__file__).resolve().parents[2] / "src/warpsimlab/dataFiles" / config.historical_inflation_file
-    with filename.open(encoding="utf-8-sig", newline="") as source:
-        rates = {int(row["Year"]): float(row["Inflation_Rate_Pct"]) / 100 for row in csv.DictReader(source)}
+    with filename.open(encoding="utf-8") as source:
+        rates = {}
+        for year, rate in json.load(source)["data"]:
+            rates[int(year)] = rate / 100
     factors = []
     for start in core["historical_window_start_year"]:
         steps = [1 + rates[int(start) + offset] + config.inflation_delta for offset in range(years - 1)]
@@ -51,7 +54,7 @@ def discount_factors(case, core, market):
 @pytest.mark.parametrize("expense_mode", [False, True])
 def test_real_and_nominal_are_same_financial_paths_in_different_currency_units(market, inflation, expense_mode):
     nominal_case = accounting_case(market=market, expense_mode=expense_mode,
-                                   inflation_rate=inflation, inflation_delta=.005)
+                                   market_assumptions=dict(inflation=inflation * 100), inflation_delta=.005)
     real_case = copy.deepcopy(nominal_case)
     real_case["sim_config"].inflation_mode = "real"
     nominal = run_pipeline(**nominal_case)["core"]

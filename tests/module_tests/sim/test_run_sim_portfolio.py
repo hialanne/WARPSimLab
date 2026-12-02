@@ -9,6 +9,8 @@ class DummySimConfig:
     annotate_plots: bool = False
     sim_initial_allocation_mode: str = "None"
     output_csv: str = "None"
+    results_mode: str = "fill"
+    include_realestate: bool = True
 
 
 class DummyPerson:
@@ -70,6 +72,21 @@ def test_run_sim_portfolio_calls_pipeline_and_plot(monkeypatch):
     assert kwargs["sim_rebalance_string"] == sim_config.sim_initial_allocation_mode
     assert kwargs["husband"] is husband
     assert kwargs["wife"] is wife
+
+
+def test_run_sim_portfolio_risk_analysis_excludes_real_estate_without_changing_origin(monkeypatch):
+    from src.warpsimlab.sim import run_sim_portfolio as mod
+
+    seen = []
+    monkeypatch.setattr(mod, "run_pipeline", lambda *args, **kwargs: seen.append(args[5]) or _fake_pipeline_result(), raising=True)
+    monkeypatch.setattr(mod, "plot_portfolio_projection", lambda *args, **kwargs: None, raising=True)
+    sim_config = DummySimConfig(results_mode="risk_analysis", include_realestate=True)
+
+    mod.run_sim_portfolio(DummyPortfolio(), DummyPortfolio(), DummyPerson(), DummyPerson(), DummyExpenses(), sim_config)
+
+    assert seen[0].include_realestate is False
+    assert seen[0].results_mode == "risk_analysis"
+    assert sim_config.include_realestate is True
 
 
 def test_run_sim_portfolio_caps_snapshot_at_100000_without_changing_origin(monkeypatch):

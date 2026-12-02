@@ -1,4 +1,4 @@
-from tests.architectural_helpers import make_simulation
+from tests.architectural_helpers import make_simulation, make_market_period_selection
 
 import copy
 from types import SimpleNamespace
@@ -34,7 +34,6 @@ def _make_main_gui(second_person_enabled=False, expense_mode=True):
         wife=_make_person(age=58, retire_age=63, ss_age=66),
         husband_portfolio=_make_portfolio(equity_pre=60, bond_pre=30, cash_pre=10),
         wife_portfolio=_make_portfolio(equity_pre=30, bond_pre=15, cash_pre=5),
-        inflation=3.25,
         expensesDict={"expense": 1234},
     )
     gui._person_for_sim = copy.deepcopy
@@ -56,7 +55,7 @@ def _make_control_values(**overrides):
         "husband_ss_age": 68,
         "wife_ret_age": None,
         "wife_ss_age": None,
-        "inflation": 4.0,
+        "inflation_adjustment": 0.75,
         "fund_expense": 0.75,
         "stocks": 65.0,
         "bonds": 25.0,
@@ -104,10 +103,11 @@ def _make_result(summary=None, wife=None, expense_mode=True, dynamic_value=1.25,
         "p": {"summary_results": summary},
         "sim_config": make_simulation(
             always_use_expense_mode=expense_mode, scenario_expense_multiplier=scenario_expense_multiplier,
-            retirement_withdraw_pct=retirement_withdraw_pct, inflation_rate=0.03, fund_expense=0.005,
+            retirement_withdraw_pct=retirement_withdraw_pct, market_period_selection=make_market_period_selection(inflation=3.0),
+            inflation_delta=delta_inflation / 100.0, fund_expense=0.005,
             custom_stock=0.60, custom_bonds=0.30, custom_cash=0.10, rebalance_every_year=True
         ),
-        "retirement_snapshots": SimpleNamespace(historical_data_multiplier=95.0, delta_inflation=delta_inflation),
+        "retirement_snapshots": SimpleNamespace(delta_inflation=delta_inflation),
         "husband": _make_person(age=60, retire_age=65, ss_age=67),
         "wife": wife,
     }
@@ -177,7 +177,7 @@ def test_build_snapshots_from_truth_single_person_creates_independent_state():
     assert state.portfolio_snapshots["husband"] is not state.baseline_portfolio_snapshots["husband"]
 
     assert state.baseline_retirement_snapshots.fund_expense == 0.55
-    assert state.baseline_retirement_snapshots.historical_data_multiplier == 100.0
+    assert state.baseline_retirement_snapshots.delta_inflation == 0.0
     assert state.retirement_snapshots is not state.baseline_retirement_snapshots
 
 
@@ -235,7 +235,6 @@ def test_apply_control_values_updates_scenario_state_expense_mode(monkeypatch):
     assert retirement.calculate_real_dollars is True
     assert retirement.delta_inflation == pytest.approx(0.75)
     assert retirement.fund_expense == pytest.approx(0.75)
-    assert retirement.historical_data_multiplier == pytest.approx(100.0)
     assert retirement.custom_stock_percent == pytest.approx(65.0)
     assert retirement.custom_bonds_percent == pytest.approx(25.0)
     assert retirement.custom_cash_percent == pytest.approx(10.0)
@@ -500,7 +499,7 @@ def test_build_results_view_model_extracts_metrics_and_assumptions():
 
     assert view_model.original_assumptions.dynamic_label == "Expense Multiplier"
     assert view_model.original_assumptions.dynamic_value == pytest.approx(100.0)
-    assert view_model.original_assumptions.inflation_rate == pytest.approx(3.0)
+    assert view_model.original_assumptions.inflation_adjustment == pytest.approx(0.0)
     assert view_model.original_assumptions.fund_expense == pytest.approx(0.5)
     assert view_model.original_assumptions.stock == pytest.approx(60.0)
     assert view_model.original_assumptions.bonds == pytest.approx(30.0)
@@ -534,5 +533,6 @@ def test_build_results_view_model_includes_inflation_adjustment():
 
     view_model = manager.build_results_view_model()
 
-    assert view_model.original_assumptions.inflation_rate == pytest.approx(3.0)
-    assert view_model.changed_assumptions.inflation_rate == pytest.approx(4.0)
+    # Scenario inflation is reported as the percentage-point adjustment to the selected assumption.
+    assert view_model.original_assumptions.inflation_adjustment == pytest.approx(0.0)
+    assert view_model.changed_assumptions.inflation_adjustment == pytest.approx(1.0)

@@ -3,14 +3,16 @@
 import copy
 from types import SimpleNamespace
 
+from src.warpsimlab.gui.gui_editors import PortfolioSimulatorGUI_EditorsMixin
 from src.warpsimlab.gui.gui_io import PortfolioSimulatorGUI_IOMixin
 from src.warpsimlab.gui.gui_navigation import PortfolioSimulatorGUI_NavigationMixin
 from src.warpsimlab.gui.gui_run import PortfolioSimulatorGUI_RunMixin
+from src.warpsimlab.utils.market_statistics import MarketStatistics
 from tests.architectural_helpers import make_execution_case
 
 
 class WorkflowGUI(PortfolioSimulatorGUI_RunMixin, PortfolioSimulatorGUI_IOMixin,
-                  PortfolioSimulatorGUI_NavigationMixin):
+                  PortfolioSimulatorGUI_NavigationMixin, PortfolioSimulatorGUI_EditorsMixin):
     pass
 
 
@@ -28,15 +30,14 @@ def make_gui(tmp_path, **overrides):
         fund_expense=config.fund_expense * 100, use_fund_expenses=config.use_fund_expenses,
         longevity_mode="custom_death_age", fixed_years_to_simulate=8,
         initial_allocation_mode=config.sim_initial_allocation_mode)
-    gui.inflation = config.inflation_rate * 100
-    for name in ("eq_mean", "bd_mean", "cs_mean", "re_mean", "eq_std", "bd_std", "cs_std", "re_std"):
-        setattr(gui, name, getattr(config, name) * 100)
+    gui.market_statistics = MarketStatistics()
+    gui.market_period_selection = copy.deepcopy(config.market_period_selection)
     for name in ("historical_magi", "special_income_streams", "roth_flows", "qcd_settings"):
         setattr(gui, name, copy.deepcopy(getattr(config, name)))
     # Only the event loop and file pickers are replaced; domain objects and
     # all GUI-to-simulation conversion methods remain production implementations.
     gui.root = SimpleNamespace(focus_get=lambda: None, update_idletasks=lambda: None)
-    gui.edit_frame_container = None
+    gui.edit_frame_container = SimpleNamespace(winfo_children=lambda: [])
     gui.mode_var = SimpleNamespace(get=lambda: "Advanced")
     gui.warpsimlab_version = "feature-test"
     gui.loaded_data_file = None

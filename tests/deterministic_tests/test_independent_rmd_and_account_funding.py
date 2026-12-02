@@ -1,6 +1,7 @@
 """RMD/conversion and mixed-account funding oracles with all engines active."""
 
 import pytest
+from tests.architectural_helpers import make_market_period_selection
 
 
 @pytest.mark.parametrize("expense_mode", [True, False], ids=["expenses", "retirement"])
@@ -38,7 +39,7 @@ def test_rmd_reserved_before_conversion_and_taxes_paid_from_cash(
 def test_next_rmd_uses_prior_year_balance_after_returns_and_fees(run_financial_case):
     result = run_financial_case(
         husband=dict(age=72, retire_age=65), h_assets=dict(equity_pre=26_500),
-        include_rmd=True, years_to_simulate=2, eq_mean=.10,
+        include_rmd=True, years_to_simulate=2, market_period_selection=make_market_period_selection(equities=10.0), 
         use_fund_expenses=True, fund_expense=.01,
     )
     # Year 1: (26,500 - 1,000) * 1.10 * .99 = 27,769.50.

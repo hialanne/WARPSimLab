@@ -8,6 +8,7 @@ import matplotlib.pyplot as plt
 import pytest
 
 from src.warpsimlab.plots.plotOperatingBalance import draw_operating_balance
+from tests.architectural_helpers import make_market_period_selection
 
 
 def make_person(age, retire_age):
@@ -25,7 +26,8 @@ def make_config(
 ):
     return types.SimpleNamespace(
         start_year=start_year,
-        inflation_rate=inflation_rate,
+        market_period_selection=make_market_period_selection(inflation=inflation_rate * 100.0),
+        inflation_delta=0.0,
         inflation_mode=inflation_mode,
         overlay_retirement_age=overlay_retirement_age,
         second_person_enabled=second_person_enabled,

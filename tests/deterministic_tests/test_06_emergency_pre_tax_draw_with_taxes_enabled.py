@@ -6,7 +6,9 @@ import numpy as np
 import pytest
 from types import SimpleNamespace
 
+from src.warpsimlab.sim.engines import monteCarloEngine
 from src.warpsimlab.sim.run_sim_core import simulate_yearly_portfolios
+from tests.architectural_helpers import make_market_period_selection
 
 # pytest.skip("Skipping test_06_emergency_pre_tax_draw_with_taxes_enabled tests for now", allow_module_level=True)
 
@@ -63,7 +65,10 @@ def make_sim(*, years, inflation_rate=0.0, inflation_mode="nominal"):
     return SimpleNamespace(
         start_year=2026,
         years_to_simulate=years,
-        inflation_rate=inflation_rate,
+        market_period_selection=make_market_period_selection(inflation=inflation_rate * 100.0),
+        sequence_risk_enabled=False,
+        sequence_risk_timing="None",
+        sequence_risk_depth="Moderate",
         inflation_delta=0.0,
         num_sims=1,
         fund_expense=0.0,
@@ -87,21 +92,11 @@ def make_sim(*, years, inflation_rate=0.0, inflation_mode="nominal"):
             "one_year_prior": None,
         },
         second_person_enabled=True,
-        eq_mean=0.0,
-        bd_mean=0.0,
-        cs_mean=0.0,
-        eq_std=0.0,
-        bd_std=0.0,
-        cs_std=0.0,
         post_tax_equity_dividend_yield=0.0,
-        post_tax_bond_interest_yield=0.0,
-        post_tax_cash_interest_yield=0.0,
         sim_type="portfolio_sim",
         sim_initial_allocation_mode="dont-rebalance",
         rebalance_every_year=False,
         include_realestate=False,
-        re_mean=0.0,
-        re_std=0.0,
         retirement_withdraw_mode="Off",
         retirement_withdraw_pct=4.0,
         retirement_withdraw_dollars=0.0,
@@ -145,6 +140,8 @@ def test_emergency_pre_tax_draw_with_taxes_enabled_nominal():
     wife_portfolio = make_portfolio()
     cfg = make_sim(years=1, inflation_rate=0.0, inflation_mode="nominal")
 
+    # Run preparation supplies the constant inflation used by the tax anchor, as in the core.
+    monteCarloEngine.prepare_market_path_sampling(cfg, run_context=run_context)
     taxEngine.initialize_tax_engine_for_simulation(cfg, run_context=run_context, path_context=path_context)
     year_cache = taxEngine.prepare_tax_year_cache(0, cfg, run_context=run_context, path_context=path_context)
 

@@ -9,6 +9,7 @@ import pytest
 from src.warpsimlab.dataClasses.portfolioState import PortfolioState
 from src.warpsimlab.sim.engines import rothEngine
 from src.warpsimlab.dataClasses.person import Person
+from tests.architectural_helpers import make_market_period_selection, prepare_run_context
 
 
 def initialize_roth(cfg, husband_age=50, wife_age=48, *, path_context=None):
@@ -16,7 +17,8 @@ def initialize_roth(cfg, husband_age=50, wife_age=48, *, path_context=None):
         path_context = PathContext()
     husband = Person(husband_age, 65, 0.0, 0.0, 99, 0.0, 99, 0.0, 99)
     wife = Person(wife_age, 65, 0.0, 0.0, 99, 0.0, 99, 0.0, 99)
-    rothEngine.initialize_roth_engine_for_simulation(cfg, husband, wife, path_context=path_context)
+    # Run preparation supplies the constant inflation used by Roth flow factors, as in the core.
+    rothEngine.initialize_roth_engine_for_simulation(cfg, husband, wife, run_context=prepare_run_context(cfg), path_context=path_context)
     return cfg
 
 def make_sim_config(
@@ -31,7 +33,7 @@ def make_sim_config(
         second_person_enabled=second_person_enabled,
         roth_flows=[] if roth_flows is None else roth_flows,
         years_to_simulate=years_to_simulate,
-        inflation_rate=inflation_rate,
+        market_period_selection=make_market_period_selection(inflation=inflation_rate * 100.0),
         inflation_delta=inflation_delta,
         results_mode="default",
         sim_type="portfolio_sim",

@@ -188,6 +188,7 @@ def test_run_sim_portfolio_calls_expected_csv_writer(monkeypatch):
         {
             "output_csv": "Output",
             "num_sims": 100,
+            "results_mode": "fill",
             "annotate_plots": False,
             "sim_initial_allocation_mode": "none",
         },

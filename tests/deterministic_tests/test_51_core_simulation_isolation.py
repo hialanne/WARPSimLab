@@ -1,5 +1,6 @@
 import copy
 from tests.architectural_helpers import make_person as build_person, make_portfolio as build_portfolio, make_simulation
+from tests.architectural_helpers import make_market_period_selection
 
 import numpy as np
 import pytest
@@ -96,14 +97,12 @@ def make_config(
 ):
     config = make_simulation(
         years_to_simulate=years_to_simulate,
-        inflation_rate=0.02,
+        market_period_selection=make_market_period_selection(inflation=2.0),
         num_sims=num_sims,
         fund_expense=0.005,
         use_fund_expenses=True,
         results_mode="risk_analysis",
         post_tax_equity_dividend_yield=0.02,
-        post_tax_bond_interest_yield=0.03,
-        post_tax_cash_interest_yield=0.01,
         sim_initial_allocation_mode="dont-rebalance",
         include_realestate=True,
         retirement_withdraw_dollars=0.0,
@@ -161,7 +160,6 @@ def install_identical_market_paths(
     cash_return=0.01,
     real_estate_return=0.03,
 ):
-    monkeypatch.setattr(monteCarloEngine, 'prepare_market_path_sampling', lambda sim_config, run_context=None: None)
 
     def fake_generate_market_path(sim_config, years_to_simulate, sim_index=None, run_context=None):
         return make_path(
@@ -180,7 +178,6 @@ def install_identical_market_paths(
 
 
 def install_different_market_paths(monkeypatch):
-    monkeypatch.setattr(monteCarloEngine, 'prepare_market_path_sampling', lambda sim_config, run_context=None: None)
 
     def fake_generate_market_path(sim_config, years_to_simulate, sim_index=None, run_context=None):
         equity_returns = {

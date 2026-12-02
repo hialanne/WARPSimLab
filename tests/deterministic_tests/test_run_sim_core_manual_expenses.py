@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from src.warpsimlab.sim.run_sim_core import simulate_yearly_portfolios
+from tests.architectural_helpers import make_market_period_selection
 
 def test_manual_expense_deficit_uses_post_tax_then_pre_tax_exactly(scenario_builders):
     Person = scenario_builders.Person
@@ -110,7 +111,7 @@ def test_manual_expense_results_can_be_real_dollar_deflated(scenario_builders):
     sim_config = make_config(
         years_to_simulate=1,
         inflation_mode="real",
-        inflation_rate=0.10,
+        market_period_selection=make_market_period_selection(inflation=10.0),
         always_use_expense_mode=True,
         second_person_enabled=False,
         calculate_income_taxes=False,

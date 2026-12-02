@@ -668,12 +668,21 @@ def test_mode_change_updates_mode_and_renders_only(monkeypatch, main_gui):
     assert calls == ["cancel", "render"]
 
 
+class DummyCheckbutton:
+    def __init__(self):
+        self.state = "normal"
+
+    def configure(self, state):
+        self.state = state
+
+
 def test_plot_style_change_recomputes_baseline_and_scenario(monkeypatch, main_gui):
     controller = mod.ScenarioController(main_gui)
     controller.session_active = True
     controller.window = DummyWindow()
     controller.plot_style_var = DummyValue("Historical Risk")
     controller.plot_style_dropdown = SimpleNamespace(selection_clear=lambda: None)
+    controller.include_realestate_cb = DummyCheckbutton()
     calls = []
 
     monkeypatch.setattr(controller, "_cancel_pending_update", lambda: calls.append("cancel"))
@@ -685,6 +694,26 @@ def test_plot_style_change_recomputes_baseline_and_scenario(monkeypatch, main_gu
     assert controller.plot_style == mod.SCENARIO_PLOT_STYLE_HISTORICAL_RISK
     assert calls == ["cancel", "baseline", "scenario"]
     assert controller.window.focus_set_count == 1
+
+
+def test_historical_risk_disables_real_estate_and_restores_previous_selection(main_gui):
+    controller = mod.ScenarioController(main_gui)
+    controller.window = DummyWindow()
+    controller.plot_style_dropdown = SimpleNamespace(selection_clear=lambda: None)
+    controller.include_realestate_cb = DummyCheckbutton()
+    controller.include_realestate_var = DummyValue(True)
+
+    controller.plot_style_var = DummyValue("Historical Risk")
+    controller._on_plot_style_dropdown_selected()
+    assert controller.include_realestate_cb.state == "disabled"
+    assert controller.include_realestate_var.get() is True
+
+    controller.plot_style_var = DummyValue(mod.SCENARIO_PLOT_STYLE_OPTIONS[0][0])
+    controller._on_plot_style_dropdown_selected()
+    assert controller.plot_style == mod.SCENARIO_PLOT_STYLE_OPTIONS[0][1]
+    assert controller.plot_style != mod.SCENARIO_PLOT_STYLE_HISTORICAL_RISK
+    assert controller.include_realestate_cb.state == "normal"
+    assert controller.include_realestate_var.get() is True
 
 
 def test_stop_session_returns_when_inactive(monkeypatch, main_gui):

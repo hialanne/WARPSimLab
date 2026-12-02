@@ -8,6 +8,8 @@ import types
 import pytest
 
 import src.warpsimlab.sim.engines.withdrawalEngine as we
+from src.warpsimlab.sim.engines import monteCarloEngine
+from tests.architectural_helpers import make_market_period_selection
 
 
 class DummyPortfolioState:
@@ -97,7 +99,7 @@ def make_config(
         retirement_withdraw_mode=retirement_withdraw_mode,
         retirement_withdraw_pct=retirement_withdraw_pct,
         retirement_withdraw_dollars=retirement_withdraw_dollars,
-        inflation_rate=inflation_rate,
+        market_period_selection=make_market_period_selection(inflation=inflation_rate * 100.0),
         inflation_delta=inflation_delta,
 
         results_mode="standard",
@@ -244,8 +246,10 @@ def test_retirement_withdrawal_percentage_plus_inflation_scales():
         second_person_enabled=False,
         retirement_withdraw_mode="Percentage + Inflation",
         retirement_withdraw_pct=4.0,
-        inflation_rate=0.10,
+        inflation_rate=0.1,
     )
+    # Run preparation supplies the constant inflation used for inflation-adjusted withdrawals.
+    monteCarloEngine.prepare_market_path_sampling(cfg, run_context=run_context)
 
     out_y0 = we.calculate_retirement_withdrawal(h, w, husband, wife, year=0, sim_config=cfg, rmd_h=0.0, run_context=run_context, path_context=path_context)
     assert out_y0["total"] == pytest.approx(4000.0)

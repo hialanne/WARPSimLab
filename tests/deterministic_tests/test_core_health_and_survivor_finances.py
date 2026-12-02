@@ -12,6 +12,7 @@ from src.warpsimlab.dataClasses.person import Person
 from src.warpsimlab.dataClasses.portfolio import Portfolio
 from src.warpsimlab.sim.engines import monteCarloEngine
 from src.warpsimlab.sim.run_sim_core import simulate_yearly_portfolios
+from tests.architectural_helpers import make_market_period_selection
 
 
 @pytest.fixture
@@ -51,7 +52,7 @@ def test_medicare_age_activation_and_inflation_reduce_assets_once(run_health_cas
         husband=dict(age=63, medicare_annual_cost=3_000),
         wife=dict(age=64, medicare_annual_cost=4_000),
         second_person_enabled=True, tax_filing_status="Married filing jointly",
-        years_to_simulate=3, inflation_rate=0.10, h_assets=dict(cash_post=100_000),
+        years_to_simulate=3, market_period_selection=make_market_period_selection(inflation=10.0), h_assets=dict(cash_post=100_000),
     )
     h_cost = np.array([0, 0, 3_630, 3_993])
     w_cost = np.array([0, 4_400, 4_840, 5_324])
@@ -375,11 +376,11 @@ def test_historical_windows_use_own_inflation_for_health_costs_and_hsa_flows(
     # Supply tiny input datasets, retaining real preparation, path generation,
     # all financial engines, and real-dollar conversion.
     years = np.array([2010, 2011, 2012])
-    monkeypatch.setattr(monteCarloEngine, "load_historical_asset_returns_csv", lambda filename: {
+    monkeypatch.setattr(monteCarloEngine, "load_historical_asset_returns_json", lambda filename: {
         "years": years, "eq": np.zeros(3), "bd": np.zeros(3),
         "cs": np.zeros(3), "re": np.zeros(3),
     })
-    monkeypatch.setattr(monteCarloEngine, "load_historical_inflation_csv", lambda filename: {
+    monkeypatch.setattr(monteCarloEngine, "load_historical_inflation_json", lambda filename: {
         "years": years, "inflation": np.array([0.10, 0.20, 0.0]),
     })
     result = run_health_case(
@@ -388,8 +389,9 @@ def test_historical_windows_use_own_inflation_for_health_costs_and_hsa_flows(
         wife=dict(age=65, medicare_annual_cost=2_000), second_person_enabled=True,
         h_assets=dict(cash_post=20_000, hsa_cash=1_000), qualified=500,
         years_to_simulate=2, results_mode="risk_analysis", risk_analysis_mode="historical_windows",
-        historical_asset_returns_file="returns.csv", historical_inflation_file="inflation.csv",
-        inflation_rate=0.99, inflation_mode=inflation_mode,
+        historical_asset_returns_file="returns.json", historical_inflation_file="inflation.json",
+        market_period_selection=make_market_period_selection(inflation=99.0),
+        inflation_mode=inflation_mode,
     )
     factors = np.array([[1, 1.10, 1.32], [1, 1.20, 1.20]])
     discount = factors if inflation_mode == "real" else np.ones((2, 3))

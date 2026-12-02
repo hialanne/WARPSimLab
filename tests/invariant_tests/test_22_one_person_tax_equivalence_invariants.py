@@ -117,8 +117,6 @@ def test_zeroed_wife_case_keeps_wife_net_income_zero(make_case):
         wife_annual_401k_contribution=0.0,
         wife_annual_employer_match=0.0,
         post_tax_equity_dividend_yield=0.0,
-        post_tax_bond_interest_yield=0.0,
-        post_tax_cash_interest_yield=0.0,
         wife_equity_pre=0.0,
         wife_equity_post=0.0,
         wife_bond_pre=0.0,

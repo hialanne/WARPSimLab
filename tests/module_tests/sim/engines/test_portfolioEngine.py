@@ -143,17 +143,7 @@ def make_config(
     custom_cash=0.1,
     results_mode="deterministic",
     sim_type="portfolio_sim",
-    eq_mean=0.0,
-    bd_mean=0.0,
-    cs_mean=0.0,
-    re_mean=0.0,
-    eq_std=0.0,
-    bd_std=0.0,
-    cs_std=0.0,
-    re_std=0.0,
     second_person_enabled=False,
-    post_tax_bond_interest_yield=0.0,
-    post_tax_cash_interest_yield=0.0,
     post_tax_equity_dividend_yield=0.0,
 ):
     config = types.SimpleNamespace(
@@ -164,22 +154,10 @@ def make_config(
         custom_cash=custom_cash,
         results_mode=results_mode,
         sim_type=sim_type,
-        eq_mean=eq_mean,
-        bd_mean=bd_mean,
-        cs_mean=cs_mean,
-        re_mean=re_mean,
-        eq_std=eq_std,
-        bd_std=bd_std,
-        cs_std=cs_std,
-        re_std=re_std,
         second_person_enabled=second_person_enabled,
-        post_tax_bond_interest_yield=post_tax_bond_interest_yield,
-        post_tax_cash_interest_yield=post_tax_cash_interest_yield,
         post_tax_equity_dividend_yield=post_tax_equity_dividend_yield,
     )
-    run_context = RunContext(post_tax_bond_interest_yield_normalized=post_tax_bond_interest_yield,
-        post_tax_cash_interest_yield_normalized=post_tax_cash_interest_yield,
-        post_tax_equity_dividend_yield_normalized=post_tax_equity_dividend_yield)
+    run_context = RunContext(post_tax_equity_dividend_yield_normalized=post_tax_equity_dividend_yield)
     return config, run_context
 
 @pytest.fixture(autouse=True)
@@ -349,19 +327,21 @@ def test_survivor_merge_uses_deceased_current_allocation_when_original_category_
     assert deceased.total_value == 0
 
 
-def test_estimate_post_tax_income_components_uses_post_tax_yields():
-    run_context = RunContext()
+def test_estimate_household_post_tax_income_components_single_uses_realized_returns_and_dividend_yield():
+    # Taxable interest is the positive realized bond/cash return; the former interest-yield inputs were removed.
     ps = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=1000, bd_post=2000, cs_post=500)
-    cfg, run_context = make_config(post_tax_bond_interest_yield=0.05, post_tax_cash_interest_yield=0.02, post_tax_equity_dividend_yield=0.03)
+    empty = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=0, bd_post=0, cs_post=0)
+    cfg, run_context = make_config(post_tax_equity_dividend_yield=0.03)
 
-    out = pe.estimate_post_tax_income_components(ps, cfg, run_context=run_context)
+    bond_interest, cash_interest, qualified, total, h_total, w_total = pe.estimate_household_post_tax_income_components(
+        ps, empty, cfg, equity_return=0.07, bond_return=0.05, cash_return=0.02, run_context=run_context)
 
-    assert out["bond_interest"] == pytest.approx(100.0)
-    assert out["cash_interest"] == pytest.approx(10.0)
-    assert out["qualified_equity_distributions"] == pytest.approx(30.0)
-    assert out["ordinary_total"] == pytest.approx(110.0)
-    assert out["qualified_total"] == pytest.approx(30.0)
-    assert out["total"] == pytest.approx(140.0)
+    assert bond_interest == pytest.approx(100.0)
+    assert cash_interest == pytest.approx(10.0)
+    assert qualified == pytest.approx(30.0)
+    assert total == pytest.approx(140.0)
+    assert h_total == pytest.approx(140.0)
+    assert w_total == pytest.approx(0.0)
 
 
 def test_estimate_household_post_tax_income_components_two_people():
@@ -385,7 +365,7 @@ def test_estimate_household_post_tax_income_components_two_people():
     cfg, run_context = make_config(second_person_enabled=True, post_tax_equity_dividend_yield=0.03)
 
     bond_interest, cash_interest, qualified_equity_distributions, total, h_total, w_total = (
-        pe.estimate_household_post_tax_income_components(h, w, cfg, bond_return=0.04, cash_return=0.02, run_context=run_context)
+        pe.estimate_household_post_tax_income_components(h, w, cfg, equity_return=0.0, bond_return=0.04, cash_return=0.02, run_context=run_context)
     )
 
     assert bond_interest == pytest.approx(40.0 + 20.0)
@@ -445,22 +425,7 @@ def test_apply_returns_deterministic_branch_applies_means_to_all_buckets_and_rea
         cs_post=100,
         re_post=100,
     )
-    cfg, run_context = make_config(
-        results_mode="not-monte-carlo",
-        sim_type="portfolio_sim",
-        eq_mean=0.10,
-        bd_mean=0.05,
-        cs_mean=0.01,
-        re_mean=0.02,
-    )
-
-    pe.apply_returns(
-        ps,
-        cfg.eq_mean,
-        cfg.bd_mean,
-        cfg.cs_mean,
-        cfg.re_mean,
-    )
+    pe.apply_returns(ps, 0.10, 0.05, 0.01, 0.02)
 
     assert ps.eq_pre == pytest.approx(110.0)
     assert ps.bd_pre == pytest.approx(105.0)

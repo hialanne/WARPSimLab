@@ -9,6 +9,7 @@ import pytest
 
 from src.warpsimlab.dataClasses.portfolioState import PortfolioState
 from src.warpsimlab.sim.engines import withdrawalEngine
+from tests.architectural_helpers import make_market_period_selection
 
 
 def make_person(*, age=60, retire_age=60):

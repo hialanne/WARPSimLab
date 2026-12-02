@@ -4,6 +4,14 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 
 import pytest
+from tests.architectural_helpers import make_market_period_selection
+
+
+# Former decimal defaults expressed in percent; the four-asset correlations are retained, inflation uncorrelated.
+DUMMY_MARKET = dict(equities=7.0, bonds=3.0, cash=1.0, real_estate=4.0, inflation=5.0,
+                    standard_deviations={"equities": 15.0, "bonds": 6.0, "cash": 1.0, "real_estate": 12.0},
+                    correlation_matrix=[[1.0, 0.2, 0.1, 0.3, 0.0], [0.2, 1.0, 0.1, 0.2, 0.0], [0.1, 0.1, 1.0, 0.0, 0.0],
+                                        [0.3, 0.2, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 0.0, 1.0]])
 
 
 @dataclass
@@ -34,23 +42,14 @@ class DummySimConfig:
     monte_carlo_plot_style: str = "fill"
     use_correlated_returns: bool = True
 
-    inflation_rate: float = 0.05
+    market_period_selection: dict = field(default_factory=lambda: make_market_period_selection(**DUMMY_MARKET))
     inflation_delta: float = 0.0
     sim_initial_allocation_mode: str = "dont-rebalance"
-
-    eq_mean: float = 0.07
-    bd_mean: float = 0.03
-    cs_mean: float = 0.01
-    re_mean: float = 0.04
-
-    eq_std: float = 0.15
-    bd_std: float = 0.06
-    cs_std: float = 0.01
-    re_std: float = 0.12
+    sequence_risk_enabled: bool = False
+    sequence_risk_timing: str = "None"
+    sequence_risk_depth: str = "Moderate"
 
     post_tax_equity_dividend_yield: float = 0.0
-    post_tax_bond_interest_yield: float = 0.0
-    post_tax_cash_interest_yield: float = 0.0
     roth_flows: tuple = ()
 
     include_rmd: bool = False
@@ -68,12 +67,6 @@ class DummySimConfig:
     custom_bonds: float = 0.3
     custom_cash: float = 0.1
 
-    return_correlation_matrix: tuple[tuple[float, ...], ...] = (
-        (1.0, 0.2, 0.1, 0.3),
-        (0.2, 1.0, 0.1, 0.2),
-        (0.1, 0.1, 1.0, 0.0),
-        (0.3, 0.2, 0.0, 1.0),
-    )
     def __post_init__(self):
         if self.historical_magi is None:
             self.historical_magi = {
@@ -228,7 +221,6 @@ def _tax_split(
 def _patch_baseline(monkeypatch, mod, sim_config: DummySimConfig):
     monkeypatch.setattr(mod.taxEngine, "initialize_tax_engine_for_simulation", lambda cfg, run_context=None, *, path_context=None: None)
     monkeypatch.setattr(mod.incomeEngine, "initialize_income_engine_for_simulation", lambda h, w, cfg, run_context=None, *, path_context=None: None)
-    monkeypatch.setattr(mod.monteCarloEngine, "prepare_market_path_sampling", lambda cfg, run_context=None: None)
 
     monkeypatch.setattr(
         mod.taxEngine,
@@ -631,7 +623,7 @@ def test_allocates_couple_net_income_after_tax(mod, monkeypatch):
 
 
 def test_real_mode_deflates_selected_series(mod, monkeypatch):
-    sim_config = DummySimConfig(inflation_mode="real", inflation_rate=0.10)
+    sim_config = DummySimConfig(inflation_mode="real", market_period_selection=make_market_period_selection(**dict(DUMMY_MARKET, inflation=10.0)))
     _patch_baseline(monkeypatch, mod, sim_config)
 
     monkeypatch.setattr(

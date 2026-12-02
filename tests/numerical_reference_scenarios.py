@@ -11,6 +11,7 @@ from src.warpsimlab.sim.engines import monteCarloEngine
 from src.warpsimlab.sim.run_sim_core import simulate_yearly_portfolios
 from src.warpsimlab.sim.simulation import run_pipeline
 from tests.architectural_helpers import (
+    LEGACY_DEFAULT_CORRELATIONS, make_market_period_selection,
     make_execution_case, make_person, make_portfolio, make_simulation,
     public_input_tree,
 )
@@ -87,8 +88,8 @@ def build_case(name):
             husband=make_person(age=72, retire_age=72), wife=make_person(),
             husband_portfolio=h_port, wife_portfolio=w_port, expenses=expenses,
             sim_config=make_simulation(
-                years_to_simulate=4, inflation_rate=0.025,
-                 
+                years_to_simulate=4,
+                market_period_selection=make_market_period_selection(inflation=2.5, correlation_matrix=LEGACY_DEFAULT_CORRELATIONS),
                 include_rmd=True, calculate_income_taxes=True,
                 calculate_state_taxes=True, state_of_residence="CO",
                 roth_flows=[flow("roth_conversion", 180_000 if name == "s3_tax_funding" else 30_000, 73, 73)],
@@ -110,8 +111,8 @@ def build_case(name):
         options.update(num_sims=3, results_mode="risk_analysis",
                        risk_analysis_mode="historical_windows", always_use_expense_mode=True,
                        inflation_mode="real" if name.endswith("real") else "nominal",
-                       historical_asset_returns_file=str(DATA / "historical/asset_returns.csv"),
-                       historical_inflation_file=str(DATA / "historical/inflation.csv"))
+                       historical_asset_returns_file=str(DATA / "historical/asset_returns.json"),
+                       historical_inflation_file=str(DATA / "historical/inflation.json"))
     else:
         raise ValueError(name)
     case = make_execution_case(**options)

@@ -49,7 +49,7 @@ def _make_assumptions(
     wife_age=None,
     wife_retire_age=None,
     wife_ss_age=None,
-    inflation_rate=3.0,
+    inflation_adjustment=0.0,
     fund_expense=0.5,
     dynamic_label="Expense Multiplier",
     dynamic_value=100.0,
@@ -65,7 +65,7 @@ def _make_assumptions(
         wife_age=wife_age,
         wife_retire_age=wife_retire_age,
         wife_ss_age=wife_ss_age,
-        inflation_rate=inflation_rate,
+        inflation_adjustment=inflation_adjustment,
         fund_expense=fund_expense,
         dynamic_label=dynamic_label,
         dynamic_value=dynamic_value,
@@ -202,7 +202,7 @@ def test_rebuild_assumptions_expense_mode_shows_expected_fields(tk_root):
     original = _make_assumptions(
         husband_retire_age=65,
         husband_ss_age=67,
-        inflation_rate=3.0,
+        inflation_adjustment=0.0,
         fund_expense=0.5,
         dynamic_label="Expense Multiplier",
         dynamic_value=100.0,
@@ -210,7 +210,7 @@ def test_rebuild_assumptions_expense_mode_shows_expected_fields(tk_root):
     changed = _make_assumptions(
         husband_retire_age=66,
         husband_ss_age=68,
-        inflation_rate=4.0,
+        inflation_adjustment=1.0,
         fund_expense=0.75,
         dynamic_label="Expense Multiplier",
         dynamic_value=125.0,
@@ -225,7 +225,10 @@ def test_rebuild_assumptions_expense_mode_shows_expected_fields(tk_root):
     assert "Husband" in texts
     assert "Retirement Age" in texts
     assert "Social Security Age" in texts
-    assert "Inflation Rate" in texts
+    assert "Inflation Adjustment" in texts
+    assert "Inflation Rate" not in texts
+    assert "+0.0 pp" in texts
+    assert "+1.0 pp" in texts
     assert "Fund Expenses" in texts
     assert "Rebalancing" not in texts
     assert "Expense Multiplier" in texts
@@ -309,8 +312,8 @@ def test_rebuild_assumptions_omits_wife_when_missing(tk_root):
 def test_changed_assumption_uses_changed_style(tk_root):
     frame = mod.ScenarioResultsFrame(tk_root)
 
-    original = _make_assumptions(inflation_rate=3.0)
-    changed = _make_assumptions(inflation_rate=4.0)
+    original = _make_assumptions(inflation_adjustment=0.0)
+    changed = _make_assumptions(inflation_adjustment=1.0)
 
     frame._rebuild_assumptions(
         _make_view_model(original_assumptions=original, changed_assumptions=changed)
@@ -320,7 +323,7 @@ def test_changed_assumption_uses_changed_style(tk_root):
         widget
         for widget in frame.assumptions_frame.winfo_children()
         if isinstance(widget, mod.ttk.Label)
-        and widget.cget("text") == "4.0%"
+        and widget.cget("text") == "+1.0 pp"
     ]
 
     assert len(changed_labels) == 1
@@ -332,8 +335,8 @@ def test_changed_assumption_uses_changed_style(tk_root):
 def test_unchanged_assumption_uses_normal_style(tk_root):
     frame = mod.ScenarioResultsFrame(tk_root)
 
-    original = _make_assumptions(inflation_rate=3.0)
-    changed = _make_assumptions(inflation_rate=3.0)
+    original = _make_assumptions(inflation_adjustment=0.0)
+    changed = _make_assumptions(inflation_adjustment=0.0)
 
     frame._rebuild_assumptions(
         _make_view_model(original_assumptions=original, changed_assumptions=changed)
@@ -343,7 +346,7 @@ def test_unchanged_assumption_uses_normal_style(tk_root):
         widget
         for widget in frame.assumptions_frame.winfo_children()
         if isinstance(widget, mod.ttk.Label)
-        and widget.cget("text") == "3.0%"
+        and widget.cget("text") == "+0.0 pp"
     ]
 
     assert len(unchanged_labels) >= 1

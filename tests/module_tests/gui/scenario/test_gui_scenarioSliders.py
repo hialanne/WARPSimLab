@@ -55,7 +55,6 @@ def slider_module(monkeypatch):
 
 def _make_main_gui(expense_mode=True, withdraw_pct=4.0):
     return SimpleNamespace(
-        inflation=3.0,
         simulation_controls={
             "always_use_expense_mode": expense_mode,
             "retirement_withdraw_pct": withdraw_pct,
@@ -153,7 +152,9 @@ def test_initializes_economic_controls_from_inputs(slider_module, tk_root):
     snapshots = DummySnapshots(fund_expense=0.75)
     frame = _make_frame(slider_module, tk_root, snapshots=snapshots)
 
-    assert frame.inflation_value.get() == pytest.approx(3.0)
+    # Inflation is a percentage-point adjustment to the selected assumption and starts unadjusted.
+    assert frame.inflation_value.get() == 0.0
+    assert frame.inflation_label_var.get() == "Inflation Adjustment (pp): +0.0"
     assert frame.fund_expense_value.get() == pytest.approx(0.75)
 
     frame.destroy()
@@ -239,7 +240,15 @@ def test_inflation_callback_rounds_value_and_updates_label(slider_module, tk_roo
     frame._update_inflation_label("4.26")
 
     assert frame.inflation_value.get() == pytest.approx(4.3)
-    assert frame.inflation_label_var.get() == "Inflation Rate (%): 4.3"
+    assert frame.inflation_label_var.get() == "Inflation Adjustment (pp): +4.3"
+
+    frame._update_inflation_label("-1.26")
+    assert frame.inflation_value.get() == pytest.approx(-1.3)
+    assert frame.inflation_label_var.get() == "Inflation Adjustment (pp): -1.3"
+
+    frame._update_inflation_label("-0.04")
+    assert frame.inflation_value.get() == 0.0
+    assert frame.inflation_label_var.get() == "Inflation Adjustment (pp): +0.0"
 
     frame.destroy()
 
@@ -369,12 +378,12 @@ def test_changed_control_highlighting_tracks_baseline(slider_module, tk_root):
 
     assert _font_weight(frame.inflation_label) == "normal"
 
-    frame.inflation_value.set(4.0)
+    frame.inflation_value.set(1.0)
     tk_root.update_idletasks()
 
     assert _font_weight(frame.inflation_label) == "bold"
 
-    frame.inflation_value.set(3.0)
+    frame.inflation_value.set(0.0)
     tk_root.update_idletasks()
 
     assert _font_weight(frame.inflation_label) == "normal"
@@ -403,7 +412,7 @@ def test_get_values_returns_current_single_person_controls(slider_module, tk_roo
     assert values.husband_ss_age == 68
     assert values.wife_ret_age is None
     assert values.wife_ss_age is None
-    assert values.inflation == pytest.approx(4.0)
+    assert values.inflation_adjustment == pytest.approx(4.0)
     assert values.fund_expense == pytest.approx(0.75)
     assert values.stocks == pytest.approx(65.0)
     assert values.bonds == pytest.approx(25.0)

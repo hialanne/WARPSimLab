@@ -9,19 +9,25 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from src.warpsimlab.sim.engines import expenseEngine, medicareEngine
+from src.warpsimlab.sim.engines import expenseEngine, medicareEngine, monteCarloEngine
+from tests.architectural_helpers import make_market_period_selection
 
 
-def make_config(*, inflation_rate=0.0, start_year=2026, path_context=None):
+def make_config(*, inflation_rate=0.0, start_year=2026, path_context=None, run_context=None):
     if path_context is None:
         path_context = PathContext()
+    if run_context is None:
+        run_context = RunContext()
     config = SimpleNamespace(
         start_year=start_year, years_to_simulate=4,
-        inflation_rate=inflation_rate, inflation_delta=0.0,
+        market_period_selection=make_market_period_selection(inflation=inflation_rate * 100.0),
+        inflation_delta=0.0,
         results_mode="baseline", sim_type="portfolio_sim",
     )
-    expenseEngine.initialize_expense_engine_for_simulation(config, path_context=path_context)
-    medicareEngine.initialize_medicare_engine_for_simulation(config, path_context=path_context)
+    # Run preparation supplies the constant inflation consumed by the expense and Medicare engines.
+    monteCarloEngine.prepare_market_path_sampling(config, run_context=run_context)
+    expenseEngine.initialize_expense_engine_for_simulation(config, run_context=run_context, path_context=path_context)
+    medicareEngine.initialize_medicare_engine_for_simulation(config, run_context=run_context, path_context=path_context)
     return config
 
 
@@ -35,7 +41,7 @@ def test_irmaa_tiers_include_upper_boundary(single, thresholds, index, offset):
     path_context = PathContext()
     run_context = RunContext()
     expected_level = index + (offset > 0.0)
-    assert medicareEngine.get_irmaa_level(thresholds[index] + offset, 0, single, make_config(path_context=path_context), run_context=run_context, path_context=path_context) == expected_level
+    assert medicareEngine.get_irmaa_level(thresholds[index] + offset, 0, single, make_config(path_context=path_context, run_context=run_context), run_context=run_context, path_context=path_context) == expected_level
 
 
 @pytest.mark.parametrize("level,monthly_b,monthly_d", [
@@ -48,7 +54,7 @@ def test_person_irmaa_is_annual_surcharge_and_starts_at_medicare_age(
     path_context = PathContext()
     run_context = RunContext()
     person = SimpleNamespace(medicare_start_age=65)
-    config = make_config(path_context=path_context)
+    config = make_config(path_context=path_context, run_context=run_context)
     assert medicareEngine.calculate_person_irmaa(person, 64, level, 0, config, run_context=run_context, path_context=path_context) == 0.0
     assert medicareEngine.calculate_person_irmaa(person, 65, level, 0, config, run_context=run_context, path_context=path_context) == pytest.approx(
         12 * (monthly_b + monthly_d)
@@ -63,7 +69,7 @@ def test_inflation_rounds_lower_thresholds_but_freezes_top_through_2027(
 ):
     path_context = PathContext()
     run_context = RunContext()
-    config = make_config(inflation_rate=0.10, path_context=path_context)
+    config = make_config(inflation_rate=0.1, path_context=path_context, run_context=run_context)
     assert medicareEngine.get_irmaa_level(threshold_2027, 1, single, config, run_context=run_context, path_context=path_context) == 0
     assert medicareEngine.get_irmaa_level(threshold_2027 + 0.01, 1, single, config, run_context=run_context, path_context=path_context) == 1
     assert medicareEngine.get_irmaa_level(top, 1, single, config, run_context=run_context, path_context=path_context) == 4
@@ -120,7 +126,7 @@ def test_later_simulation_start_anchors_surcharges_to_2026_constants():
     path_context = PathContext()
     run_context = RunContext()
     person = SimpleNamespace(medicare_start_age=65)
-    config = make_config(start_year=2028, inflation_rate=0.10, path_context=path_context)
+    config = make_config(start_year=2028, inflation_rate=0.1, path_context=path_context, run_context=run_context)
     assert medicareEngine.calculate_person_irmaa(person, 65, 1, 1, config, run_context=run_context, path_context=path_context) == pytest.approx(1147.92 * 1.1 ** 3)
     # Top threshold grows from the end of its 2027 freeze, not from 2026.
     assert medicareEngine.get_irmaa_level(605_000, 1, True, config, run_context=run_context, path_context=path_context) == 4

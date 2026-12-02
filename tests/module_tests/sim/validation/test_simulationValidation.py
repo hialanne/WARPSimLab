@@ -168,34 +168,44 @@ def test_boolean_config_fields_require_bool(scenario_builders, field):
 
 
 @pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
-def test_non_finite_market_return_rejected(scenario_builders, value):
+def test_non_finite_constant_inflation_rejected(scenario_builders, value):
+    # Per-statistic checks moved to saved-file and adjustment validation; inflation is still checked here.
     inputs = _valid_inputs(scenario_builders)
-    inputs["sim_config"].eq_mean = value
+    inputs["sim_config"].market_period_selection["statistics"]["inflation"]["geometric_mean"] = value
 
     with pytest.raises(SimulationValidationError, match="must be finite"):
         _validate(inputs)
 
 
+def test_inflation_multiplier_must_be_positive(scenario_builders):
+    inputs = _valid_inputs(scenario_builders)
+    inputs["sim_config"].market_period_selection["statistics"]["inflation"]["geometric_mean"] = -100.0
+
+    with pytest.raises(SimulationValidationError, match="Inflation multiplier"):
+        _validate(inputs)
+
+
+def test_market_period_selection_must_be_a_dictionary(scenario_builders):
+    inputs = _valid_inputs(scenario_builders)
+    inputs["sim_config"].market_period_selection = None
+
+    with pytest.raises(SimulationValidationError, match="Market period selection"):
+        _validate(inputs)
+
+
 def test_negative_expected_return_is_valid(scenario_builders):
     inputs = _valid_inputs(scenario_builders)
-    inputs["sim_config"].eq_mean = -0.25
+    inputs["sim_config"].market_period_selection["statistics"]["equities"]["geometric_mean"] = -25.0
 
     _validate(inputs)
 
 
 def test_negative_inflation_is_valid(scenario_builders):
     inputs = _valid_inputs(scenario_builders)
-    inputs["sim_config"].inflation_rate = -0.05
+    inputs["sim_config"].market_period_selection["statistics"]["inflation"]["geometric_mean"] = -5.0
+    inputs["sim_config"].inflation_delta = -0.01
 
     _validate(inputs)
-
-
-def test_negative_standard_deviation_rejected(scenario_builders):
-    inputs = _valid_inputs(scenario_builders)
-    inputs["sim_config"].eq_std = -0.01
-
-    with pytest.raises(SimulationValidationError):
-        _validate(inputs)
 
 
 def test_zero_portfolio_is_valid(scenario_builders):

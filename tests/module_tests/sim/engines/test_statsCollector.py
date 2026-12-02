@@ -22,7 +22,7 @@ def test_compute_portfolio_statistics_basic_percentiles():
         [300, 400, 500],
     ])
 
-    stats = compute_portfolio_statistics(data, years=2, inflation_rate=0.0)
+    stats = compute_portfolio_statistics(data)
 
     # Median should be the middle row
     assert np.allclose(stats["median"], [200, 300, 400])
@@ -45,7 +45,7 @@ def test_compute_portfolio_statistics_shape_matches_years():
     years = 4
     data = np.random.rand(sims, years + 1)
 
-    stats = compute_portfolio_statistics(data, years=years, inflation_rate=0.0)
+    stats = compute_portfolio_statistics(data)
 
     for arr in stats.values():
         assert arr.shape == (years + 1,)
@@ -57,12 +57,12 @@ def test_compute_portfolio_statistics_shape_matches_years():
 
 def test_optional_stats_returns_none_when_disabled():
     data = np.random.rand(3, 4)
-    result = optional_stats(data, years=3, inflation_rate=0.0, enabled=False)
+    result = optional_stats(data, enabled=False)
     assert result is None
 
 
 def test_optional_stats_returns_none_when_results_missing():
-    result = optional_stats(None, years=3, inflation_rate=0.0, enabled=True)
+    result = optional_stats(None, enabled=True)
     assert result is None
 
 
@@ -73,7 +73,7 @@ def test_optional_stats_returns_median_when_enabled():
         [300, 400],
     ])
 
-    result = optional_stats(data, years=1, inflation_rate=0.0, enabled=True)
+    result = optional_stats(data, enabled=True)
 
     expected_median = np.array([200, 300])
     assert np.allclose(result, expected_median)

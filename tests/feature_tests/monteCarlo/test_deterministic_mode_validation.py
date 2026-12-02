@@ -6,7 +6,7 @@ import numpy as np
 
 from src.warpsimlab.sim import run_sim_core
 from src.warpsimlab.sim.run_sim_core import simulate_yearly_portfolios
-from src.warpsimlab.sim.engines.monteCarloEngine import generate_market_path
+from src.warpsimlab.sim.engines.monteCarloEngine import generate_market_path, prepare_market_path_sampling
 from tests.feature_tests.monteCarlo.helpers_validation import (
     assert_all_paths_identical,
     install_minimal_core_engine_mocks,
@@ -17,15 +17,13 @@ from tests.feature_tests.monteCarlo.helpers_validation import (
 
 def test_generate_market_path_returns_constant_means_when_monte_carlo_is_off():
     run_context = RunContext()
+    # Default geometric means: 7% equities, 3% bonds, 2% cash and 5% real estate.
     sim_config = make_sim_config(
         results_mode="summary",   # anything except "risk_analysis"
         sim_type="portfolio_sim",
         years_to_simulate=5,
-        eq_mean=0.07,
-        bd_mean=0.03,
-        cs_mean=0.02,
-        re_mean=0.05,
     )
+    prepare_market_path_sampling(sim_config, run_context=run_context)
 
     path = generate_market_path(sim_config, years_to_simulate=5, run_context=run_context)
 

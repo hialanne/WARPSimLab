@@ -6,6 +6,7 @@ from src.warpsimlab.sim.simulationObject import SimulationConfig
 from src.warpsimlab.dataClasses.person import Person
 from src.warpsimlab.dataClasses.portfolio import Portfolio
 from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
+from tests.architectural_helpers import make_market_period_selection
 
 
 @pytest.fixture
@@ -27,7 +28,7 @@ def make_case(tmp_path):
         *,
         start_year=2025,
         years_to_simulate=5,
-        inflation_rate=0.02,
+        inflation=2.0,
         num_sims=1,
         inflation_mode="nominal",
         results_mode="fill",
@@ -56,17 +57,12 @@ def make_case(tmp_path):
         retirement_withdraw_mode="Off",
         retirement_withdraw_pct=4.0,
         retirement_withdraw_dollars=0.0,
-        eq_mean=0.05,
-        bd_mean=0.02,
-        cs_mean=0.01,
-        eq_std=0.0,
-        bd_std=0.0,
-        cs_std=0.0,
-        re_mean=0.03,
-        re_std=0.0,
+        equities=5.0,
+        bonds=2.0,
+        cash=1.0,
+        real_estate=3.0,
+        standard_deviations=None,
         post_tax_equity_dividend_yield=0.015,
-        post_tax_bond_interest_yield=0.02,
-        post_tax_cash_interest_yield=0.01,
         husband_age=60,
         husband_retire_age=65,
         husband_income=100_000.0,
@@ -168,7 +164,6 @@ def make_case(tmp_path):
         sim_config = SimulationConfig(
             start_year=start_year,
             years_to_simulate=years_to_simulate,
-            inflation_rate=inflation_rate,
             num_sims=num_sims,
             fund_expense=fund_expense,
             use_fund_expenses=use_fund_expenses,
@@ -181,23 +176,15 @@ def make_case(tmp_path):
             calculate_state_taxes=calculate_state_taxes,
             state_of_residence=state_of_residence,
             second_person_enabled=second_person_enabled,
-            eq_mean=eq_mean,
-            bd_mean=bd_mean,
-            cs_mean=cs_mean,
-            eq_std=eq_std,
-            bd_std=bd_std,
-            cs_std=cs_std,
+            market_period_selection=make_market_period_selection(equities=equities, bonds=bonds, cash=cash, real_estate=real_estate,
+                                                                 inflation=inflation, standard_deviations=standard_deviations),
             post_tax_equity_dividend_yield=post_tax_equity_dividend_yield,
-            post_tax_bond_interest_yield=post_tax_bond_interest_yield,
-            post_tax_cash_interest_yield=post_tax_cash_interest_yield,
             sim_type=sim_type,
             sim_initial_allocation_mode=sim_initial_allocation_mode,
             annotate_plots=annotate_plots,
             constant_y_plots=constant_y_plots,
             rebalance_every_year=rebalance_every_year,
             include_realestate=include_realestate,
-            re_mean=re_mean,
-            re_std=re_std,
             output_csv="None",
             csv_output_dir=str(tmp_path),
             retirement_withdraw_mode=retirement_withdraw_mode,
@@ -216,8 +203,6 @@ def make_case(tmp_path):
             user_annotation_strings=[],
             
         )
-        sim_config.return_correlation_matrix = np.eye(4)
-
         return husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config
 
     return _make_case

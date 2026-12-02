@@ -51,7 +51,6 @@ def test_core_owns_one_advancing_rng_and_prepares_once(monkeypatch, correlated):
     monkeypatch.setattr(monteCarloEngine, "prepare_market_path_sampling", prepare)
     monkeypatch.setattr(monteCarloEngine, "generate_market_path", generate)
     count_preparation(monteCarloEngine, "build_covariance_matrix")
-    count_preparation(monteCarloEngine, "build_covariance_factor")
     count_preparation(taxEngine, "prepare_tax_run_context")
     count_preparation(medicareEngine, "prepare_medicare_run_context")
     first, first_run = run_pipeline(**case, return_run_context=True)
@@ -67,17 +66,19 @@ def test_core_owns_one_advancing_rng_and_prepares_once(monkeypatch, correlated):
     assert counts["prepare_tax_run_context"] == 2
     assert counts["prepare_medicare_run_context"] == 2
     assert counts["build_covariance_matrix"] == 2 * correlated
-    assert counts["build_covariance_factor"] == 2 * correlated
     years = case["sim_config"].years_to_simulate
+    # One vectorized equities/bonds/cash draw per path; real estate is not sampled.
+    assert len(normal_calls) == 2 * path_count
     if correlated:
-        assert len(normal_calls) == 2 * path_count
-        assert all(args == () and kwargs == {"size": (years, 4)} for _, args, kwargs in normal_calls)
+        assert all(args == () and kwargs == {"size": (years, 3)} for _, args, kwargs in normal_calls)
     else:
-        config = case["sim_config"]
-        expected = [(config.eq_mean, config.eq_std, years), (config.bd_mean, config.bd_std, years),
-            (config.cs_mean, config.cs_std, years), (config.re_mean, config.re_std, years)]
-        assert [args for _, args, _ in normal_calls] == expected * (2 * path_count)
-        assert all(kwargs == {} for _, _, kwargs in normal_calls)
+        for _, args, kwargs in normal_calls:
+            assert args == ()
+            assert kwargs.keys() == {"loc", "scale", "size"}
+            assert kwargs["size"] == (years, 3)
+            # Execution-case arithmetic means and sample deviations, as decimal fractions.
+            np.testing.assert_array_equal(kwargs["loc"], [0.07, 0.03, 0.01])
+            np.testing.assert_array_equal(kwargs["scale"], [0.14, 0.04, 0.005])
     assert first.keys() == second.keys()
     for key in first:
         if key == "portfolio_plot_data":
@@ -109,9 +110,7 @@ def test_secondary_cores_have_independent_contexts(monkeypatch):
 
 
 def test_allocation_and_normalized_yields_keep_configuration_independent(monkeypatch):
-    case = make_execution_case(sim_initial_allocation_mode="original-allocation",
-        post_tax_equity_dividend_yield=-0.01, post_tax_bond_interest_yield=0.04,
-        post_tax_cash_interest_yield=-0.02)
+    case = make_execution_case(sim_initial_allocation_mode="original-allocation", post_tax_equity_dividend_yield=-0.01)
     config = case["sim_config"]
     initial = deepcopy(vars(config))
     initialized = []
@@ -136,13 +135,12 @@ def test_allocation_and_normalized_yields_keep_configuration_independent(monkeyp
     assert any(context is first for context, _ in initialized)
     assert any(context is second for context, _ in initialized)
     assert len({id(portfolio) for _, portfolio in initialized}) == len(initialized)
+    # Bond and cash interest now derive from realized returns; only the dividend yield is normalized.
     for run in (first, second):
         assert run.post_tax_equity_dividend_yield_normalized == 0.0
-        assert run.post_tax_bond_interest_yield_normalized == 0.04
-        assert run.post_tax_cash_interest_yield_normalized == 0.0
-    first.post_tax_bond_interest_yield_normalized = 0.99
-    assert second.post_tax_bond_interest_yield_normalized == 0.04
-    assert config.post_tax_bond_interest_yield == 0.04
+    first.post_tax_equity_dividend_yield_normalized = 0.99
+    assert second.post_tax_equity_dividend_yield_normalized == 0.0
+    assert config.post_tax_equity_dividend_yield == -0.01
 
 
 def test_standalone_market_preparation_returns_explicit_context_and_report_seed():

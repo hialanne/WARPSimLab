@@ -107,8 +107,8 @@ def historical_inputs(monkeypatch):
         loads["inflation"] += 1
         return inflation
 
-    monkeypatch.setattr(monteCarloEngine, "load_historical_asset_returns_csv", load_returns)
-    monkeypatch.setattr(monteCarloEngine, "load_historical_inflation_csv", load_inflation)
+    monkeypatch.setattr(monteCarloEngine, "load_historical_asset_returns_json", load_returns)
+    monkeypatch.setattr(monteCarloEngine, "load_historical_inflation_json", load_inflation)
     return returns, inflation, loads
 
 

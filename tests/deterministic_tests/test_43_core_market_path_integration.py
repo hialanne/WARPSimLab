@@ -114,7 +114,6 @@ def test_core_requests_one_market_path_per_simulation(
 
     requested_indices = []
 
-    monkeypatch.setattr(monteCarloEngine, 'prepare_market_path_sampling', lambda sim_config, run_context=None: None)
 
     def fake_generate_market_path(sim_config, years_to_simulate, sim_index=None, run_context=None):
         requested_indices.append(sim_index)
@@ -155,7 +154,6 @@ def test_different_market_paths_produce_different_simulation_rows(
         years_to_simulate=2,
     )
 
-    monkeypatch.setattr(monteCarloEngine, 'prepare_market_path_sampling', lambda sim_config, run_context=None: None)
 
     paths = {
         0: make_path(
@@ -226,7 +224,6 @@ def test_market_path_year_zero_value_is_not_applied(
         years_to_simulate=2,
     )
 
-    monkeypatch.setattr(monteCarloEngine, 'prepare_market_path_sampling', lambda sim_config, run_context=None: None)
 
     def fake_generate_market_path(sim_config, years_to_simulate, sim_index=None, run_context=None):
         return {
@@ -272,7 +269,6 @@ def test_market_path_uses_correct_asset_return_indices(
         years_to_simulate=2,
     )
 
-    monkeypatch.setattr(monteCarloEngine, 'prepare_market_path_sampling', lambda sim_config, run_context=None: None)
 
     def fake_generate_market_path(sim_config, years_to_simulate, sim_index=None, run_context=None):
         return make_path(
@@ -338,6 +334,8 @@ def install_historical_preparation(
     number_of_windows,
 ):
     def fake_prepare_market_path_sampling(sim_config, run_context=None):
+        # Production also prepares the configured constant inflation in every mode.
+        run_context.constant_inflation_rate = sim_config.market_period_selection["statistics"]["inflation"]["geometric_mean"] / 100.0
         run_context.hist_num_windows = number_of_windows
 
         run_context.hist_years = np.array([2000, 2001, 2002, 2003, 2004], dtype=int)
@@ -478,7 +476,6 @@ def test_nonhistorical_mode_uses_default_historical_metadata(
         risk_analysis_mode="monte_carlo",
     )
 
-    monkeypatch.setattr(monteCarloEngine, 'prepare_market_path_sampling', lambda sim_config, run_context=None: None)
 
     monkeypatch.setattr(
         monteCarloEngine,

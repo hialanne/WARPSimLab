@@ -7,7 +7,7 @@ import pytest
 
 from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.sim.simulation import run_pipeline
-from tests.architectural_helpers import make_person, make_portfolio, make_simulation
+from tests.architectural_helpers import make_person, make_portfolio, make_simulation, make_market_period_selection
 from tests.invariant_helpers import assert_money_equal
 
 
@@ -25,7 +25,8 @@ def test_conversion_only_redistributes_sheltered_wealth_after_returns_and_fees(
         wife=make_person(), expenses=DynamicExpenses(),
         sim_config=make_simulation(years_to_simulate=4, always_use_expense_mode=expense_mode,
             include_realestate=True, use_fund_expenses=True, fund_expense=.005,
-            eq_mean=annual_return, bd_mean=annual_return, cs_mean=annual_return, re_mean=annual_return),
+            market_period_selection=make_market_period_selection(equities=annual_return * 100.0, bonds=annual_return * 100.0,
+                                                                 cash=annual_return * 100.0, real_estate=annual_return * 100.0)),
     )
     converted_case = copy.deepcopy(case)
     converted_case["sim_config"].roth_flows = [dict(name="Internal transfer", owner="husband",

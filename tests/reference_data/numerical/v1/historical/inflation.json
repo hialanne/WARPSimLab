@@ -1,0 +1,52 @@
+{
+ "metadata": {
+  "title": "Synthetic numerical-reference inflation",
+  "description": "Lossless JSON conversion of inflation.csv for the JSON historical loaders. Synthetic percentages, not market data.",
+  "units": "percent",
+  "first_year": 2000,
+  "last_year": 2009,
+  "observations": 10
+ },
+ "data": [
+  [
+   2000,
+   2.0
+  ],
+  [
+   2001,
+   8.0
+  ],
+  [
+   2002,
+   -1.0
+  ],
+  [
+   2003,
+   3.0
+  ],
+  [
+   2004,
+   4.0
+  ],
+  [
+   2005,
+   1.0
+  ],
+  [
+   2006,
+   6.0
+  ],
+  [
+   2007,
+   2.0
+  ],
+  [
+   2008,
+   3.0
+  ],
+  [
+   2009,
+   0.0
+  ]
+ ]
+}

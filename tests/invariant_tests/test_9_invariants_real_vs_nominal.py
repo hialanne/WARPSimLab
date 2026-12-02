@@ -7,14 +7,14 @@ def test_real_plot_mode_deflates_total_assets_relative_to_nominal(make_case):
     nominal_core, nominal_cfg = run_case(
         make_case,
         inflation_mode="nominal",
-        inflation_rate=0.03,
+        inflation=3.0,
         years_to_simulate=5,
     )
 
     real_core, real_cfg = run_case(
         make_case,
         inflation_mode="real",
-        inflation_rate=0.03,
+        inflation=3.0,
         years_to_simulate=5,
     )
 
@@ -29,14 +29,14 @@ def test_real_plot_mode_deflates_pre_and_post_tax_assets_relative_to_nominal(mak
     nominal_core, nominal_cfg = run_case(
         make_case,
         inflation_mode="nominal",
-        inflation_rate=0.03,
+        inflation=3.0,
         years_to_simulate=5,
     )
 
     real_core, real_cfg = run_case(
         make_case,
         inflation_mode="real",
-        inflation_rate=0.03,
+        inflation=3.0,
         years_to_simulate=5,
     )
 
@@ -57,14 +57,14 @@ def test_zero_inflation_makes_real_and_nominal_match_for_deflated_series(make_ca
     nominal_core, nominal_cfg = run_case(
         make_case,
         inflation_mode="nominal",
-        inflation_rate=0.0,
+        inflation=0.0,
         years_to_simulate=5,
     )
 
     real_core, real_cfg = run_case(
         make_case,
         inflation_mode="real",
-        inflation_rate=0.0,
+        inflation=0.0,
         years_to_simulate=5,
     )
 

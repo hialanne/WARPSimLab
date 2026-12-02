@@ -34,12 +34,7 @@ def test_total_assets_with_fund_expenses_disabled_are_at_least_as_high(make_case
         use_fund_expenses=True,
         fund_expense=0.02,
         years_to_simulate=5,
-        eq_mean=0.05,
-        bd_mean=0.02,
-        cs_mean=0.01,
-        eq_std=0.0,
-        bd_std=0.0,
-        cs_std=0.0,
+        equities=5.0, bonds=2.0, cash=1.0,
     )
 
     core_off, cfg_off = run_case(
@@ -47,12 +42,7 @@ def test_total_assets_with_fund_expenses_disabled_are_at_least_as_high(make_case
         use_fund_expenses=False,
         fund_expense=0.02,
         years_to_simulate=5,
-        eq_mean=0.05,
-        bd_mean=0.02,
-        cs_mean=0.01,
-        eq_std=0.0,
-        bd_std=0.0,
-        cs_std=0.0,
+        equities=5.0, bonds=2.0, cash=1.0,
     )
 
     assert np.all(core_off["total_assets"] >= core_on["total_assets"] - EPS)

@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from tests.architectural_helpers import make_market_period_selection
 
 
 @pytest.mark.parametrize("adjustment_mode,adjustment_pct,third_year", [
@@ -14,7 +15,7 @@ def test_delayed_special_income_escalation_and_tax_cashflow(
 ):
     result = run_financial_case(
         husband=dict(age=60, retire_age=60, pension=50_000, pension_age=60),
-        years_to_simulate=4, inflation_rate=.10, inflation_mode=dollar_mode,
+        years_to_simulate=4, market_period_selection=make_market_period_selection(inflation=10.0), inflation_mode=dollar_mode,
         calculate_income_taxes=True, calculate_payroll_taxes=True,
         calculate_state_taxes=True, state_of_residence="CO",
         special_income_streams=[dict(name="Delayed payment", owner="husband", amount=10_000,

@@ -7,6 +7,7 @@ import json
 from unittest.mock import Mock
 import pytest
 from src.warpsimlab.gui.gui_io import PortfolioSimulatorGUI_IOMixin
+from src.warpsimlab.utils.market_statistics import MarketStatistics
 
 
 @pytest.mark.parametrize("metadata", ["invalid", {}, {"file_type": "financial_data", "schema_version": 0},
@@ -19,10 +20,12 @@ def test_invalid_financial_metadata_is_rejected(metadata):
 
 
 def test_legacy_and_supported_financial_metadata():
+    # Files without metadata report schema 0; schemas 1-3 are supported.
     gui = PortfolioSimulatorGUI_IOMixin()
-    assert gui._validate_financial_data_metadata({}) is True
-    assert gui._validate_financial_data_metadata({"WARPSIMLAB_METADATA": {
-        "file_type": "financial_data", "schema_version": 2}}) is False
+    assert gui._validate_financial_data_metadata({}) == 0
+    for version in (1, 2, 3):
+        assert gui._validate_financial_data_metadata({"WARPSIMLAB_METADATA": {
+            "file_type": "financial_data", "schema_version": version}}) == version
 
 
 @pytest.mark.parametrize("couple", [False, True])
@@ -49,6 +52,8 @@ def test_load_financial_file_populates_health_assets_and_expenses(tmp_path, monk
     gui._load_from_json(path)
     error.assert_not_called()
     info.assert_called_once()
+    # Legacy schema 2 files adopt the current default historical assumptions with zero adjustments.
+    assert gui.market_period_selection == gui.market_statistics.calculate_effective_statistics("25_year_data")
     assert gui.husband.age == 64
     assert gui.husband.modeled_death_age == 90
     assert gui.husband.medicare_annual_cost == 4000
@@ -69,9 +74,11 @@ def _make_dummy_gui(tmp_path: Path):
         pass
 
     gui = DummyGUI()
-    gui = DummyGUI()
     gui._get_recent_data_dirs_file = lambda: tmp_path / "recent.json"
+    gui._clear_editor_frame = lambda: True
     gui.warpsimlab_version = "4.3.0"
+    gui.market_statistics = MarketStatistics()
+    gui.market_period_selection = gui.market_statistics.calculate_effective_statistics("50_year_data", {"equities": -1.0})
 
     # Minimal people
     gui.husband = SimpleNamespace(
@@ -388,8 +395,9 @@ def test_save_values_to_json_writes_expected_keys(monkeypatch, tmp_path):
     data = captured["data"]
 
     assert data["WARPSIMLAB_METADATA"]["file_type"] == "financial_data"
-    assert data["WARPSIMLAB_METADATA"]["schema_version"] == 2
+    assert data["WARPSIMLAB_METADATA"]["schema_version"] == 3
     assert data["WARPSIMLAB_METADATA"]["warpsimlab_version"] == "4.3.0"
+    assert data["MARKET_PERIOD_SELECTION"] == gui.market_period_selection
 
     # A few representative keys
     assert "DEFAULT_HUSBAND_AGE" in data

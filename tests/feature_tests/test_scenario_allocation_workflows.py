@@ -30,7 +30,7 @@ def allocation_session(tmp_path, rebalance=True, amounts=(334, 333, 333)):
     manager.build_snapshots_from_truth()
     stocks, bonds, cash = mod.compute_portfolio_percentages(state.baseline_portfolio_snapshots)
     values = SimpleNamespace(husband_ret_age=65, husband_ss_age=67, wife_ret_age=65, wife_ss_age=67,
-        inflation=gui.inflation, fund_expense=gui.simulation_settings["fund_expense"],
+        inflation_adjustment=0.0, fund_expense=gui.simulation_settings["fund_expense"],
         stocks=stocks, bonds=bonds, cash=cash, dynamic_value=100,
         calculate_real_dollars=False, enable_annotations=False)
     manager.apply_control_values(values)
@@ -121,8 +121,8 @@ def test_normal_and_unchanged_explorer_historical_windows_match(tmp_path, monkey
     returns = dict(years=years, eq=np.array([-0.4, 0.2, 0.1, -0.1, 0.3, 0.04, -0.2, 0.1, 0.05, 0.02]),
                    bd=np.linspace(-0.03, 0.05, 10), cs=np.linspace(0, 0.02, 10), re=np.zeros(10))
     inflation = dict(years=years.copy(), inflation=np.full(10, 0.025))
-    monkeypatch.setattr(monteCarloEngine, "load_historical_asset_returns_csv", lambda filename: returns)
-    monkeypatch.setattr(monteCarloEngine, "load_historical_inflation_csv", lambda filename: inflation)
+    monkeypatch.setattr(monteCarloEngine, "load_historical_asset_returns_json", lambda filename: returns)
+    monkeypatch.setattr(monteCarloEngine, "load_historical_inflation_json", lambda filename: inflation)
     gui.simulation_controls.update(results_mode="risk_analysis", risk_analysis_mode="historical_windows",
         inflation_mode="nominal", calculate_simulated_shortfall_rate=True)
     gui.expensesDict = DynamicExpenses()

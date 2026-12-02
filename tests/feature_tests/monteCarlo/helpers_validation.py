@@ -8,22 +8,24 @@ import numpy as np
 
 from src.warpsimlab.sim.simulationObject import SimulationConfig
 from src.warpsimlab.sim.engines import monteCarloEngine
+from tests.architectural_helpers import LEGACY_DEFAULT_CORRELATIONS, make_market_period_selection
 
 
-ASSET_ORDER = ("eq", "bd", "cs", "re")
+# Monte Carlo samples equities, bonds and cash; real estate is excluded from risk simulations.
+ASSET_ORDER = ("eq", "bd", "cs")
+SAMPLED_SERIES = ("equities", "bonds", "cash")
 
 
 def make_sim_config(**overrides):
     """
-    Build a SimulationConfig config with decimal return assumptions.
-    Example:
-      0.07 == 7%
-      0.15 == 15% std dev
+    Build a SimulationConfig with market assumptions in percent (7.0 == 7%).
     """
     cfg = SimulationConfig(
         start_year=2025,
         years_to_simulate=30,
-        inflation_rate=0.02,
+        market_period_selection=make_market_period_selection(
+            equities=7.0, bonds=3.0, cash=2.0, real_estate=5.0, inflation=2.0, correlation_matrix=LEGACY_DEFAULT_CORRELATIONS,
+            standard_deviations={"equities": 15.0, "bonds": 6.0, "cash": 1.0, "real_estate": 12.0}),
         num_sims=1000,
         fund_expense=0.0,
         use_fund_expenses=False,
@@ -36,12 +38,6 @@ def make_sim_config(**overrides):
         calculate_state_taxes=False,
         state_of_residence="CA",
         second_person_enabled=False,
-        eq_mean=0.07,
-        bd_mean=0.03,
-        cs_mean=0.02,
-        eq_std=0.15,
-        bd_std=0.06,
-        cs_std=0.01,
         sim_type="portfolio_sim",
         sim_initial_allocation_mode="none",
         custom_stock=60.0,
@@ -51,8 +47,6 @@ def make_sim_config(**overrides):
         constant_y_plots=False,
         rebalance_every_year=False,
         include_realestate=True,
-        re_mean=0.05,
-        re_std=0.12,
         output_csv="None",
         csv_output_dir=None,
         retirement_withdraw_mode="None",
@@ -67,7 +61,6 @@ def make_sim_config(**overrides):
         overlay_retirement_age=False,
         use_snapshot_annotations=False,
         user_annotation_strings=[],
-        
     )
 
     for key, value in overrides.items():
@@ -77,27 +70,20 @@ def make_sim_config(**overrides):
 
 
 def target_means_vector(sim_config):
-    return np.array(
-        [
-            sim_config.eq_mean,
-            sim_config.bd_mean,
-            sim_config.cs_mean,
-            sim_config.re_mean,
-        ],
-        dtype=float,
-    )
+    """Monte Carlo targets the arithmetic means, as decimal fractions."""
+    statistics = sim_config.market_period_selection["statistics"]
+    means = []
+    for series in SAMPLED_SERIES:
+        means.append(statistics[series]["arithmetic_mean"] / 100.0)
+    return np.array(means, dtype=float)
 
 
 def target_stds_vector(sim_config):
-    return np.array(
-        [
-            sim_config.eq_std,
-            sim_config.bd_std,
-            sim_config.cs_std,
-            sim_config.re_std,
-        ],
-        dtype=float,
-    )
+    statistics = sim_config.market_period_selection["statistics"]
+    deviations = []
+    for series in SAMPLED_SERIES:
+        deviations.append(statistics[series]["standard_deviation"] / 100.0)
+    return np.array(deviations, dtype=float)
 
 
 def target_corr_matrix(sim_config):
@@ -105,15 +91,20 @@ def target_corr_matrix(sim_config):
         sim_config.risk_analysis_mode == "monte_carlo"
         and bool(getattr(sim_config, "use_correlated_returns", True))
     )
-    if use_correlated:
-        return np.asarray(sim_config.return_correlation_matrix, dtype=float)
-    return np.eye(4, dtype=float)
+    if not use_correlated:
+        return np.eye(len(SAMPLED_SERIES), dtype=float)
+    correlation = sim_config.market_period_selection["correlation"]
+    indices = []
+    for series in SAMPLED_SERIES:
+        indices.append(correlation["series_order"].index(series))
+    matrix = np.asarray(correlation["matrix"], dtype=float)
+    return matrix[np.ix_(indices, indices)]
 
 
 def sample_many_return_vectors(sim_config, sample_size, seed=12345):
     """
-    Return shape: (sample_size, 4)
-    Asset order: [equity, bonds, cash, real_estate]
+    Return shape: (sample_size, 3)
+    Asset order: [equity, bonds, cash]
     """
     run_context = RunContext()
     if sim_config.risk_analysis_mode != "monte_carlo":

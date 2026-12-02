@@ -10,7 +10,7 @@ from src.warpsimlab.gui import gui_run
 from src.warpsimlab.gui.scenario import gui_scenarioState as scenario
 from src.warpsimlab.sim.engines import monteCarloEngine, portfolioEngine
 from src.warpsimlab.sim.simulation import run_pipeline
-from tests.architectural_helpers import assert_tree_equal, public_input_tree
+from tests.architectural_helpers import assert_tree_equal, public_input_tree, make_market_period_selection
 from tests.feature_tests.workflow_helpers import make_gui
 from tests.module_tests.gui.scenario.test_scenario_allocation_redesign import BUCKETS, asset_values, mixed_household
 
@@ -34,7 +34,7 @@ def starting_session(tmp_path, mode, rebalance, ui_mode="Advanced", couple=True)
     manager.build_snapshots_from_truth()
     stocks, bonds, cash = scenario.compute_portfolio_percentages(state.portfolio_snapshots)
     values = SimpleNamespace(husband_ret_age=gui.husband.retire_age, husband_ss_age=gui.husband.ss_age,
-        wife_ret_age=gui.wife.retire_age, wife_ss_age=gui.wife.ss_age, inflation=gui.inflation,
+        wife_ret_age=gui.wife.retire_age, wife_ss_age=gui.wife.ss_age, inflation_adjustment=0.0,
         fund_expense=gui.simulation_settings["fund_expense"], stocks=stocks, bonds=bonds, cash=cash,
         dynamic_value=100, calculate_real_dollars=False, enable_annotations=False)
     manager.apply_control_values(values)
@@ -159,8 +159,8 @@ def test_actual_gui_historical_results_match_explorer(tmp_path, monkeypatch, mod
     returns = dict(years=years, eq=np.array([-.4, .2, .1, -.1, .3, .04, -.2, .1, .05, .02]),
         bd=np.linspace(-.03, .05, 10), cs=np.linspace(0, .02, 10), re=np.zeros(10))
     inflation = dict(years=years.copy(), inflation=np.full(10, .025))
-    monkeypatch.setattr(monteCarloEngine, "load_historical_asset_returns_csv", lambda filename: returns)
-    monkeypatch.setattr(monteCarloEngine, "load_historical_inflation_csv", lambda filename: inflation)
+    monkeypatch.setattr(monteCarloEngine, "load_historical_asset_returns_json", lambda filename: returns)
+    monkeypatch.setattr(monteCarloEngine, "load_historical_inflation_json", lambda filename: inflation)
     gui.simulation_controls.update(results_mode="risk_analysis", risk_analysis_mode="historical_windows",
         inflation_mode="nominal", calculate_simulated_shortfall_rate=True)
     normal = []
@@ -227,7 +227,8 @@ def test_financial_core_applies_annual_rebalancing_for_every_starting_mode(tmp_p
     gui, _, state, _ = starting_session(tmp_path, mode, rebalance)
     portfolios = state.baseline_portfolio_snapshots
     config = make_simulation(second_person_enabled=True, rebalance_every_year=rebalance,
-        sim_initial_allocation_mode="original-allocation", eq_mean=.20, bd_mean=-.05, cs_mean=.01)
+        sim_initial_allocation_mode="original-allocation",
+        market_period_selection=make_market_period_selection(equities=20.0, bonds=-5.0, cash=1.0))
     created, rebalanced = [], []
     original_create, original_rebalance = portfolioEngine.create_sim_portfolio, portfolioEngine.rebalance
 

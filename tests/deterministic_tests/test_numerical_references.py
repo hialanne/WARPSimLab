@@ -12,8 +12,59 @@ from tests.numerical_reference_scenarios import CASES, DATA, activation_checks, 
 
 
 REVISED_CASES = ("s1_single", "s2_married_nominal", "s2_married_real", "s2_married_raw",
-    "s4_correlated", "s4_uncorrelated", "s5_historical_nominal", "s5_historical_real")
+    "s5_historical_nominal", "s5_historical_real")
 ALLOCATION_DATA = DATA.parent / "allocation_redesign"
+
+MARKET_ASSUMPTIONS_CASES = ("s4_correlated", "s4_uncorrelated")
+MARKET_ASSUMPTIONS_DATA = DATA.parent / "market_assumptions_redesign"
+
+
+LEGACY_MARKET_FIELDS = ("eq_mean", "bd_mean", "cs_mean", "re_mean", "eq_std", "bd_std", "cs_std", "re_std", "inflation_rate",
+                        "return_correlation_matrix", "return_asset_order", "post_tax_bond_interest_yield",
+                        "post_tax_cash_interest_yield")
+# Bundled default datasets: the legacy CSV files were replaced by JSON datasets in 4.7.0.
+LEGACY_DEFAULT_HISTORICAL_FILES = {"us_asset_returns_1876_2025.csv": "us_asset_returns.json",
+                                   "us_inflation_1876_2025_real.csv": "us_inflation.json"}
+
+
+def _effective_market_inputs(config):
+    """Express frozen decimal market fields and current market_period_selection in the same effective terms.
+
+    Deterministic runs use the four configured returns, Monte Carlo the equities/bonds/cash means, standard
+    deviations and correlations, and constant inflation one rate. Real estate dispersion and correlations no longer
+    enter any simulation, and bond/cash interest has derived from realized returns since before v1 capture (the
+    frozen s1-s3 interest outputs are reproduced exactly), so those legacy fields have no current counterpart.
+    """
+    if "market_period_selection" in config:
+        statistics = config["market_period_selection"]["statistics"]
+        correlation = config["market_period_selection"]["correlation"]
+        returns = []
+        for series in ("equities", "bonds", "cash", "real_estate"):
+            returns.append(statistics[series]["geometric_mean"] / 100.0)
+        means = []
+        deviations = []
+        indices = []
+        for series in ("equities", "bonds", "cash"):
+            means.append(statistics[series]["arithmetic_mean"] / 100.0)
+            deviations.append(statistics[series]["standard_deviation"] / 100.0)
+            indices.append(correlation["series_order"].index(series))
+        matrix = correlation["matrix"]
+        inflation = statistics["inflation"]["geometric_mean"] / 100.0
+    else:
+        returns = [config["eq_mean"], config["bd_mean"], config["cs_mean"], config["re_mean"]]
+        means = returns[:3]
+        deviations = [config["eq_std"], config["bd_std"], config["cs_std"]]
+        indices = [0, 1, 2]
+        matrix = config["return_correlation_matrix"]
+        inflation = config["inflation_rate"]
+    correlations = []
+    for row in indices:
+        values = []
+        for column in indices:
+            values.append(matrix[row][column])
+        correlations.append(values)
+    return dict(deterministic_returns=returns, monte_carlo_means=means, monte_carlo_standard_deviations=deviations,
+                monte_carlo_correlations=correlations, constant_inflation=inflation)
 
 
 def _without_legacy_allocation_defaults(value, portfolio_inputs=None):
@@ -23,9 +74,19 @@ def _without_legacy_allocation_defaults(value, portfolio_inputs=None):
         portfolio_inputs = {key: source.get(key) for key in ("husband_portfolio", "wife_portfolio")}
     if isinstance(value, dict):
         projected = {}
-        is_config = {"years_to_simulate", "inflation_rate", "results_mode"} <= value.keys()
+        is_config = {"years_to_simulate", "results_mode", "inflation_mode"} <= value.keys()
+        if is_config:
+            projected["effective_market_inputs"] = _effective_market_inputs(value)
         for key, item in value.items():
-            if key in {"household_eq_target", "household_bd_target", "household_cs_target"}:
+            if is_config and (key in LEGACY_MARKET_FIELDS or key == "market_period_selection"):
+                continue
+            if key == "historical_data_multiplier":
+                # Removed with the market assumptions redesign; frozen sessions used only the neutral value.
+                assert item == 100.0, f"Unexpected frozen historical data multiplier: {item}"
+            elif key in {"annotation_strings", "scenario_explorer_annotations"}:
+                # Plot annotation text is presentation, not a financial input; its inflation wording changed.
+                pass
+            elif key in {"household_eq_target", "household_bd_target", "household_cs_target"}:
                 assert item is None, f"Unexpected prepared allocation in frozen inputs: {key}={item}"
             elif key == "qcd_settings":
                 for owner in ("husband", "wife"):
@@ -41,7 +102,8 @@ def _without_legacy_allocation_defaults(value, portfolio_inputs=None):
                     "none", "dont-rebalance", "maintain-current-allocation"}:
                 projected[key] = "original-allocation"
             elif key in {"historical_asset_returns_file", "historical_inflation_file"} and isinstance(item, str):
-                projected[key] = item.replace("\\", "/")
+                # The synthetic v1 CSV inputs have lossless JSON copies for the JSON historical loaders.
+                projected[key] = LEGACY_DEFAULT_HISTORICAL_FILES.get(item, item).replace("\\", "/").replace(".csv", ".json")
             else:
                 projected[key] = _without_legacy_allocation_defaults(item, portfolio_inputs)
         return projected
@@ -82,16 +144,43 @@ def test_complete_core_matches_accepted_reference(name, manifest, current_result
     checks = activation_checks(name, actual)
     assert all(checks.values()), f"{name}: inactive mechanisms: {[k for k, v in checks.items() if not v]}"
     assert checks == entry["activation"], f"{name}: activation contract changed"
-    directory = DATA
-    if name in REVISED_CASES:
-        directory = ALLOCATION_DATA
+    if name in MARKET_ASSUMPTIONS_CASES:
+        market_manifest = read_json(MARKET_ASSUMPTIONS_DATA / "manifest.json")
 
-    expected = load_reference(directory, name, entry)
-    # Extend only the new disabled-QCD schema; every approved numerical leaf remains unchanged.
-    for owner in ("husband", "wife"):
-        expected["qcd_" + owner] = np.zeros_like(expected["rmd_" + owner])
-        expected["qcd_rmd_offset_" + owner] = np.zeros_like(expected["rmd_" + owner])
-        expected["taxable_rmd_" + owner] = expected["rmd_" + owner].copy()
+        assert market_manifest["format_version"] == 1
+        assert market_manifest["comparison"] == dict(atol=ATOL, rtol=RTOL)
+        assert set(market_manifest["cases"]) == set(MARKET_ASSUMPTIONS_CASES)
+
+        market_inputs = read_json(MARKET_ASSUMPTIONS_DATA / "inputs" / f"{name}.json")
+        assert inputs == market_inputs, name
+
+        market_entry = market_manifest["cases"][name]
+
+        for field in ("activation", "start_year", "requested_years", "boundary",
+                      "path_count", "retained_year_count"):
+            assert market_entry[field] == entry[field], f"{name}: {field} changed"
+
+        entry = market_entry
+        expected = load_reference(MARKET_ASSUMPTIONS_DATA, name, entry)
+
+    else:
+        directory = DATA
+        if name in REVISED_CASES:
+            directory = ALLOCATION_DATA
+
+        expected = load_reference(directory, name, entry)
+
+        # Extend the legacy references with the disabled-QCD schema.
+        for owner in ("husband", "wife"):
+            expected["qcd_" + owner] = np.zeros_like(expected["rmd_" + owner])
+            expected["qcd_rmd_offset_" + owner] = np.zeros_like(expected["rmd_" + owner])
+            expected["taxable_rmd_" + owner] = expected["rmd_" + owner].copy()
+
+    if name.startswith("s5_"):
+        # Real estate is now excluded from Historical Windows (4.7.0). The approved s5 real estate values never fed
+        # any other result, so the accepted total excludes exactly that column; all other fields remain approved.
+        expected["total_assets"] = expected["total_assets"] - expected["real_estate"]
+        expected["real_estate"] = np.zeros_like(expected["real_estate"])
 
     assert actual["total_assets"].shape == (entry["path_count"], entry["retained_year_count"])
     compare_core(actual, expected, case=name, start_year=entry["start_year"],

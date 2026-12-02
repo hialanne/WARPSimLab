@@ -15,7 +15,6 @@ class DummySimConfig:
     num_sims: int = 25
     results_mode: str = "risk_analysis"
     risk_analysis_mode: str = "monte_carlo"
-    inflation_rate: float = 0.0
     include_realestate: bool = True
 
     overlay_tax_impacts: bool = False
@@ -318,12 +317,12 @@ def test_build_portfolio_plot_data_sub_categories_include_realestate_true(monkey
 
     captured = {"percentiles_args": None, "optional_calls": [], "ppd_kwargs": None}
 
-    def fake_compute_portfolio_statistics(total_assets, years, inflation_rate):
-        captured["percentiles_args"] = (total_assets, years, inflation_rate)
+    def fake_compute_portfolio_statistics(total_assets):
+        captured["percentiles_args"] = (total_assets,)
         return {"median": [1, 2, 3, 4]}
 
-    def fake_optional_stats(arr, years, inflation_rate, *, enabled):
-        captured["optional_calls"].append((arr, years, inflation_rate, enabled))
+    def fake_optional_stats(arr):
+        captured["optional_calls"].append((arr,))
         return {"median": [9, 9, 9, 9], "src": id(arr)}
 
     @dataclass
@@ -347,9 +346,8 @@ def test_build_portfolio_plot_data_sub_categories_include_realestate_true(monkey
     ppd = mod._build_portfolio_plot_data(core, sim_config)
 
     assert np.all(ppd.years == np.arange(0, 4))
+    assert len(captured["percentiles_args"]) == 1
     assert captured["percentiles_args"][0] is core["total_assets"]
-    assert captured["percentiles_args"][1] == 3
-    assert captured["percentiles_args"][2] == sim_config.inflation_rate
 
     assert len(captured["optional_calls"]) == 3
     assert captured["optional_calls"][0][0] is core["cash"]
@@ -374,7 +372,7 @@ def test_build_portfolio_plot_data_sub_categories_include_realestate_false_sets_
     def fake_compute_portfolio_statistics(*args, **kwargs):
         return {"median": [0, 0, 0, 0]}
 
-    def fake_optional_stats(arr, years, inflation_rate, *, enabled):
+    def fake_optional_stats(arr):
         return {"median": [1, 1, 1, 1]}
 
     monkeypatch.setattr(mod, "compute_portfolio_statistics", fake_compute_portfolio_statistics, raising=True)
@@ -400,7 +398,7 @@ def test_build_portfolio_plot_data_pre_post_tax_realestate_optional(monkeypatch)
 
     calls = []
 
-    def fake_optional_stats(arr, years, inflation_rate, *, enabled):
+    def fake_optional_stats(arr):
         calls.append(arr)
         return {"median": [2, 2, 2, 2]}
 

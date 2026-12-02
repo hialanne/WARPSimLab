@@ -1,7 +1,7 @@
 """Path state is isolated while preserving financial initialization dependencies."""
 
 from copy import deepcopy
-from dataclasses import fields
+from dataclasses import fields, replace
 import weakref
 
 import numpy as np
@@ -12,7 +12,7 @@ from src.warpsimlab.sim.engines import diagnosticEngine, expenseEngine, incomeEn
 from src.warpsimlab.sim.engines import monteCarloEngine, rothEngine, taxEngine, withdrawalEngine
 from src.warpsimlab.sim.simulation import run_pipeline
 from src.warpsimlab.sim.simulationObject import PathContext, RunContext, SimData, SimulationConfig
-from tests.architectural_helpers import assert_tree_equal, make_execution_case
+from tests.architectural_helpers import assert_tree_equal, make_execution_case, prepare_run_context
 
 
 def config_case(**overrides):
@@ -40,8 +40,8 @@ def test_path_identity_initialization_order_and_nested_cache_isolation(monkeypat
             loads.append("inflation")
             return inflation
 
-        monkeypatch.setattr(monteCarloEngine, "load_historical_asset_returns_csv", load_returns)
-        monkeypatch.setattr(monteCarloEngine, "load_historical_inflation_csv", load_inflation)
+        monkeypatch.setattr(monteCarloEngine, "load_historical_asset_returns_json", load_returns)
+        monkeypatch.setattr(monteCarloEngine, "load_historical_inflation_json", load_inflation)
         options.update(risk_analysis_mode="historical_windows", historical_window_start_year=2001,
             historical_window_stop_year=2003, historical_window_stride=2)
     case = config_case(**options)
@@ -95,7 +95,11 @@ def test_path_identity_initialization_order_and_nested_cache_isolation(monkeypat
     assert len(wrappers) == count
     assert len({id(data) for data in wrappers}) == count
     assert len({id(data.path) for data in wrappers}) == count
-    assert all(data.config is config and data.run is run for data in wrappers)
+    # Risk analysis runs on one shared copy of the caller's config with real estate excluded (4.7.0).
+    for data in wrappers:
+        assert data.config is wrappers[0].config
+    assert wrappers[0].config == replace(config, include_realestate=False)
+    assert all(data.run is run for data in wrappers)
     assert [name for name, _ in calls] == ["tax", "income", "expense", "medicare", "roth"] * count
     for data in wrappers:
         path = data.path
@@ -121,7 +125,7 @@ def test_path_identity_initialization_order_and_nested_cache_isolation(monkeypat
 
 def test_tax_year_cache_keeps_both_filing_statuses_and_reuses_entries():
     config = config_case()["sim_config"]
-    run, first, second = RunContext(), PathContext(), PathContext()
+    run, first, second = prepare_run_context(config), PathContext(), PathContext()
     taxEngine.prepare_tax_run_context(config, run)
     for path in (first, second):
         taxEngine.initialize_tax_engine_for_simulation(config, run_context=run, path_context=path)

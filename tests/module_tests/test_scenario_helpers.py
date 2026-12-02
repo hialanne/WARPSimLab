@@ -1,7 +1,5 @@
 """Shared scenario defaults must not leak mutable inputs between tests."""
 
-import numpy as np
-
 from tests.architectural_helpers import make_simulation
 
 
@@ -13,8 +11,8 @@ def test_real_config_builder_creates_independent_mutable_defaults():
     first.report_options["columns"] = ["taxes"]
     first.special_income_streams.append({"amount": 1_000})
     first.roth_flows.append({"amount": 2_000})
-    original_correlation = second.return_correlation_matrix.copy()
-    first.return_correlation_matrix[0, 1] = 0.99
+    first.market_period_selection["correlation"]["matrix"][0][1] = 0.99
+    first.market_period_selection["statistics"]["equities"]["geometric_mean"] = 12.0
 
     assert second.historical_magi == {"two_years_prior": None, "one_year_prior": None}
     assert second.user_annotation_strings == []
@@ -22,8 +20,8 @@ def test_real_config_builder_creates_independent_mutable_defaults():
     assert second.report_options == {}
     assert second.special_income_streams == []
     assert second.roth_flows == []
-    assert not np.shares_memory(first.return_correlation_matrix, second.return_correlation_matrix)
-    np.testing.assert_array_equal(second.return_correlation_matrix, original_correlation)
+    assert second.market_period_selection["correlation"]["matrix"][0][1] == 0.0
+    assert second.market_period_selection["statistics"]["equities"]["geometric_mean"] == 0.0
 
 
 def test_lightweight_config_fixture_creates_independent_mutable_defaults(scenario_builders):

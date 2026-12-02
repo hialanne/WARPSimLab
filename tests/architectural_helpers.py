@@ -7,7 +7,59 @@ import numpy as np
 from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.dataClasses.person import Person
 from src.warpsimlab.dataClasses.portfolio import Portfolio
-from src.warpsimlab.sim.simulationObject import SimulationConfig
+from src.warpsimlab.sim.engines import monteCarloEngine
+from src.warpsimlab.sim.simulationObject import RunContext, SimulationConfig
+
+
+MARKET_SERIES = ("equities", "bonds", "cash", "real_estate", "inflation")
+
+
+def make_market_period_selection(*, equities=0.0, bonds=0.0, cash=0.0, real_estate=0.0, inflation=0.0,
+                                 arithmetic_means=None, standard_deviations=None, correlation_matrix=None):
+    """Controlled, structurally complete market assumptions, independent of the bundled dataset.
+
+    Values use the production units: percent for means, percentage points for standard deviations.
+    The keyword means are geometric means, which drive deterministic returns and constant inflation.
+    Arithmetic means default to the geometric means and standard deviations to zero, so Monte Carlo
+    tests state any dispersion explicitly. The default correlation matrix is the identity.
+    """
+    geometric_means = dict(equities=equities, bonds=bonds, cash=cash, real_estate=real_estate, inflation=inflation)
+    statistics = {}
+    adjustments = {}
+    for series in MARKET_SERIES:
+        arithmetic_mean = geometric_means[series]
+        if arithmetic_means is not None and series in arithmetic_means:
+            arithmetic_mean = arithmetic_means[series]
+        standard_deviation = 0.0
+        if standard_deviations is not None and series in standard_deviations:
+            standard_deviation = standard_deviations[series]
+        statistics[series] = dict(arithmetic_mean=arithmetic_mean, geometric_mean=geometric_means[series],
+                                  standard_deviation=standard_deviation, observations=25, first_year=2001, last_year=2025)
+        adjustments[series] = 0.0
+    if correlation_matrix is None:
+        correlation_matrix = np.eye(len(MARKET_SERIES))
+    matrix = []
+    for row in correlation_matrix:
+        matrix.append(np.asarray(row, dtype=float).tolist())
+    sources = []
+    for filename in ("us_asset_returns.json", "us_inflation.json"):
+        sources.append(dict(filename=filename, dataset_version="test", last_updated="2026-01-01",
+                            first_year=2001, last_year=2025, observations=25))
+    return dict(
+        preset_id="controlled_test_assumptions", name="Controlled Test Assumptions", classification="test",
+        description="Controlled market assumptions for financial regression tests.",
+        first_year=2001, last_year=2025, observations=25, adjustments=adjustments, statistics=statistics,
+        correlation=dict(method="pearson", first_year=2001, last_year=2025, observations=25,
+                         series_order=list(MARKET_SERIES), matrix=matrix),
+        provenance=dict(dataset_version="test", schema_version=1, sources=sources, description="Controlled test data."),
+    )
+
+
+def prepare_run_context(config):
+    """Prepare run-wide market data, including constant inflation, as the core does before engine calls."""
+    run_context = RunContext()
+    monteCarloEngine.prepare_market_path_sampling(config, run_context=run_context)
+    return run_context
 
 
 def make_simulation(**overrides):
@@ -18,15 +70,12 @@ def make_simulation(**overrides):
     Each call constructs fresh mutable defaults through SimulationConfig itself.
     """
     values = dict(
-        start_year=2026, years_to_simulate=1, inflation_rate=0.0, num_sims=1,
+        start_year=2026, years_to_simulate=1, market_period_selection=make_market_period_selection(), num_sims=1,
         fund_expense=0.0, use_fund_expenses=False, inflation_mode="nominal",
         results_mode="fill", include_rmd=False, calculate_income_taxes=False,
         calculate_payroll_taxes=False, tax_filing_status="Single",
         calculate_state_taxes=False, state_of_residence="TX", second_person_enabled=False,
-        eq_mean=0.0, bd_mean=0.0, cs_mean=0.0, re_mean=0.0,
-        eq_std=0.0, bd_std=0.0, cs_std=0.0, re_std=0.0,
-        post_tax_equity_dividend_yield=0.0, post_tax_bond_interest_yield=0.0,
-        post_tax_cash_interest_yield=0.0, sim_type="portfolio_sim",
+        post_tax_equity_dividend_yield=0.0, sim_type="portfolio_sim",
         always_use_expense_mode=True, output_csv="None", show_simulated_shortfall_rate=False,
         overlay_profit_loss=False,
     )
@@ -58,7 +107,16 @@ def run_invariant_case(make_case, **overrides):
     return run_pipeline(*inputs)["core"], inputs[-1]
 
 
-def make_execution_case(**config_overrides):
+# Execution-case market assumptions in percent; tests changing one series rebuild from these values.
+# Former default equities/bonds/cash/real estate correlation input, with inflation uncorrelated.
+LEGACY_DEFAULT_CORRELATIONS = ((1.0, -0.2, 0.0, 0.55, 0.0), (-0.2, 1.0, 0.2, 0.1, 0.0), (0.0, 0.2, 1.0, 0.05, 0.0),
+                               (0.55, 0.1, 0.05, 1.0, 0.0), (0.0, 0.0, 0.0, 0.0, 1.0))
+EXECUTION_CASE_MARKET = dict(equities=7.0, bonds=3.0, cash=1.0, real_estate=4.0, inflation=2.5,
+                             standard_deviations={"equities": 14.0, "bonds": 4.0, "cash": 0.5, "real_estate": 8.0},
+                             correlation_matrix=LEGACY_DEFAULT_CORRELATIONS)
+
+
+def make_execution_case(market_assumptions=None, **config_overrides):
     """Exercise working/retired/survivor years, tax history and multiple buckets."""
     husband = make_person(
         age=68, retire_age=70, income=120_000, ss=28_000, ss_age=70,
@@ -85,19 +143,21 @@ def make_execution_case(**config_overrides):
             real_estate=100_000 * scale,
         )
     h_port, w_port = portfolio(1.0), portfolio(0.6)
+    # Partial market overrides, in percent, replace only the named execution-case assumptions.
+    market = dict(EXECUTION_CASE_MARKET)
+    if market_assumptions is not None:
+        market.update(market_assumptions)
     expenses = DynamicExpenses()
     expenses.add_expense(2027, 40_000, comment="ordinary household spending")
     expenses.add_expense(2027, 5_000, comment="qualified spending", is_hsa_eligible=True)
     values = dict(
-        start_year=2026, years_to_simulate=8, inflation_rate=0.025, num_sims=3,
+        start_year=2026, years_to_simulate=8, num_sims=3,
         fund_expense=0.002, use_fund_expenses=True, inflation_mode="nominal",
         results_mode="fill", include_rmd=True, calculate_income_taxes=True,
         calculate_payroll_taxes=True, tax_filing_status="Married filing jointly",
         calculate_state_taxes=True, state_of_residence="CO", second_person_enabled=True,
-        eq_mean=0.07, bd_mean=0.03, cs_mean=0.01, re_mean=0.04,
-        eq_std=0.14, bd_std=0.04, cs_std=0.005, re_std=0.08,
-        post_tax_equity_dividend_yield=0.015, post_tax_bond_interest_yield=0.02,
-        post_tax_cash_interest_yield=0.01, sim_type="portfolio_sim",
+        market_period_selection=make_market_period_selection(**market),
+        post_tax_equity_dividend_yield=0.015, sim_type="portfolio_sim",
         sim_initial_allocation_mode="maintain-current-allocation",
         include_realestate=True, rebalance_every_year=True,
         always_use_expense_mode=False, retirement_withdraw_mode="Percentage + Inflation",

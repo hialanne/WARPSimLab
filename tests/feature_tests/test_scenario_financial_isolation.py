@@ -29,9 +29,7 @@ def make_session(expense_mode):
     gui.simulation_controls["manual_expenses"] = expense_mode
     gui.simulation_settings = dict(start_year=2026, years_to_simulate=8,
                                    num_sims=3, fund_expense=0.2, use_fund_expenses=True, rebalance_every_year=True)
-    gui.inflation = config.inflation_rate * 100
-    for name in ["eq_mean", "bd_mean", "cs_mean", "re_mean", "eq_std", "bd_std", "cs_std", "re_std"]:
-        setattr(gui, name, getattr(config, name) * 100)
+    gui.market_period_selection = copy.deepcopy(config.market_period_selection)
     gui.historical_magi = copy.deepcopy(config.historical_magi)
     gui.special_income_streams = copy.deepcopy(config.special_income_streams)
     gui.roth_flows = copy.deepcopy(config.roth_flows)
@@ -47,7 +45,7 @@ def make_session(expense_mode):
     # then capture the baseline before applying the modified slider values.
     values = SimpleNamespace(
         husband_ret_age=70, husband_ss_age=70, wife_ret_age=68, wife_ss_age=68,
-        inflation=gui.inflation, fund_expense=0.2, stocks=64, bonds=24, cash=12,
+        inflation_adjustment=0.0, fund_expense=0.2, stocks=64, bonds=24, cash=12,
         dynamic_value=100 if expense_mode else 5.0,
         calculate_real_dollars=False, enable_annotations=True,
     )
@@ -56,7 +54,8 @@ def make_session(expense_mode):
     values.husband_ret_age = 71
     values.wife_ret_age = 69
     values.wife_ss_age = 69
-    values.inflation = 4.0
+    # Former absolute 4.0% inflation slider over the 2.5% assumption: now a 1.5 pp adjustment.
+    values.inflation_adjustment = 1.5
     values.fund_expense = 0.35
     values.stocks, values.bonds, values.cash = 65, 25, 10
     values.dynamic_value = 120 if expense_mode else 6.5

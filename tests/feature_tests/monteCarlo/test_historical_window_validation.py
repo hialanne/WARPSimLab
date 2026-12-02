@@ -7,6 +7,7 @@ import pytest
 
 from src.warpsimlab.sim.engines import diagnosticEngine, monteCarloEngine
 from src.warpsimlab.sim.engines.diagnosticEngine import WARPSimLabInternalError
+from tests.architectural_helpers import make_market_period_selection
 
 
 def make_historical_config(*, years_to_simulate=2, historical_window_mode="rolling_overlapping_all"):
@@ -15,18 +16,15 @@ def make_historical_config(*, years_to_simulate=2, historical_window_mode="rolli
         sim_type="portfolio_sim",
         risk_analysis_mode="historical_windows",
         use_correlated_returns=False,
-        eq_mean=0.0,
-        bd_mean=0.0,
-        cs_mean=0.0,
-        re_mean=0.0,
-        eq_std=0.0,
-        bd_std=0.0,
-        cs_std=0.0,
-        re_std=0.0,
+        market_period_selection=make_market_period_selection(),
         years_to_simulate=years_to_simulate,
         historical_window_mode=historical_window_mode,
-        historical_asset_returns_file="returns.csv",
-        historical_inflation_file="inflation.csv",
+        historical_asset_returns_file="returns.json",
+        historical_inflation_file="inflation.json",
+        historical_window_start_year=None,
+        historical_window_stop_year=None,
+        historical_window_stride=1,
+        inflation_delta=0.0,
     )
 
 
@@ -55,12 +53,12 @@ def install_historical_loaders(
 
     monkeypatch.setattr(
         monteCarloEngine,
-        "load_historical_asset_returns_csv",
+        "load_historical_asset_returns_json",
         lambda filename: historical_returns,
     )
     monkeypatch.setattr(
         monteCarloEngine,
-        "load_historical_inflation_csv",
+        "load_historical_inflation_json",
         lambda filename: historical_inflation,
     )
 
@@ -77,11 +75,8 @@ def test_historical_returns_and_inflation_years_must_match_exactly(monkeypatch):
     with pytest.raises(ValueError) as exc_info:
         monteCarloEngine.prepare_market_path_sampling(config, run_context=run_context)
 
-    assert str(exc_info.value) == (
-        "Historical asset return years and historical inflation years must match exactly. "
-        "Returns years: 2000..2002 (3 rows), "
-        "Inflation years: 2001..2003 (3 rows)"
-    )
+    # The JSON-era message no longer lists the mismatched year ranges.
+    assert str(exc_info.value) == "Historical asset return years and historical inflation years must match exactly."
 
 
 def test_historical_horizon_must_be_positive(monkeypatch):

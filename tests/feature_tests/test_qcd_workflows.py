@@ -22,6 +22,9 @@ def test_qcd_settings_round_trip_and_run_without_aliasing(tmp_path, monkeypatch)
     monkeypatch.setattr(gui_io.filedialog, "asksaveasfilename", lambda **kwargs: str(path))
     monkeypatch.setattr(gui_io.messagebox, "showinfo", lambda *args, **kwargs: None)
     monkeypatch.setattr(gui_io.messagebox, "showerror", lambda *args, **kwargs: errors.append(args))
+    # Controlled market assumptions are retained on load with a "differ" warning; QCD is the subject here.
+    warnings = []
+    monkeypatch.setattr(gui_io.messagebox, "showwarning", lambda *args, **kwargs: warnings.append(args))
     gui.save_values_to_json()
     document = json.loads(path.read_text())
     assert document["QCD_SETTINGS"] == settings
@@ -29,6 +32,7 @@ def test_qcd_settings_round_trip_and_run_without_aliasing(tmp_path, monkeypatch)
     reloaded = make_gui(tmp_path, always_use_expense_mode=True)
     reloaded._load_from_json(path)
     assert errors == []
+    assert len(warnings) == 1
     assert reloaded.qcd_settings == settings
     config = inputs_from_gui(reloaded)["sim_config"]
     assert config.qcd_settings == settings

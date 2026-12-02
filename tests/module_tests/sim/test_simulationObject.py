@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from src.warpsimlab.sim.simulationObject import SimulationConfig
+from tests.architectural_helpers import make_market_period_selection
 
 
 def _base_args():
@@ -12,7 +13,6 @@ def _base_args():
     return dict(
         start_year=2025,
         years_to_simulate=5,
-        inflation_rate=0.03,
         num_sims=100,
         fund_expense=0.01,
         use_fund_expenses=True,
@@ -25,12 +25,9 @@ def _base_args():
         calculate_state_taxes=False,
         state_of_residence="CA",
         second_person_enabled=True,
-        eq_mean=7,
-        bd_mean=3,
-        cs_mean=1,
-        eq_std=15,
-        bd_std=5,
-        cs_std=1,
+        market_period_selection=make_market_period_selection(
+            equities=7.0, bonds=3.0, cash=1.0, real_estate=4.0, inflation=3.0,
+            standard_deviations={"equities": 15.0, "bonds": 5.0, "cash": 1.0, "real_estate": 6.0}),
     )
 
 
@@ -40,7 +37,6 @@ def test_simulation_assigns_core_attributes():
 
     assert sim.start_year == 2025
     assert sim.years_to_simulate == 5
-    assert sim.inflation_rate == 0.03
     assert sim.num_sims == 100
     assert sim.fund_expense == 0.01
     assert sim.use_fund_expenses is True
@@ -67,17 +63,37 @@ def test_simulation_assigns_tax_settings():
     assert sim.calculate_payroll_taxes is True
 
 
-def test_simulation_assigns_asset_parameters():
+def test_simulation_keeps_an_independent_copy_of_market_period_selection():
     args = _base_args()
+    source = args["market_period_selection"]
     sim = SimulationConfig(**args)
 
-    assert sim.eq_mean == 7
-    assert sim.bd_mean == 3
-    assert sim.cs_mean == 1
+    assert sim.market_period_selection == source
+    assert sim.market_period_selection is not source
+    statistics = sim.market_period_selection["statistics"]
+    assert statistics["equities"]["geometric_mean"] == 7.0
+    assert statistics["bonds"]["standard_deviation"] == 5.0
+    assert statistics["inflation"]["geometric_mean"] == 3.0
 
-    assert sim.eq_std == 15
-    assert sim.bd_std == 5
-    assert sim.cs_std == 1
+    source["statistics"]["equities"]["geometric_mean"] = 99.0
+    source["correlation"]["matrix"][0][1] = 0.5
+    assert statistics["equities"]["geometric_mean"] == 7.0
+    assert sim.market_period_selection["correlation"]["matrix"][0][1] == 0.0
+
+
+def test_simulation_requires_market_period_selection():
+    args = _base_args()
+    del args["market_period_selection"]
+
+    with pytest.raises(TypeError, match="market_period_selection"):
+        SimulationConfig(**args)
+
+
+@pytest.mark.parametrize("legacy_field", ["inflation_rate", "eq_mean", "eq_std", "re_mean", "re_std", "return_correlation_matrix",
+                                          "post_tax_bond_interest_yield", "post_tax_cash_interest_yield"])
+def test_simulation_rejects_removed_market_inputs(legacy_field):
+    with pytest.raises(TypeError, match=legacy_field):
+        SimulationConfig(**_base_args(), **{legacy_field: 0.0})
 
 
 def test_simulation_overlay_flags_defaults():
@@ -117,16 +133,11 @@ def test_simulation_custom_asset_mix():
 def test_simulation_real_estate_settings():
     args = _base_args()
 
-    sim = SimulationConfig(
-        **args,
-        include_realestate=True,
-        re_mean=4,
-        re_std=6
-    )
+    sim = SimulationConfig(**args, include_realestate=True)
 
     assert sim.include_realestate is True
-    assert sim.re_mean == 4
-    assert sim.re_std == 6
+    assert sim.market_period_selection["statistics"]["real_estate"]["geometric_mean"] == 4.0
+    assert sim.market_period_selection["statistics"]["real_estate"]["standard_deviation"] == 6.0
 
 
 def test_simulation_output_csv_configuration():

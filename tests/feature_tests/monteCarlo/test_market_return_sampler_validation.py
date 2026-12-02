@@ -17,7 +17,7 @@ def test_path_based_correlated_sampler_matches_targets():
     )
 
     draws = sample_many_return_vectors(sim_config, sample_size=100_000, seed=123)
-    assert draws.shape == (100_000, 4)
+    assert draws.shape == (100_000, 3)
 
     assert_sampler_matches_targets(
         sim_config,
@@ -36,7 +36,7 @@ def test_path_based_uncorrelated_sampler_matches_identity_corr():
     )
 
     draws = sample_many_return_vectors(sim_config, sample_size=100_000, seed=456)
-    assert draws.shape == (100_000, 4)
+    assert draws.shape == (100_000, 3)
 
     assert_sampler_matches_targets(
         sim_config,
@@ -48,13 +48,8 @@ def test_path_based_uncorrelated_sampler_matches_identity_corr():
 
 
 def test_return_sampler_outputs_decimal_scale_not_percentage_scale():
-    sim_config = make_sim_config(
-        eq_mean=0.07,
-        bd_mean=0.03,
-        cs_mean=0.02,
-        re_mean=0.05,
-        use_correlated_returns=False,
-    )
+    # Default assumptions are 7%, 3% and 2% arithmetic means, supplied in percent.
+    sim_config = make_sim_config(use_correlated_returns=False)
 
     draws = sample_many_return_vectors(sim_config, sample_size=20_000, seed=999)
     empirical_mean = np.mean(draws, axis=0)

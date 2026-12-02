@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
+
 import pytest
 
+import numpy as np
+
 from src.warpsimlab.utils.io_utils import (
+    get_data_file_path,
     load_financial_data_from_json,
-    load_market_data,
+    load_historical_asset_returns_json,
+    load_historical_inflation_json,
     save_financial_data_to_file,
 )
 
@@ -44,57 +50,63 @@ def test_save_financial_data_to_file(tmp_path):
     assert loaded == data
 
 
-def test_load_market_data_returns_dict():
-    data = load_market_data()
-
-    assert isinstance(data, dict)
-    assert "eq_mean" in data
-    assert "bd_mean" in data
+def _write_dataset(path, rows):
+    metadata = {"title": "test", "units": "percent"}
+    path.write_text(json.dumps({"metadata": metadata, "data": rows}), encoding="utf-8")
+    return metadata
 
 
-@pytest.mark.parametrize("loader,header,rows,expected", [
-    ("load_historical_asset_returns_csv", "Year,Equity_Return_Pct,Bond_Return_Pct,Cash_Return_Pct,Real_Estate_Return_Pct", "2026,10,-5,2,3\n2025,-20,4,1,0", {"eq": [-.2, .1], "bd": [.04, -.05], "cs": [.01, .02], "re": [0, .03]}),
-    ("load_historical_asset_returns_csv", "year,equity,bonds,cash,real_estate", "2026,10,-5,2,3\n2025,-20,4,1,0", {"eq": [-.2, .1]}),
-    ("load_historical_inflation_csv", "Year,Inflation_Rate_Pct", "2026,5\n2025,-2", {"inflation": [-.02, .05]}),
-    ("load_historical_inflation_csv", "year,inflation", "2026,5\n2025,-2", {"inflation": [-.02, .05]}),
-])
-def test_historical_csv_aliases_sorting_and_percentage_conversion(tmp_path, monkeypatch, loader, header, rows, expected):
-    import numpy as np
-    from src.warpsimlab.utils import io_utils as mod
-    path = tmp_path / "history.csv"
-    path.write_text(header + "\n\n" + rows + "\n", encoding="utf-8-sig")
-    monkeypatch.setattr(mod, "get_data_file_path", lambda filename: str(path))
-    result = getattr(mod, loader)()
-    np.testing.assert_array_equal(result["years"], [2025, 2026])
+def test_asset_return_json_converts_percent_to_decimal_and_keeps_missing_as_nan(tmp_path):
+    # The legacy CSV loaders and load_market_data were replaced by JSON datasets in 4.7.0.
+    path = tmp_path / "returns.json"
+    metadata = _write_dataset(path, [[2024, 10.0, -5.0, 2.0, None], [2025, -20.0, 4.0, 1.0, 3.5]])
+
+    result = load_historical_asset_returns_json(str(path))
+
+    np.testing.assert_array_equal(result["years"], [2024, 2025])
+    assert result["years"].dtype.kind == "i"
+    np.testing.assert_allclose(result["eq"], [0.10, -0.20], rtol=0, atol=1e-15)
+    np.testing.assert_allclose(result["bd"], [-0.05, 0.04], rtol=0, atol=1e-15)
+    np.testing.assert_allclose(result["cs"], [0.02, 0.01], rtol=0, atol=1e-15)
+    assert np.isnan(result["re"][0])
+    assert result["re"][1] == pytest.approx(0.035, abs=1e-15)
     assert result["num_years"] == 2
-    for key, values in expected.items():
-        np.testing.assert_allclose(result[key], values)
+    assert result["metadata"] == metadata
+    assert result["file_path"] == str(path)
 
 
-@pytest.mark.parametrize("loader,header,row", [
-    ("load_historical_asset_returns_csv", "year,equity,bonds,cash,real_estate", "2025,10,5,2,3"),
-    ("load_historical_inflation_csv", "year,inflation", "2025,3"),
-])
-@pytest.mark.parametrize("problem,match", [("empty", "empty"), ("header", "No historical"), ("missing", "Missing required"), ("short", "enough columns"), ("numeric", "Invalid numeric"), ("duplicate", "Duplicate years")])
-def test_historical_csv_rejects_invalid_input(tmp_path, monkeypatch, loader, header, row, problem, match):
+def test_inflation_json_converts_percent_to_decimal(tmp_path):
+    path = tmp_path / "inflation.json"
+    _write_dataset(path, [[2024, 5.0], [2025, -2.0]])
+
+    result = load_historical_inflation_json(str(path))
+
+    np.testing.assert_array_equal(result["years"], [2024, 2025])
+    np.testing.assert_allclose(result["inflation"], [0.05, -0.02], rtol=0, atol=1e-15)
+    assert result["num_years"] == 2
+
+
+def test_default_historical_datasets_load_from_data_files():
+    returns = load_historical_asset_returns_json()
+    inflation = load_historical_inflation_json()
+
+    assert returns["file_path"] == get_data_file_path("us_asset_returns.json")
+    assert inflation["file_path"] == get_data_file_path("us_inflation.json")
+    np.testing.assert_array_equal(returns["years"], inflation["years"])
+    assert returns["num_years"] == 154
+
+
+def test_get_data_file_path_uses_package_data_or_bundle(monkeypatch, tmp_path):
     from src.warpsimlab.utils import io_utils as mod
-    contents = {"empty": "\n", "header": header, "missing": "year\n2025",
-                "short": header + "\n2025", "numeric": header + "\n" + row.replace("2025", "bad"),
-                "duplicate": header + "\n" + row + "\n" + row}[problem]
-    path = tmp_path / "history.csv"
-    path.write_text(contents)
-    monkeypatch.setattr(mod, "get_data_file_path", lambda filename: str(path))
-    with pytest.raises(ValueError, match=match):
-        getattr(mod, loader)()
+
+    expected = Path(mod.__file__).resolve().parents[1] / "dataFiles" / "file.json"
+    assert Path(get_data_file_path("file.json")).resolve() == expected
+    monkeypatch.setattr(mod.sys, "_MEIPASS", str(tmp_path), raising=False)
+    assert Path(get_data_file_path("file.json")) == tmp_path / "dataFiles" / "file.json"
 
 
-def test_load_financial_json_decode_error_and_market_fallback(tmp_path, monkeypatch, capsys):
-    from src.warpsimlab.utils import io_utils as mod
+def test_load_financial_json_decode_error(tmp_path, capsys):
     path = tmp_path / "bad.json"
     path.write_text("{")
-    assert mod.load_financial_data_from_json(path) is None
+    assert load_financial_data_from_json(path) is None
     assert "JSON decode error" in capsys.readouterr().out
-    monkeypatch.setattr(mod, "_get_market_history_path", lambda: str(path))
-    assert mod.load_market_data()["eq_mean"] == 7.98
-    path.write_text(json.dumps({"custom": {"eq_mean": 12}}))
-    assert mod.load_market_data("custom") == {"eq_mean": 12}

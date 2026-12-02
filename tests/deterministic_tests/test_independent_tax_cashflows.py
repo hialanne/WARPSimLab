@@ -6,6 +6,7 @@ These are simulator regression expectations, not a claim of full tax-law fidelit
 
 import numpy as np
 import pytest
+from tests.architectural_helpers import make_market_period_selection
 
 
 @pytest.mark.parametrize("pension,dividend,federal,qualified", [
@@ -24,7 +25,7 @@ def test_dividend_stacking_state_tax_and_cash_deposit_have_independent_dollar_or
     starting_equity = dividend / .02
     result = run_financial_case(
         husband=dict(age=65, retire_age=65, pension=pension, pension_age=65),
-        h_assets=dict(equity_post=starting_equity), eq_mean=.02,
+        h_assets=dict(equity_post=starting_equity), market_period_selection=make_market_period_selection(equities=2.0), 
         post_tax_equity_dividend_yield=.02, calculate_income_taxes=True,
         calculate_state_taxes=True, state_of_residence="CO",
     )
@@ -85,7 +86,7 @@ def test_survivor_progressive_state_brackets_change_after_death_year_with_inflat
     people = {deceased: dict(age=70, modeled_death_age=72),
               survivor: dict(age=70, pension=10_000, pension_age=70)}
     result = run_financial_case(
-        **people, years_to_simulate=3, inflation_rate=.10, inflation_mode=dollar_mode,
+        **people, years_to_simulate=3, market_period_selection=make_market_period_selection(inflation=10.0), inflation_mode=dollar_mode,
         second_person_enabled=True, tax_filing_status="Married filing jointly",
         calculate_income_taxes=True, calculate_state_taxes=True, state_of_residence="AL",
     )

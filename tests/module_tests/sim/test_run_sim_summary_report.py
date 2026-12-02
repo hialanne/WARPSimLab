@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from src.warpsimlab.sim import run_sim_summary_report as mod
+from tests.architectural_helpers import make_market_period_selection
 
 
 def test_get_report_option_reads_nested_value():
@@ -210,7 +211,8 @@ def test_build_simulation_snapshot_includes_payroll_tax_setting():
     cfg = SimpleNamespace(
         start_year=2025,
         years_to_simulate=30,
-        inflation_rate=0.03,
+        market_period_selection=make_market_period_selection(inflation=3.0),
+        inflation_delta=0.0,
         inflation_mode="nominal",
         second_person_enabled=True,
         calculate_income_taxes=True,
@@ -406,15 +408,11 @@ def test_build_assumptions_summary_includes_tax_assumptions_and_payroll_flag():
         retirement_withdraw_mode="Off",
         scenario_expense_multiplier=1.0,
         sequence_risk_enabled=False,
-        inflation_rate=0.03,
-        eq_mean=0.07,
-        bd_mean=0.03,
-        cs_mean=0.01,
-        re_mean=0.04,
-        eq_std=0.15,
-        bd_std=0.05,
-        cs_std=0.01,
-        re_std=0.10,
+        market_period_selection=make_market_period_selection(
+            equities=7.0, bonds=3.0, cash=1.0, real_estate=4.0, inflation=3.0,
+            arithmetic_means={"equities": 8.5, "bonds": 3.25, "cash": 1.125},
+            standard_deviations={"equities": 15.0, "bonds": 5.0, "cash": 1.0, "real_estate": 10.0}),
+        inflation_delta=0.005,
         tax_filing_status="Single",
         calculate_income_taxes=True,
         calculate_payroll_taxes=False,
@@ -444,4 +442,17 @@ def test_build_assumptions_summary_includes_tax_assumptions_and_payroll_flag():
     assert "Household & Retirement" in assumptions
     assert "Portfolio Inputs" in assumptions
     assert "Expense Inputs" in assumptions
-    assert "Market & Inflation Assumptions" in assumptions
+    market = assumptions["Market & Inflation Assumptions"]
+    # Constant inflation is the geometric mean plus the decimal Scenario Explorer delta, in percent.
+    assert market["Inflation Rate"] == pytest.approx(3.5)
+    assert market["Equity / Stock Geometric Mean Return"] == 7.0
+    assert market["Bond Geometric Mean Return"] == 3.0
+    assert market["Cash Geometric Mean Return"] == 1.0
+    assert market["Real Estate Geometric Mean Return"] == 4.0
+    assert market["Equity / Stock Arithmetic Mean Return"] == 8.5
+    assert market["Bond Arithmetic Mean Return"] == 3.25
+    assert market["Cash Arithmetic Mean Return"] == 1.125
+    assert market["Equity / Stock Sample Standard Deviation"] == 15.0
+    assert market["Bond Sample Standard Deviation"] == 5.0
+    assert market["Cash Sample Standard Deviation"] == 1.0
+    assert market["Real Estate Sample Standard Deviation"] == 10.0

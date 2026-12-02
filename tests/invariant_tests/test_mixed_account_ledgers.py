@@ -56,8 +56,8 @@ def test_zero_market_account_rollforwards_include_transfers_and_actual_funded_fl
 ):
     case = accounting_case(
         expense_mode=expense_mode, second_person_enabled=second_person, balance_scale=balance_scale,
-        eq_mean=0, bd_mean=0, cs_mean=0, re_mean=0, use_fund_expenses=False,
-        post_tax_equity_dividend_yield=0, post_tax_bond_interest_yield=0, post_tax_cash_interest_yield=0,
+        market_assumptions=dict(equities=0.0, bonds=0.0, cash=0.0, real_estate=0.0), use_fund_expenses=False,
+        post_tax_equity_dividend_yield=0,
     )
     core = run_pipeline(**case)["core"]
     rmd = core["rmd_husband"] + core["rmd_wife"]

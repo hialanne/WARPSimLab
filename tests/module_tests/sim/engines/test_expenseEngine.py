@@ -9,6 +9,8 @@ from src.warpsimlab.sim.engines.expenseEngine import (
     calculate_expenses,
     initialize_expense_engine_for_simulation,
 )
+from src.warpsimlab.sim.engines import monteCarloEngine
+from tests.architectural_helpers import make_market_period_selection
 
 
 class DummyExpenses:
@@ -21,19 +23,23 @@ class DummyExpenses:
         return {"total": self.yearly_amount, "hsa_eligible": 0.0, "non_hsa": self.yearly_amount}
 
 
-def make_config(*, inflation_rate: float, start_year: int, scenario_expense_multiplier: float, years_to_simulate: int=5, inflation_delta: float=0.0, path_context=None):
+def make_config(*, inflation_rate: float, start_year: int, scenario_expense_multiplier: float, years_to_simulate: int=5, inflation_delta: float=0.0, path_context=None, run_context=None):
     if path_context is None:
         path_context = PathContext()
+    if run_context is None:
+        run_context = RunContext()
     cfg = types.SimpleNamespace(
         years_to_simulate=years_to_simulate,
-        inflation_rate=inflation_rate,
+        market_period_selection=make_market_period_selection(inflation=inflation_rate * 100.0),
         inflation_delta=inflation_delta,
         start_year=start_year,
         scenario_expense_multiplier=scenario_expense_multiplier,
         results_mode=None,
         sim_type=None,
     )
-    initialize_expense_engine_for_simulation(cfg, path_context=path_context)
+    # Run preparation supplies the constant inflation consumed by the expense engine.
+    monteCarloEngine.prepare_market_path_sampling(cfg, run_context=run_context)
+    initialize_expense_engine_for_simulation(cfg, run_context=run_context, path_context=path_context)
     return cfg
 
 
@@ -41,7 +47,7 @@ def test_expense_basic_no_inflation():
     path_context = PathContext()
     run_context = RunContext()
     expenses = DummyExpenses(10000)
-    sim_config = make_config(inflation_rate=0.0, start_year=2025, scenario_expense_multiplier=1.0, path_context=path_context)
+    sim_config = make_config(inflation_rate=0.0, start_year=2025, scenario_expense_multiplier=1.0, path_context=path_context, run_context=run_context)
 
     result = calculate_expenses(expenses, year=0, sim_config=sim_config, run_context=run_context, path_context=path_context)
 
@@ -52,7 +58,7 @@ def test_expense_uses_correct_calendar_year():
     path_context = PathContext()
     run_context = RunContext()
     expenses = DummyExpenses(10000)
-    sim_config = make_config(inflation_rate=0.0, start_year=2025, scenario_expense_multiplier=1.0, path_context=path_context)
+    sim_config = make_config(inflation_rate=0.0, start_year=2025, scenario_expense_multiplier=1.0, path_context=path_context, run_context=run_context)
 
     calculate_expenses(expenses, year=3, sim_config=sim_config, run_context=run_context, path_context=path_context)
 
@@ -63,7 +69,7 @@ def test_expense_scenario_multiplier():
     path_context = PathContext()
     run_context = RunContext()
     expenses = DummyExpenses(10000)
-    sim_config = make_config(inflation_rate=0.0, start_year=2025, scenario_expense_multiplier=1.5, path_context=path_context)
+    sim_config = make_config(inflation_rate=0.0, start_year=2025, scenario_expense_multiplier=1.5, path_context=path_context, run_context=run_context)
 
     result = calculate_expenses(expenses, year=0, sim_config=sim_config, run_context=run_context, path_context=path_context)
 
@@ -74,7 +80,7 @@ def test_expense_inflation_growth():
     path_context = PathContext()
     run_context = RunContext()
     expenses = DummyExpenses(10000)
-    sim_config = make_config(inflation_rate=0.05, start_year=2025, scenario_expense_multiplier=1.0, path_context=path_context)
+    sim_config = make_config(inflation_rate=0.05, start_year=2025, scenario_expense_multiplier=1.0, path_context=path_context, run_context=run_context)
 
     result = calculate_expenses(expenses, year=2, sim_config=sim_config, run_context=run_context, path_context=path_context)
 
@@ -86,7 +92,7 @@ def test_expense_multiplier_then_inflation():
     path_context = PathContext()
     run_context = RunContext()
     expenses = DummyExpenses(10000)
-    sim_config = make_config(inflation_rate=0.1, start_year=2025, scenario_expense_multiplier=2.0, path_context=path_context)
+    sim_config = make_config(inflation_rate=0.1, start_year=2025, scenario_expense_multiplier=2.0, path_context=path_context, run_context=run_context)
 
     result = calculate_expenses(expenses, year=1, sim_config=sim_config, run_context=run_context, path_context=path_context)
 

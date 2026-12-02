@@ -8,7 +8,7 @@ import pytest
 from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.sim.simulation import run_pipeline
 from src.warpsimlab.sim import run_sim_summary_report, run_sim_tax_report, run_sim_year_by_year_report
-from tests.architectural_helpers import assert_tree_equal, make_person, make_portfolio, make_simulation
+from tests.architectural_helpers import assert_tree_equal, make_person, make_portfolio, make_simulation, make_market_period_selection
 
 
 @pytest.mark.parametrize("expense_mode", [True, False])
@@ -101,8 +101,8 @@ def test_qcd_inflation_and_age_window_propagate_to_every_year(run_financial_case
     settings = make_simulation().qcd_settings
     settings["husband"].update(enabled=True, amount=1_000, start_age=72, end_age=73)
     core = run_financial_case(husband=dict(age=70, retire_age=60), h_assets=dict(equity_pre=100_000),
-                              years_to_simulate=4, inflation_rate=.02, inflation_mode=inflation_mode,
-                              qcd_settings=settings)
+                              years_to_simulate=4, inflation_mode=inflation_mode, qcd_settings=settings,
+                              market_period_selection=make_market_period_selection(inflation=2.0))
     expected = np.array([[0, 0, 1_000 * 1.02 ** 2, 1_000 * 1.02 ** 3, 0]])
     if inflation_mode == "real":
         expected[0, 2:4] = 1_000

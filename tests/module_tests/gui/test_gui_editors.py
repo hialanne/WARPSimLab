@@ -317,15 +317,40 @@ def test_edit_withdrawal_strategies(monkeypatch):
 
 
 def test_edit_simulation_assumptions(monkeypatch):
+    # A class, not a factory instance: _clear_editor_frame checks isinstance(widget, HistoricalEditFrame).
+    class RecordingHistoricalFrame(DummyFrame):
+        instances = []
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            RecordingHistoricalFrame.instances.append(self)
+
     gui = _make_gui()
-    factory = FrameFactory()
-    monkeypatch.setattr(gui_editors, "HistoricalEditFrame", factory)
+    monkeypatch.setattr(gui_editors, "HistoricalEditFrame", RecordingHistoricalFrame)
 
     gui.edit_simulation_assumptions()
 
-    frame = factory.instances[0]
+    frame = RecordingHistoricalFrame.instances[0]
     assert frame.kwargs["historical_data"] is gui
     assert frame.kwargs["title"] == "Assumptions"
+
+
+@pytest.mark.parametrize("committed", [True, False])
+def test_leaving_assumptions_editor_commits_pending_market_edits_first(monkeypatch, committed):
+    class OpenHistoricalFrame(DummyChild):
+        pass
+
+    gui = _make_gui()
+    monkeypatch.setattr(gui_editors, "HistoricalEditFrame", OpenHistoricalFrame)
+    editor = OpenHistoricalFrame()
+    gui.edit_frame_container.children = [editor]
+    commits = []
+    gui.commit_pending_gui_edits = lambda: commits.append(True) or committed
+
+    assert gui._clear_editor_frame() is committed
+
+    assert commits == [True]
+    assert editor.destroyed is committed
 
 
 def test_edit_simulation_settings(monkeypatch):

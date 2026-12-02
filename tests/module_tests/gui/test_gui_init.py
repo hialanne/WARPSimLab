@@ -51,35 +51,18 @@ def test_gui_exposes_application_actions():
 def test_init_vars_loads_market_data_and_defaults(monkeypatch):
     gui = _make_gui()
 
-    fake_market = {
-        "eq_mean": 8,
-        "bd_mean": 4,
-        "cs_mean": 2,
-        "re_mean": 3,
-        "eq_std": 10,
-        "bd_std": 6,
-        "cs_std": 1,
-        "re_std": 7,
-        "inflation": 2,
-    }
-
-    monkeypatch.setattr(gui_init, "load_market_data", lambda: fake_market)
     monkeypatch.setattr(os.path, "expanduser", lambda path: "C:\\Users\\TestUser")
 
     gui._init_vars()
 
-    assert gui.eq_mean == 8
-    assert gui.bd_mean == 4
-    assert gui.cs_mean == 2
-    assert gui.re_mean == 3
-
-    assert gui.eq_std == 10
-    assert gui.bd_std == 6
-    assert gui.cs_std == 1
-    assert gui.re_std == 7
-
-    assert gui.inflation == 2
-    assert gui.historical_market == "25_year_data"
+    # Default historical preset from the distributed dataset, with zero adjustments.
+    assert isinstance(gui.market_statistics, gui_init.MarketStatistics)
+    assert gui.market_statistics.default_preset == "25_year_data"
+    assert gui.market_period_selection == gui.market_statistics.calculate_effective_statistics("25_year_data")
+    assert set(gui.market_period_selection["adjustments"].values()) == {0.0}
+    # Legacy GUI market assumption attributes were removed.
+    for name in ("eq_mean", "bd_mean", "cs_mean", "re_mean", "eq_std", "bd_std", "cs_std", "re_std", "inflation", "historical_market"):
+        assert not hasattr(gui, name), name
 
     assert gui.simulation_settings["years_to_simulate"] == gui_init.DEFAULT_YEARS
     assert gui.simulation_settings["num_sims"] == gui_init.DEFAULT_SIMULATIONS

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from src.warpsimlab.sim.run_sim_core import simulate_yearly_portfolios
 from tests.architectural_helpers import make_person as real_person, make_simulation, make_portfolio as real_portfolio
+from tests.architectural_helpers import make_market_period_selection
 
 
 class FlatExpenses:
@@ -61,7 +62,10 @@ def make_sim(*, years, inflation_rate=0.0, inflation_mode="nominal"):
     return SimpleNamespace(
         start_year=2026,
         years_to_simulate=years,
-        inflation_rate=inflation_rate,
+        market_period_selection=make_market_period_selection(equities=10.0, inflation=inflation_rate * 100.0),
+        sequence_risk_enabled=False,
+        sequence_risk_timing="None",
+        sequence_risk_depth="Moderate",
         inflation_delta=0.0,
         num_sims=1,
         fund_expense=0.0,
@@ -85,17 +89,7 @@ def make_sim(*, years, inflation_rate=0.0, inflation_mode="nominal"):
             "one_year_prior": None,
         },
         second_person_enabled=True,
-        eq_mean=0.10,
-        bd_mean=0.0,
-        cs_mean=0.0,
-        re_mean=0.0,
-        eq_std=0.0,
-        bd_std=0.0,
-        cs_std=0.0,
-        re_std=0.0,
         post_tax_equity_dividend_yield=0.0,
-        post_tax_bond_interest_yield=0.0,
-        post_tax_cash_interest_yield=0.0,
         sim_type="portfolio_sim",
         sim_initial_allocation_mode="original-allocation",
         rebalance_every_year=True,
@@ -163,7 +157,7 @@ def test_original_allocation_real_mode_deflates_correctly():
 
 @pytest.mark.parametrize("rebalance,expected_cash", [(True, [50, 52.5, 55.125]), (False, [50, 50, 50])])
 def test_annual_rebalance_restores_original_targets_or_allows_drift(rebalance, expected_cash):
-    cfg = make_simulation(years_to_simulate=2, eq_mean=0.1,
+    cfg = make_simulation(years_to_simulate=2, market_period_selection=make_market_period_selection(equities=10.0), 
         sim_initial_allocation_mode="original-allocation", rebalance_every_year=rebalance)
     portfolio = real_portfolio(equity_pre=50, cash_pre=50)
     results = simulate_yearly_portfolios(portfolio, real_portfolio(), real_person(), real_person(),
