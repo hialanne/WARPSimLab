@@ -29,13 +29,22 @@ def test_rmd_first_positive_year_and_account_balance_summaries():
                "qcd_husband": [0, 0, 0], "qcd_wife": [0, 0, 0],
                "roth_assets": [500, 600, 700], "roth_conversions": [0, 50, 75],
                "hsa_assets": [100, 200, 300], "medicare_cost": [0, 1000, 1200], "irmaa": [0, 200, 300]}
-    assert mod._build_rmd_summary(results, False) == {"First RMD Year": 2026, "Largest Required RMD": 300,
-        "Lifetime Required RMD": 400, "Lifetime QCD": 0, "Lifetime Taxable RMD": 400}
-    couple = mod._build_rmd_summary(results, True)
+    assert mod._build_rmd_summary(results, False, 73, None) == {"RMD Starting Age": 73, "First RMD Year": 2026,
+        "Largest Required RMD": 300, "Lifetime Required RMD": 400, "Lifetime QCD": 0, "Lifetime Taxable RMD": 400}
+    # A single-person summary reports only the first person's age, whatever is passed for the inactive spouse.
+    single = mod._build_rmd_summary(results, False, 75, 73)
+    assert single["RMD Starting Age"] == 75
+    assert not any("Wife" in key or "Husband" in key for key in single)
+    couple = mod._build_rmd_summary(results, True, 73, 75)
+    assert couple["Husband RMD Starting Age"] == 73
+    assert couple["Wife RMD Starting Age"] == 75
     assert couple["Husband First RMD Year"] == 2026
     assert couple["Wife First RMD Year"] == 2027
     assert couple["Lifetime Required RMD"] == 400
-    assert mod._build_rmd_summary({}, False)["First RMD Year"] is None
+    # Swapped cohorts stay attached to their owners.
+    swapped = mod._build_rmd_summary(results, True, 75, 73)
+    assert (swapped["Husband RMD Starting Age"], swapped["Wife RMD Starting Age"]) == (75, 73)
+    assert mod._build_rmd_summary({}, False, 73, None)["First RMD Year"] is None
     assert mod._build_roth_summary(results) == {"Starting Roth Balance": 500, "Ending Roth Balance": 700, "Total Roth Conversions": 125, "Total Roth Withdrawals": 0}
     assert mod._build_hsa_summary(results)["Ending HSA Balance"] == 300
     assert mod._build_medicare_summary(results)["Lifetime Medicare and IRMAA Outlays"] == 2700

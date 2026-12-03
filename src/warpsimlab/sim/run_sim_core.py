@@ -20,6 +20,7 @@ from .engines import (
 from dataclasses import replace
 from .run_sim_core_expenses import simulate_expense_year
 from .run_sim_core_withdrawals import simulate_withdrawal_year
+from src.warpsimlab.utils.rmd import determine_rmd_start_age
 
 PROFILE_SIMULATION = False
 DEBUG_SIMULATION = False
@@ -192,6 +193,11 @@ def simulate_yearly_portfolios(
     run_context = RunContext()
     years_to_simulate = sim_config.years_to_simulate
     second_person_enabled = sim_config.second_person_enabled
+
+    run_context.husband_rmd_start_age = determine_rmd_start_age(sim_config.start_year, husband.age)
+
+    if second_person_enabled:
+        run_context.wife_rmd_start_age = determine_rmd_start_age(sim_config.start_year, wife.age)
 
     risk_analysis_mode = getattr(sim_config, "risk_analysis_mode", "monte_carlo")
 

@@ -2,10 +2,13 @@
 
 import copy
 from functools import lru_cache
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 
+from src.warpsimlab.sim import run_sim_core
+from src.warpsimlab.utils.rmd import determine_rmd_start_age
 from tests.numerical_reference_helpers import (
     ATOL, RTOL, compare_core, load_reference, read_json,
 )
@@ -18,6 +21,15 @@ ALLOCATION_DATA = DATA.parent / "allocation_redesign"
 
 MARKET_ASSUMPTIONS_CASES = ("s4_correlated", "s4_uncorrelated")
 MARKET_ASSUMPTIONS_DATA = DATA.parent / "market_assumptions_redesign"
+
+
+# The approved references were captured when every person started RMDs at 73. In these cases the Spouse is 66 in
+# 2026 (estimated birth year 1960), so the 4.7.0 cohort rule starts her RMDs at 75. They are compared with the
+# starting age pinned to the approved universal 73; the cohort change itself is verified against the same frozen
+# outputs by test_cohort_rule_changes_only_the_spouse_rmd_years_of_pinned_references.
+UNIVERSAL_73_REFERENCE_CASES = ("s2_married_nominal", "s2_married_real", "s2_married_raw", "s4_correlated",
+    "s4_uncorrelated", "s5_historical_nominal", "s5_historical_real", "s6_baseline", "s6_modified")
+APPROVED_REFERENCE_RMD_START_AGE = 73
 
 
 LEGACY_MARKET_FIELDS = ("eq_mean", "bd_mean", "cs_mean", "re_mean", "eq_std", "bd_std", "cs_std", "re_std", "inflation_rate",
@@ -140,9 +152,71 @@ def current_results():
     return lru_cache(maxsize=None)(run_case)
 
 
+def _run_case_with_approved_rmd_start_age(name):
+    """Run a case under the universal starting age in force when the references were approved."""
+    calls = []
+
+    def approved_start_age(start_year, initial_age):
+        calls.append((start_year, initial_age))
+        return APPROVED_REFERENCE_RMD_START_AGE
+
+    with patch.object(run_sim_core, "determine_rmd_start_age", approved_start_age):
+        result = run_case(name)
+    assert calls, f"{name}: the core no longer determines RMD starting ages through run_sim_core"
+    return result
+
+
+@pytest.fixture(scope="module")
+def approved_rule_results():
+    return lru_cache(maxsize=None)(_run_case_with_approved_rmd_start_age)
+
+
+def _household(name, inputs):
+    """Return the start year and both initial ages actually supplied to a case."""
+    if name.startswith("s6_"):
+        truth = inputs["session"]["truth"]
+        return inputs["resolved_config"]["start_year"], truth["husband"]["age"], truth["wife"]["age"]
+    return inputs["sim_config"]["start_year"], inputs["husband"]["age"], inputs["wife"]["age"]
+
+
+def _expected_reference(name, entry):
+    """Load the approved outputs with the documented schema projections shared by every comparison."""
+    if name in MARKET_ASSUMPTIONS_CASES:
+        market_entry = read_json(MARKET_ASSUMPTIONS_DATA / "manifest.json")["cases"][name]
+        expected = load_reference(MARKET_ASSUMPTIONS_DATA, name, market_entry)
+    else:
+        directory = DATA
+        if name in REVISED_CASES:
+            directory = ALLOCATION_DATA
+        expected = load_reference(directory, name, entry)
+        for owner in ("husband", "wife"):
+            expected["qcd_" + owner] = np.zeros_like(expected["rmd_" + owner])
+            expected["qcd_rmd_offset_" + owner] = np.zeros_like(expected["rmd_" + owner])
+            expected["taxable_rmd_" + owner] = expected["rmd_" + owner].copy()
+    if name.startswith("s5_"):
+        expected["total_assets"] = expected["total_assets"] - expected["real_estate"]
+        expected["real_estate"] = np.zeros_like(expected["real_estate"])
+    return expected
+
+
+def _year_columns_before(tree, column):
+    """Restrict every per-year (path, year) array to the year columns before column."""
+    if isinstance(tree, dict):
+        restricted = {}
+        for key, value in tree.items():
+            restricted[key] = _year_columns_before(value, column)
+        return restricted
+    if isinstance(tree, np.ndarray) and tree.ndim == 2:
+        return tree[:, :column].copy()
+    return tree
+
+
 @pytest.mark.parametrize("name", CASES)
-def test_complete_core_matches_accepted_reference(name, manifest, current_results):
-    actual, inputs = current_results(name)
+def test_complete_core_matches_accepted_reference(name, manifest, current_results, approved_rule_results):
+    if name in UNIVERSAL_73_REFERENCE_CASES:
+        actual, inputs = approved_rule_results(name)
+    else:
+        actual, inputs = current_results(name)
     frozen_inputs = read_json(DATA / "inputs" / f"{name}.json")
     if name.startswith("s6_"):
         # New explicit settings ownership, with the same approved effective flag.
@@ -209,3 +283,57 @@ def test_variants_exercise_different_financial_results(current_results):
     ]:
         assert not np.array_equal(current_results(left)[0]["total_assets"],
                                   current_results(right)[0]["total_assets"]), (left, right)
+
+
+@pytest.mark.parametrize("name", UNIVERSAL_73_REFERENCE_CASES)
+def test_cohort_rule_changes_only_the_spouse_rmd_years_of_pinned_references(name, manifest, current_results):
+    """Verify the approved 4.7.0 change against the frozen outputs, without regenerating them."""
+    actual, inputs = current_results(name)
+    start_year, husband_age, wife_age = _household(name, inputs)
+    assert (start_year, husband_age, wife_age) == (2026, 68, 66)
+    # You: estimated birth year 1958, starting age 73. Spouse: estimated birth year 1960, starting age 75.
+    assert determine_rmd_start_age(start_year, husband_age) == 73
+    assert determine_rmd_start_age(start_year, wife_age) == 75
+    expected = _expected_reference(name, manifest["cases"][name])
+    approved_first = 73 - wife_age
+    cohort_first = 75 - wife_age
+    assert np.all(expected["year"][:, approved_first] == 2033)
+
+    # Under the approved universal age the Spouse's RMDs began at 73 (2033) and never earlier.
+    assert np.all(expected["rmd_wife"][:, :approved_first] == 0)
+    assert np.any(expected["rmd_wife"][:, approved_first] > 0)
+    # Under the cohort rule there is no Spouse RMD at ages 73 or 74, in any path.
+    assert np.all(actual["rmd_wife"][:, :cohort_first] == 0)
+    assert np.all(actual["taxable_rmd_wife"][:, :cohort_first] == 0)
+    assert np.all(actual["breakdown_by_class"]["rmd"][:, approved_first] == actual["rmd_husband"][:, approved_first])
+
+    # Every result before the first affected year still matches the approved outputs at the reference tolerances.
+    compare_core(_year_columns_before(actual, approved_first), _year_columns_before(expected, approved_first),
+                 case=name, start_year=start_year, historical_windows=expected["historical_window_start_year"])
+    # You remain in the age-73 cohort: the first affected year's required distribution for You is unchanged.
+    np.testing.assert_allclose(actual["rmd_husband"][:, approved_first], expected["rmd_husband"][:, approved_first],
+                               rtol=RTOL, atol=ATOL)
+
+    # Removing the Spouse's RMDs is the only activation difference.
+    approved_checks = manifest["cases"][name]["activation"]
+    current_checks = activation_checks(name, actual)
+    for mechanism, active in approved_checks.items():
+        if name.startswith("s2_") and mechanism == "rmd_wife":
+            assert active is True and current_checks[mechanism] is False
+        else:
+            assert current_checks[mechanism] == active, f"{name}: {mechanism}"
+
+
+def test_pinned_reference_cases_are_exactly_those_affected_by_the_cohort_rule(manifest, current_results,
+                                                                             approved_rule_results):
+    affected = []
+    for name in CASES:
+        current, current_inputs = current_results(name)
+        approved, approved_inputs = approved_rule_results(name)
+        assert current_inputs == approved_inputs, name
+        start_year = manifest["cases"][name]["start_year"]
+        try:
+            compare_core(current, approved, case=name, start_year=start_year)
+        except AssertionError:
+            affected.append(name)
+    assert tuple(affected) == UNIVERSAL_73_REFERENCE_CASES

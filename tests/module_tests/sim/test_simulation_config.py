@@ -34,7 +34,11 @@ def test_schema_and_required_inputs_match_approved_design(scenario_builders):
     assert {"deterministic_eq_return", "deterministic_bd_return", "deterministic_cs_return", "deterministic_re_return",
             "constant_inflation_rate"} <= run_fields
     assert not {"post_tax_bond_interest_yield_normalized", "post_tax_cash_interest_yield_normalized", "hist_re"} & run_fields
-    assert len(run_fields) == 24
+    # 4.7.0: per-person modeled RMD starting ages, determined once per run by the core.
+    assert {"husband_rmd_start_age", "wife_rmd_start_age"} <= run_fields
+    assert RunContext().husband_rmd_start_age is None
+    assert RunContext().wife_rmd_start_age is None
+    assert len(run_fields) == 26
     assert len(fields(PathContext)) == 11
     assert [f.name for f in fields(SimData)] == ["config", "run", "path"]
     inputs = {name: getattr(initial, name) for name in required}

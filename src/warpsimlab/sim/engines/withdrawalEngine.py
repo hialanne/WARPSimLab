@@ -4,7 +4,7 @@ from src.warpsimlab.sim.simulationObject import RunContext, PathContext
 from . import diagnosticEngine
 
 from src.warpsimlab.dataClasses.portfolioState import *
-from src.warpsimlab.utils.constants import UNIFORM_LIFETIME_TABLE, RMD_START_AGE
+from src.warpsimlab.utils.rmd import calculate_rmd
 
 QCD_LIMIT_2026 = 111_000.0
 QCD_BASE_YEAR = 2026
@@ -34,29 +34,16 @@ def _get_withdrawal_inflation_factor(year, sim_config, run_context=None, path_co
     return (1.0 + run_context.constant_inflation_rate) ** year
 
 
-def calculate_rmd(balance, age):
-    """Return RMD for a given balance and age using the uniform lifetime table."""
-    if age < RMD_START_AGE:
-        return 0
-    divisor = UNIFORM_LIFETIME_TABLE.get(age, 2.0)  # fallback for age>120
-    return balance / divisor
-
-
-def calculate_rmds(sim_portfolio, person, age, sim_config):
-    """
-    Calculate RMDs and apply them proportionally to pre-tax assets.
-    Returns the RMD amount.
-    """
+def calculate_rmds(sim_portfolio, age, sim_config, rmd_start_age):
+    """Calculate the required distribution from pre-tax assets."""
     if not sim_config.include_rmd:
-        return 0
+        return 0.0
 
     total_pre = sim_portfolio.eq_pre + sim_portfolio.bd_pre + sim_portfolio.cs_pre
     if total_pre <= 0:
-        return 0
+        return 0.0
 
-    rmd = calculate_rmd(total_pre, age)
-
-    return rmd
+    return calculate_rmd(total_pre, age, rmd_start_age)
 
 
 def calculate_qcd(sim_portfolio, owner, age, alive, required_rmd, year, sim_config, run_context=None, path_context=None):

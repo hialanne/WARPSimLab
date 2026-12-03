@@ -201,8 +201,15 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
 
         row += 1
         ttk.Label(
-            self, text="Age represents the individual's age at the start of the simulation.",
-            font=self._body_font
+            self,
+            text=(
+                "Age represents the individual's age at the start of the simulation.\n\n"
+                "RMD starting age (73 or 75) is determined by estimating birth year\n"
+                "from age and simulation start year. This approximation may result\n"
+                "in an incorrect RMD starting age near the 1959/1960 birth year boundary."
+            ),
+            font=self._body_font,
+            justify="left"
         ).grid(row=row, column=0, columnspan=3, sticky="w", pady=(12, 0))
 
 

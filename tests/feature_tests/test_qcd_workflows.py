@@ -11,6 +11,9 @@ from tests.feature_tests.workflow_helpers import inputs_from_gui, make_gui
 
 def test_qcd_settings_round_trip_and_run_without_aliasing(tmp_path, monkeypatch):
     gui = make_gui(tmp_path, always_use_expense_mode=True)
+    # A Percent of RMD QCD needs an RMD inside the horizon. The default Spouse (66 in 2026, estimated birth year
+    # 1960) starts RMDs at 75 and dies at 74, so a Spouse aged 67 (1959, starting age 73) keeps this QCD active.
+    gui.wife.age = 67
     gui.qcd_settings["husband"].update(enabled=True, amount=5_000, start_age=71, end_age=75)
     gui.qcd_settings["wife"].update(enabled=True, mode="Percent of RMD", percent=50, start_age=73)
     settings = copy.deepcopy(gui.qcd_settings)
@@ -29,6 +32,7 @@ def test_qcd_settings_round_trip_and_run_without_aliasing(tmp_path, monkeypatch)
     document = json.loads(path.read_text())
     assert document["QCD_SETTINGS"] == settings
     assert document["INCLUDE_RMD"] is True
+    assert document["DEFAULT_WIFE_AGE"] == 67
     reloaded = make_gui(tmp_path, always_use_expense_mode=True)
     reloaded._load_from_json(path)
     assert errors == []

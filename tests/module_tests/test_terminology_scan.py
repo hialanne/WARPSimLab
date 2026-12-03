@@ -15,6 +15,7 @@ ALLOWED_INTERNAL_KEYS = {
     "Husband Age", "Wife Age", "Husband Required RMD", "Wife Required RMD", "Husband QCD", "Wife QCD",
     "Husband First RMD Year", "Wife First RMD Year", "Husband Lifetime Required RMD", "Wife Lifetime Required RMD",
     "Husband Lifetime QCD", "Wife Lifetime QCD", "Second Person Enabled",
+    "Husband RMD Starting Age", "Wife RMD Starting Age",
 }
 
 OLD_DISPLAY_TERMS = re.compile(r"\b(Husband|Wife|HUSBAND|WIFE)\b|Second Person|second person")
@@ -71,3 +72,12 @@ def test_user_facing_strings_contain_no_old_person_terminology():
             if has_old_term or has_prose:
                 violations.append(f"{path.relative_to(SOURCE_ROOT)}:{line}: {text!r}")
     assert violations == []
+
+
+def test_every_allowed_internal_key_has_a_render_time_display_label():
+    from src.warpsimlab.reports import summary_report, tax_report
+
+    translated = set(tax_report.PERSON_LABELS) | set(summary_report.KEY_DISPLAY_LABELS)
+    assert ALLOWED_INTERNAL_KEYS - translated == set()
+    assert tax_report.PERSON_LABELS["Husband RMD Starting Age"] == "Your RMD Starting Age"
+    assert tax_report.PERSON_LABELS["Wife RMD Starting Age"] == "Spouse's RMD Starting Age"

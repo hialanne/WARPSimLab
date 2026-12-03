@@ -129,7 +129,10 @@ def test_spouses_qcd_and_report_fields_preserve_required_versus_taxable_rmd():
     assert rows[0]["QCD"] == 20_000
     assert rows[0]["Husband QCD"] == 5_000
     assert rows[0]["Wife QCD"] == 15_000
-    totals = run_sim_tax_report._build_rmd_summary(summary, True)
+    # Both people are 74 in 2026 (estimated birth year 1952): modeled starting age 73.
+    totals = run_sim_tax_report._build_rmd_summary(summary, True, 73, 73)
+    assert totals["Husband RMD Starting Age"] == 73
+    assert totals["Wife RMD Starting Age"] == 73
     assert totals["Lifetime Required RMD"] == 20_000
     assert totals["Lifetime QCD"] == 20_000
     assert totals["Lifetime Taxable RMD"] == 5_000

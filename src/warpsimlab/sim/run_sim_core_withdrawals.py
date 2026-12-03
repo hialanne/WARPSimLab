@@ -112,13 +112,20 @@ def simulate_withdrawal_year(
     sim_config = sim_data.config
     run_context = sim_data.run
     path_context = sim_data.path
+
     rmd_h = 0.0
     if husband_alive:
-        rmd_h = withdrawalEngine.calculate_rmds(h_port, husband, curr_h_age, sim_config)
+        rmd_h = withdrawalEngine.calculate_rmds(
+            h_port, curr_h_age, sim_config,
+            run_context.husband_rmd_start_age
+        )
 
     rmd_w = 0.0
     if second_person_enabled and wife_alive:
-        rmd_w = withdrawalEngine.calculate_rmds(w_port, wife, curr_w_age, sim_config)
+        rmd_w = withdrawalEngine.calculate_rmds(
+            w_port, curr_w_age, sim_config,
+            run_context.wife_rmd_start_age
+        )
 
     # Income breakdown
     qcd_h = withdrawalEngine.calculate_qcd(

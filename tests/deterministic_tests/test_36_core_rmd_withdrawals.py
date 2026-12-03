@@ -4,10 +4,11 @@ from tests.architectural_helpers import make_person as build_person, make_portfo
 
 from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.sim.engines import monteCarloEngine
-from src.warpsimlab.sim.engines import withdrawalEngine
 from src.warpsimlab.sim.run_sim_core import simulate_yearly_portfolios
+from src.warpsimlab.utils import rmd as rmd_module
 
 
+# The people below are 71-72 in the 2026 start year (estimated birth years 1954-1955): the age-73 cohort.
 RMD_START_AGE = 73
 RMD_DIVISOR_AGE_73 = 25.0
 
@@ -17,23 +18,23 @@ def install_test_rmd_table(monkeypatch):
     """
     Use a small deterministic RMD table.
 
-    A $100,000 pre-tax balance at age 73 therefore produces a $4,000 RMD.
+    A $100,000 pre-tax balance at age 73 therefore produces a $4,000 RMD. The table is installed where the
+    authoritative calculate_rmd resolves it; the starting age is no longer a patchable constant.
     """
     monkeypatch.setattr(
-        withdrawalEngine,
-        "RMD_START_AGE",
-        RMD_START_AGE,
-        raising=False,
-    )
-    monkeypatch.setattr(
-        withdrawalEngine,
+        rmd_module,
         "UNIFORM_LIFETIME_TABLE",
         {
             73: RMD_DIVISOR_AGE_73,
             74: 24.0,
         },
-        raising=False,
     )
+
+
+def test_scenario_people_belong_to_the_age_73_cohort():
+    config = make_config()
+    for age in (71, 72):
+        assert rmd_module.determine_rmd_start_age(config.start_year, age) == RMD_START_AGE
 
 
 def make_person(

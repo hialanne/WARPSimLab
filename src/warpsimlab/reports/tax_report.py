@@ -48,6 +48,8 @@ PERSON_LABELS = {
     "Wife First RMD Year": "Spouse's First RMD Year",
     "Husband Lifetime Required RMD": "Your Lifetime Required RMD",
     "Wife Lifetime Required RMD": "Spouse's Lifetime Required RMD",
+    "Husband RMD Starting Age": "Your RMD Starting Age",
+    "Wife RMD Starting Age": "Spouse's RMD Starting Age",
     "Husband Lifetime QCD": "Your Lifetime QCD",
     "Wife Lifetime QCD": "Spouse's Lifetime QCD",
 }
@@ -217,6 +219,17 @@ def _render_tax_model_limitations(report_data):
             State income taxes are planning-grade approximations and may omit deductions, credits,
             local taxes, and state-specific retirement income rules.
         </li>
+
+        <li>
+            Required Minimum Distributions (RMDs) use a modeled starting age of 73
+            for estimated birth years before 1960 and 75 for estimated birth years
+            of 1960 or later. Birth year is estimated by subtracting the individual's
+            initial age from the simulation start year. This approximation may
+            assign an incorrect RMD starting age near the 1959/1960 birth year
+            boundary. Earlier statutory starting ages of 70.5 and 72 are not modeled.
+            WARPSimLab does not reconstruct historical RMD legislation.
+        </li>
+
     </ul>
 </section>
 """
@@ -476,6 +489,14 @@ def _render_rmd_analysis(report_data):
     return f"""
 <section>
     <h2>Required Minimum Distribution Analysis</h2>
+
+    <p class="section-intro">
+        RMD starting ages are determined independently for each individual.
+        The first RMD year shown below is the first year in which a positive
+        required distribution occurs within the simulation, which may be later
+        than the individual's applicable RMD starting age.
+    </p>
+
     <p class="section-intro">
         Required RMDs are shown before Qualified Charitable Distribution (QCD) offsets.
         QCDs satisfy RMD requirements up to the required amount, reducing taxable RMDs.

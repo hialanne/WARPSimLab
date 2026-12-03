@@ -445,3 +445,36 @@ def test_expense_year_applies_price_return_and_rebalances_both_people(mod, monke
     assert return_calls[0][1] == pytest.approx((0.08, 0.065, 0.03, 0.01, 0.04, 0.002))
     assert rebalance_calls == [h_port, w_port]
     assert result["fund_expenses"] == pytest.approx(7.0)
+
+
+@pytest.mark.parametrize("second_person_enabled, husband_alive, wife_alive, expected_owners", [
+    (True, True, True, ["husband", "wife"]),
+    (False, True, True, ["husband"]),
+    (True, False, True, ["wife"]),
+    (True, True, False, ["husband"]),
+])
+@pytest.mark.parametrize("husband_start_age, wife_start_age", [(73, 75), (75, 73)])
+def test_expense_year_passes_each_persons_run_rmd_start_age(mod, monkeypatch, second_person_enabled, husband_alive,
+                                                          wife_alive, expected_owners, husband_start_age,
+                                                          wife_start_age):
+    _patch_common(monkeypatch, mod)
+    h_port, w_port = _portfolio(), _portfolio()
+    seen = []
+
+    # The strict positional signature also rejects the removed person argument.
+    def capture(sim_portfolio, age, sim_config, rmd_start_age):
+        seen.append((sim_portfolio, age, rmd_start_age))
+        return 0.0
+
+    monkeypatch.setattr(mod.withdrawalEngine, "calculate_rmds", capture)
+    run_context = RunContext(post_tax_equity_dividend_yield_normalized=0.0, husband_rmd_start_age=husband_start_age,
+                             wife_rmd_start_age=wife_start_age)
+    sim_data = SimData(_config(), run_context, PathContext())
+    mod.simulate_expense_year(h_port, w_port, SimpleNamespace(), SimpleNamespace(), SimpleNamespace(), sim_data, 1, {"year": 1}, 74, 72,
+                             {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0}, second_person_enabled, husband_alive,
+                             wife_alive, 1.0, _zero_irmaa())
+    expected = dict(husband=(h_port, 74, husband_start_age), wife=(w_port, 72, wife_start_age))
+    calls = []
+    for owner in expected_owners:
+        calls.append(expected[owner])
+    assert seen == calls

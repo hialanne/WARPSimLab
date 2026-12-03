@@ -182,6 +182,10 @@ class RunContext:
     state_tax_rate: float | None = None
     medicare_2026_anchor_factor: float | None = None
 
+    # Path-independent RMD starting ages.
+    husband_rmd_start_age: int | None = None
+    wife_rmd_start_age: int | None = None
+
 
 @dataclass
 class PathContext:

@@ -4,27 +4,21 @@ from tests.architectural_helpers import make_person as build_person, make_portfo
 
 from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.sim.engines import monteCarloEngine
-from src.warpsimlab.sim.engines import withdrawalEngine
 from src.warpsimlab.sim.run_sim_core import simulate_yearly_portfolios
+from src.warpsimlab.utils import rmd as rmd_module
 
 
 @pytest.fixture(autouse=True)
 def install_test_rmd_table(monkeypatch):
+    # Installed where the authoritative calculate_rmd resolves the table. The RMD scenario person is 72 in
+    # 2026 (estimated birth year 1954), so the modeled starting age is 73.
     monkeypatch.setattr(
-        withdrawalEngine,
-        "RMD_START_AGE",
-        73,
-        raising=False,
-    )
-
-    monkeypatch.setattr(
-        withdrawalEngine,
+        rmd_module,
         "UNIFORM_LIFETIME_TABLE",
         {
             73: 25.0,
             74: 24.0,
         },
-        raising=False,
     )
 
 

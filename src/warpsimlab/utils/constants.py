@@ -139,9 +139,6 @@ DEFAULT_EQ_STD = EQUITY_STD
 DEFAULT_BD_STD = BOND_STD
 DEFAULT_CS_STD = CASH_STD
 
-# ---- RMD Constants ----
-RMD_START_AGE = 73
-
 
 # ===============================
 # ---- UNIFORM LIFETIME TABLE ----

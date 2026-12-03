@@ -69,13 +69,24 @@ def _person_columns(editor):
     return {label: bound.get(column, []) for column, label in headers.items()}
 
 
+def _assert_age_and_rmd_estimation_note(texts):
+    """The age definition and the birth-year estimation limitation share one note label."""
+    notes = []
+    for text in texts:
+        if text.startswith("Age represents the individual's age at the start of the simulation."):
+            notes.append(" ".join(text.split()))
+    assert len(notes) == 1
+    assert "RMD starting age (73 or 75) is determined by estimating birth year from age and simulation start year." in notes[0]
+    assert "near the 1959/1960 birth year boundary" in notes[0]
+
+
 def test_age_longevity_couple_labels_use_include_spouse_and_person_columns(tk_root):
     editor = _age_editor(tk_root, couple=True, husband_sex="female", wife_sex="male")
     texts = _texts(editor)
     assert "Include Spouse" in texts
     assert "Age:" in texts and "Sex:" in texts
     assert texts.count("You") == 1 and texts.count("Spouse") == 1
-    assert "Age represents the individual's age at the start of the simulation." in texts
+    _assert_age_and_rmd_estimation_note(texts)
     _assert_no_old_labels(texts)
     # The age entry and sex selector under each header are bound to that person's own variables.
     columns = _person_columns(editor)
@@ -106,6 +117,7 @@ def test_age_longevity_single_person_shows_only_your_column(tk_root):
     assert "You" in texts
     assert "Spouse" not in texts
     assert list(_person_columns(editor)) == ["You"]
+    _assert_age_and_rmd_estimation_note(texts)
 
 
 def test_include_spouse_checkbox_updates_internal_control_and_rebuilds(tk_root):

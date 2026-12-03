@@ -4,10 +4,13 @@ from src.warpsimlab.sim.simulationObject import PathContext
 from src.warpsimlab.sim.simulationObject import RunContext
 #test_withdrawalEngine.py
 
+import inspect
 import types
 import pytest
 
 import src.warpsimlab.sim.engines.withdrawalEngine as we
+from src.warpsimlab.utils import constants
+from src.warpsimlab.utils import rmd as rmd_module
 from src.warpsimlab.sim.engines import monteCarloEngine
 from tests.architectural_helpers import make_market_period_selection
 
@@ -111,27 +114,47 @@ def make_config(
 
 @pytest.fixture(autouse=True)
 def patch_rmd_constants(monkeypatch):
-    # Avoid depending on src.warpsimlab.utils.constants during unit tests
-    monkeypatch.setattr(we, "RMD_START_AGE", 73, raising=False)
-    monkeypatch.setattr(we, "UNIFORM_LIFETIME_TABLE", {73: 25.0, 74: 24.0}, raising=False)
+    # Small deterministic divisors, installed where the authoritative calculate_rmd resolves the table.
+    # raising=True: a stale target fails loudly instead of silently patching nothing.
+    monkeypatch.setattr(rmd_module, "UNIFORM_LIFETIME_TABLE", {73: 25.0, 74: 24.0, 75: 20.0, 76: 16.0})
 
 
 # -------------------------
 # RMD helpers
 # -------------------------
 
+def test_withdrawal_engine_uses_the_authoritative_rmd_implementation():
+    # The duplicate engine implementation and the universal starting-age constant were removed.
+    assert we.calculate_rmd is rmd_module.calculate_rmd
+    assert not hasattr(we, "RMD_START_AGE")
+    assert not hasattr(constants, "RMD_START_AGE")
+    assert list(inspect.signature(we.calculate_rmds).parameters) == ["sim_portfolio", "age", "sim_config", "rmd_start_age"]
+
+
 def test_calculate_rmd_below_start_age_is_zero():
-    assert we.calculate_rmd(balance=100000.0, age=72) == 0
+    assert we.calculate_rmd(balance=100000.0, age=72, rmd_start_age=73) == 0
 
 
 def test_calculate_rmd_uses_table_divisor():
     # age 73 divisor=25 => 100000/25 = 4000
-    assert we.calculate_rmd(balance=100000.0, age=73) == pytest.approx(4000.0)
+    assert we.calculate_rmd(balance=100000.0, age=73, rmd_start_age=73) == pytest.approx(4000.0)
 
 
 def test_calculate_rmd_fallback_divisor_when_age_missing():
     # fallback divisor is 2.0 in code
-    assert we.calculate_rmd(balance=100000.0, age=120) == pytest.approx(50000.0)
+    assert we.calculate_rmd(balance=100000.0, age=120, rmd_start_age=73) == pytest.approx(50000.0)
+
+
+@pytest.mark.parametrize("age,rmd_start_age,expected", [
+    (72, 73, 0.0), (73, 73, 4000.0), (74, 73, 100000.0 / 24.0), (75, 73, 5000.0),
+    (73, 75, 0.0), (74, 75, 0.0), (75, 75, 5000.0), (76, 75, 6250.0),
+])
+def test_calculate_rmds_applies_each_cohort_starting_age(age, rmd_start_age, expected):
+    port = DummyPortfolioState(eq_pre=60000, bd_pre=30000, cs_pre=10000, eq_post=5000, bd_post=0, cs_post=0)
+    cfg = make_config(include_rmd=True)
+    # The divisor depends only on attained age; the starting age only gates eligibility.
+    assert we.calculate_rmds(port, age, cfg, rmd_start_age) == pytest.approx(expected)
+    assert port.total_value_pre == pytest.approx(100000.0)
 
 
 def test_calculate_rmds_respects_include_rmd_flag():
@@ -139,7 +162,8 @@ def test_calculate_rmds_respects_include_rmd_flag():
     person = make_person(age=73)
 
     cfg = make_config(include_rmd=False)
-    assert we.calculate_rmds(port, person, age=73, sim_config=cfg) == 0
+    assert we.calculate_rmds(port, person.age, cfg, 73) == 0
+    assert we.calculate_rmds(port, 76, cfg, 75) == 0
 
 
 def test_calculate_rmds_zero_when_no_pre_tax_assets():
@@ -147,7 +171,8 @@ def test_calculate_rmds_zero_when_no_pre_tax_assets():
     person = make_person(age=73)
 
     cfg = make_config(include_rmd=True)
-    assert we.calculate_rmds(port, person, age=73, sim_config=cfg) == 0
+    assert we.calculate_rmds(port, person.age, cfg, 73) == 0
+    assert we.calculate_rmds(port, 76, cfg, 75) == 0
 
 
 def test_withdraw_rmds_withdraws_proportionally_from_pre_tax():
@@ -177,7 +202,7 @@ def test_retirement_withdrawal_off_only_rmds_withdrawn():
 
     cfg = make_config(include_rmd=True, second_person_enabled=False, retirement_withdraw_mode="Off")
 
-    rmd_h = we.calculate_rmds(h, husband, age=73, sim_config=cfg)
+    rmd_h = we.calculate_rmds(h, husband.age, cfg, 73)
     out = we.calculate_retirement_withdrawal(h, w, husband, wife, year=0, sim_config=cfg, rmd_h=rmd_h, run_context=run_context, path_context=path_context)
 
     # age=73 => RMD = 100000/25 = 4000 (and it is withdrawn from pre-tax)

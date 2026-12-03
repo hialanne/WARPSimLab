@@ -6,6 +6,7 @@ from datetime import datetime
 
 from .simulation import run_pipeline
 from .engines import medicareEngine
+from src.warpsimlab.utils.rmd import determine_rmd_start_age
 
 def _as_float(value, default=0.0):
     if value is None:
@@ -386,7 +387,7 @@ def _build_hsa_summary(results):
     }
 
 
-def _build_rmd_summary(results, second_person_enabled):
+def _build_rmd_summary(results, second_person_enabled, husband_rmd_start_age, wife_rmd_start_age):
     years = _safe_array(results, "year")
     husband_rmd = [_as_float(v) for v in _safe_array(results, "rmd_husband")]
     wife_rmd = [_as_float(v) for v in _safe_array(results, "rmd_wife")]
@@ -409,6 +410,8 @@ def _build_rmd_summary(results, second_person_enabled):
 
     if second_person_enabled:
         return {
+            "Husband RMD Starting Age": husband_rmd_start_age,
+            "Wife RMD Starting Age": wife_rmd_start_age,
             "Husband First RMD Year": first_rmd_year(husband_rmd),
             "Wife First RMD Year": first_rmd_year(wife_rmd),
             "Largest Total Required RMD": max(total_rmd) if total_rmd else 0.0,
@@ -422,6 +425,7 @@ def _build_rmd_summary(results, second_person_enabled):
         }
 
     return {
+        "RMD Starting Age": husband_rmd_start_age,
         "First RMD Year": first_rmd_year(total_rmd),
         "Largest Required RMD": max(total_rmd) if total_rmd else 0.0,
         "Lifetime Required RMD": sum(total_rmd),
@@ -464,6 +468,16 @@ def build_tax_report_data_from_pipeline(
     generated_timestamp = datetime.now()
     visible_report_id = generated_timestamp.strftime("%Y-%m-%d %H:%M:%S")
     second_person_enabled = getattr(sim_config, "second_person_enabled", False) and wife is not None
+    
+    husband_rmd_start_age = determine_rmd_start_age(
+        sim_config.start_year, husband.age
+    )
+
+    wife_rmd_start_age = None
+    if second_person_enabled:
+        wife_rmd_start_age = determine_rmd_start_age(
+            sim_config.start_year, wife.age
+        )
 
     years = _safe_array(results, "year")
 
@@ -504,7 +518,10 @@ def build_tax_report_data_from_pipeline(
         "tax_source_summary": _build_tax_source_summary(results),
         "roth_summary": _build_roth_summary(results),
         "hsa_summary": _build_hsa_summary(results),
-        "rmd_summary": _build_rmd_summary(results, second_person_enabled),
+        "rmd_summary": _build_rmd_summary(
+            results, second_person_enabled,
+            husband_rmd_start_age, wife_rmd_start_age
+        ),
         "medicare_summary": _build_medicare_summary(results),
         "yearly_tax_rows": _build_yearly_tax_rows(results, husband, wife, sim_config),
         "irmaa_milestones": _build_irmaa_milestones(irmaa_yearly_rows),
