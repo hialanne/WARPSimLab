@@ -189,6 +189,7 @@ class PortfolioSimulatorGUI(
 
         self.husband = Person(
             age=DEFAULT_HUSBAND_AGE,
+            sex="male",
             retire_age=DEFAULT_HUSBAND_RETIRE,
             income=DEFAULT_HUSBAND_INCOME,
             ss=DEFAULT_HUSBAND_SOC,
@@ -209,6 +210,7 @@ class PortfolioSimulatorGUI(
 
         self.wife = Person(
             age=DEFAULT_WIFE_AGE,
+            sex="female",
             retire_age=DEFAULT_WIFE_RETIRE,
             income=DEFAULT_WIFE_INCOME,
             ss=DEFAULT_WIFE_SOC,

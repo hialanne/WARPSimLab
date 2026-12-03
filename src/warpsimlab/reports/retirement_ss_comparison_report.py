@@ -128,7 +128,7 @@ def _render_current_timing(report_data):
         <thead>
             <tr>
                 <th>Person</th>
-                <th>Current Age</th>
+                <th>Age at Start</th>
                 <th>Retirement Age</th>
                 <th>Social Security Age</th>
                 <th>Annual Social Security</th>

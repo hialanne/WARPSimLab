@@ -20,10 +20,10 @@ def test_invalid_financial_metadata_is_rejected(metadata):
 
 
 def test_legacy_and_supported_financial_metadata():
-    # Files without metadata report schema 0; schemas 1-3 are supported.
+    # Files without metadata report schema 0; schemas 1-4 are supported.
     gui = PortfolioSimulatorGUI_IOMixin()
     assert gui._validate_financial_data_metadata({}) == 0
-    for version in (1, 2, 3):
+    for version in (1, 2, 3, 4):
         assert gui._validate_financial_data_metadata({"WARPSIMLAB_METADATA": {
             "file_type": "financial_data", "schema_version": version}}) == version
 
@@ -83,6 +83,7 @@ def _make_dummy_gui(tmp_path: Path):
     # Minimal people
     gui.husband = SimpleNamespace(
         age=40,
+        sex="male",
         retire_age=67,
         income="100000",
         ss="2000",
@@ -102,6 +103,7 @@ def _make_dummy_gui(tmp_path: Path):
     )
     gui.wife = SimpleNamespace(
         age=40,
+        sex="female",
         retire_age=67,
         income="80000",
         ss="1800",
@@ -395,12 +397,16 @@ def test_save_values_to_json_writes_expected_keys(monkeypatch, tmp_path):
     data = captured["data"]
 
     assert data["WARPSIMLAB_METADATA"]["file_type"] == "financial_data"
-    assert data["WARPSIMLAB_METADATA"]["schema_version"] == 3
+    assert data["WARPSIMLAB_METADATA"]["schema_version"] == 4
     assert data["WARPSIMLAB_METADATA"]["warpsimlab_version"] == "4.3.0"
     assert data["MARKET_PERIOD_SELECTION"] == gui.market_period_selection
 
     # A few representative keys
     assert "DEFAULT_HUSBAND_AGE" in data
+    assert data["DEFAULT_HUSBAND_SEX"] == "male"
+    # Spouse information, including sex, is saved only when the spouse is enabled.
+    assert "DEFAULT_WIFE_SEX" not in data
+    assert "DEFAULT_WIFE_AGE" not in data
     assert "DEFAULT_EQUITY_PRE_H" in data
     assert data["DEFAULT_EQUITY_ROTH_H"] == pytest.approx(2.5)
     assert data["DEFAULT_BOND_ROTH_H"] == pytest.approx(4.5)

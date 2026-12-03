@@ -68,3 +68,23 @@ def test_person_optional_fields_preserve_passed_values():
     assert p.annual_401k_contribution == pytest.approx(22_500.0)
     assert p.annual_employer_match == pytest.approx(7_500.0)
     assert p.pension_inflation_adjustment_pct == pytest.approx(2.5)
+
+
+def test_person_sex_defaults_to_none_for_generic_objects():
+    p = Person(age=60, retire_age=65, income=0, ss=0, ss_age=67, pension=0, pension_age=65, annuity=0, annuity_age=65)
+
+    assert p.sex is None
+
+
+@pytest.mark.parametrize("sex", ["male", "female"])
+def test_person_sex_is_stored_and_survives_deep_copy(sex):
+    import copy
+
+    p = Person(age=60, retire_age=65, income=0, ss=0, ss_age=67, pension=0, pension_age=65, annuity=0, annuity_age=65,
+               sex=sex)
+    clone = copy.deepcopy(p)
+
+    assert p.sex == sex
+    assert clone.sex == sex
+    clone.sex = "female" if sex == "male" else "male"
+    assert p.sex == sex

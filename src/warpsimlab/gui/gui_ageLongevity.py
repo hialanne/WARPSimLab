@@ -13,8 +13,7 @@ from src.warpsimlab.utils.longevity import (
     modeled_death_age_for_survival,
 )
 from src.warpsimlab.utils.tooltip import Tooltip
-from src.warpsimlab.utils.person_labels import person_display_name, person_possessive_name
-
+from src.warpsimlab.utils.person_labels import person_display_name
 
 LONGEVITY_FIXED = "fixed_years"
 LONGEVITY_AVERAGE = "average"
@@ -58,11 +57,18 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
         self._apply_gui_scale()
 
         self.age_vars = {}
+        self.sex_vars = {}
         self.death_age_vars = {}
 
         for key, person in persons.items():
             self.age_vars[key] = tk.StringVar(value=str(person.age))
-            death_age = "" if person.modeled_death_age is None else str(person.modeled_death_age)
+            self.sex_vars[key] = tk.StringVar(value=person.sex.capitalize())
+
+            if person.modeled_death_age is None:
+                death_age = ""
+            else:
+                death_age = str(person.modeled_death_age)
+
             self.death_age_vars[key] = tk.StringVar(value=death_age)
 
         self.second_person_var = tk.BooleanVar(value=simulation_controls["second_person_enabled"])
@@ -115,7 +121,7 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
         ).pack(side="left")
 
         row += 1
-        ttk.Label(self, text="Household Ages", font=self._section_font).grid(
+        ttk.Label(self, text="Household Information", font=self._section_font).grid(
             row=row, column=0, columnspan=3, sticky="w", pady=(5, 4)
         )
 
@@ -125,10 +131,7 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
         ).grid(row=row, column=0, columnspan=3, sticky="w", pady=(0, 6))
 
         row += 1
-        row = self._add_age_row(row, person_possessive_name("husband"), "husband")
-
-        if self.simulation_controls["second_person_enabled"]:
-            row = self._add_age_row(row, person_possessive_name("wife"), "wife")
+        row = self._add_household_fields(row)
 
         ttk.Separator(self, orient="horizontal").grid(
             row=row, column=0, columnspan=3, sticky="ew", pady=8
@@ -194,51 +197,76 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
             )
 
             row += 1
-            row = self._add_death_age_row(row, person_possessive_name("husband"), "husband", editable=mode == LONGEVITY_CUSTOM)
+            row = self._add_death_age_fields(row, editable=mode == LONGEVITY_CUSTOM)
 
-            if self.simulation_controls["second_person_enabled"]:
-                self._add_death_age_row(row, person_possessive_name("wife"), "wife", editable=mode == LONGEVITY_CUSTOM)
+        row += 1
+        ttk.Label(
+            self, text="Age represents the individual's age at the start of the simulation.",
+            font=self._body_font
+        ).grid(row=row, column=0, columnspan=3, sticky="w", pady=(12, 0))
 
 
-    def _add_age_row(self, row, label, person_key):
-        ttk.Label(self, text=f"{label} Current Age:", font=self._body_font).grid(
-            row=row, column=0, sticky="w"
-        )
-
-        vcmd = self.register(self._validate_age), "%P", person_key
-        entry = ttk.Entry(
-            self, textvariable=self.age_vars[person_key], width=14, font=self._body_font,
-            validate="focusout", validatecommand=vcmd
-        )
-        entry.grid(row=row, column=1, sticky="w", padx=5)
-        bind_entry_commit_on_return(entry)
-        Tooltip(entry, "Current age in years.", font=self._tooltip_font)
+    def _add_person_headers(self, row):
+        for column, person_key in enumerate(self._active_person_keys(), start=1):
+            label = ttk.Label(self, text=person_display_name(person_key), font=self._header_font)
+            label.grid(row=row, column=column, pady=(0, 4))
 
         return row + 1
 
 
-    def _add_death_age_row(self, row, label, person_key, editable):
-        ttk.Label(self, text=f"{label} Modeled Death Age:", font=self._body_font).grid(
-            row=row, column=0, sticky="w"
-        )
+    def _add_household_fields(self, row):
+        row = self._add_person_headers(row)
 
-        if editable:
-            vcmd = self.register(self._validate_death_age), "%P", person_key
-            entry = ttk.Entry(
-                self, textvariable=self.death_age_vars[person_key], width=14, font=self._body_font,
+        ttk.Label(self, text="Age:", font=self._body_font).grid(row=row, column=0, sticky="w")
+        ttk.Label(self, text="Sex:", font=self._body_font).grid(row=row + 1, column=0, sticky="w")
+
+        for column, person_key in enumerate(self._active_person_keys(), start=1):
+
+            # Age
+            vcmd = self.register(self._validate_age), "%P", person_key
+            age_entry = ttk.Entry(
+                self, textvariable=self.age_vars[person_key], width=14, font=self._body_font,
                 validate="focusout", validatecommand=vcmd
             )
-            bind_entry_commit_on_return(entry)
-            tooltip_text = "Age at which this person is modeled to die."
-        else:
-            entry = ttk.Entry(
-                self, textvariable=self.death_age_vars[person_key], width=14, font=self._body_font,
-                state="disabled"
-            )
-            tooltip_text = "Derived from SSA actuarial survival probabilities and current age."
+            age_entry.grid(row=row, column=column, sticky="ew", padx=5)
+            bind_entry_commit_on_return(age_entry)
+            Tooltip(age_entry, "Age at the start of the simulation.", font=self._tooltip_font)
 
-        entry.grid(row=row, column=1, sticky="w", padx=5)
-        Tooltip(entry, tooltip_text, font=self._tooltip_font)
+            # Sex
+            sex_combo = ttk.Combobox(
+                self, textvariable=self.sex_vars[person_key], values=("Male", "Female"),
+                width=14, font=self._body_font, state="readonly"
+            )
+            sex_combo.grid(row=row + 1, column=column, sticky="ew", padx=5)
+            sex_combo.bind("<<ComboboxSelected>>", lambda event, key=person_key: self._on_sex_changed(key))
+            Tooltip(sex_combo, "Sex used for SSA actuarial longevity calculations.", font=self._tooltip_font)
+
+        return row + 2
+
+
+    def _add_death_age_fields(self, row, editable):
+        row = self._add_person_headers(row)
+
+        ttk.Label(self, text="Death Age:", font=self._body_font).grid(row=row, column=0, sticky="w")
+
+        for column, person_key in enumerate(self._active_person_keys(), start=1):
+            if editable:
+                vcmd = self.register(self._validate_death_age), "%P", person_key
+                entry = ttk.Entry(
+                    self, textvariable=self.death_age_vars[person_key], width=14, font=self._body_font,
+                    validate="focusout", validatecommand=vcmd
+                )
+                bind_entry_commit_on_return(entry)
+                tooltip_text = "Age at which this person is modeled to die."
+            else:
+                entry = ttk.Entry(
+                    self, textvariable=self.death_age_vars[person_key], width=14, font=self._body_font,
+                    state="disabled"
+                )
+                tooltip_text = "Derived from SSA actuarial survival probabilities, age, and sex."
+
+            entry.grid(row=row, column=column, sticky="ew", padx=5)
+            Tooltip(entry, tooltip_text, font=self._tooltip_font)
 
         return row + 1
 
@@ -284,19 +312,8 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
         raise ValueError(f"unsupported automatic longevity mode: {mode}")
 
 
-    def _automatic_sex(self, person_key):
-        if person_key == "husband":
-            return "male"
-
-        if person_key == "wife":
-            return "female"
-
-        raise ValueError(f"unsupported person key: {person_key}")
-
-
-    def _resolve_automatic_death_age(self, person_key, current_age, mode):
+    def _resolve_automatic_death_age(self, current_age, sex, mode):
         survival_probability = self._automatic_survival_probability(mode)
-        sex = self._automatic_sex(person_key)
 
         return modeled_death_age_for_survival(current_age, sex, survival_probability)
 
@@ -306,7 +323,7 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
 
         for key in self._active_person_keys():
             person = self.persons[key]
-            resolved[key] = self._resolve_automatic_death_age(key, person.age, mode)
+            resolved[key] = self._resolve_automatic_death_age(person.age, person.sex, mode)
 
         for key, death_age in resolved.items():
             self.persons[key].modeled_death_age = death_age
@@ -359,6 +376,33 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
             self.refresh_callback()
 
 
+    def _on_sex_changed(self, person_key):
+        person = self.persons[person_key]
+        var = self.sex_vars[person_key]
+        mode = self.longevity_mode_var.get()
+
+        sex = var.get().lower()
+
+        if sex == person.sex:
+            return
+
+        if mode in AUTOMATIC_LONGEVITY_MODES:
+            try:
+                death_age = self._resolve_automatic_death_age(person.age, sex, mode)
+            except ValueError as exc:
+                var.set(person.sex.capitalize())
+                self._show_automatic_longevity_error(exc)
+                return
+
+            person.sex = sex
+            person.modeled_death_age = death_age
+
+            self.death_age_vars[person_key].set(str(death_age))
+            self._update_mortality_horizon()
+        else:
+            person.sex = sex
+
+
     def _on_longevity_mode_changed(self, *_):
         requested_mode = self.longevity_mode_var.get()
         previous_mode = self.simulation_settings.get("longevity_mode", LONGEVITY_FIXED)
@@ -405,7 +449,7 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
             automatic_death_age = None
 
             if mode in AUTOMATIC_LONGEVITY_MODES:
-                automatic_death_age = self._resolve_automatic_death_age(person_key, value, mode)
+                automatic_death_age = self._resolve_automatic_death_age(value, person.sex, mode)
 
             person.age = value
 
@@ -420,7 +464,7 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
             self.after_idle(lambda: var.set(str(person.age)))
             mark_validation_failed(self)
             messagebox.showerror(
-                "Invalid Input", f"Age & Longevity / {person_label} / Current Age: {exc}",
+                "Invalid Input", f"Age & Longevity / {person_label} / Age: {exc}",
                 parent=self.winfo_toplevel()
             )
             return True
@@ -435,7 +479,7 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
             value = parse_integer(proposed_value, allow_commas=True, minimum=0, maximum=120)
 
             if value < person.age:
-                raise ValueError(f"must be at least the current age of {person.age}.")
+                raise ValueError(f"must be at least the age at simulation start ({person.age}).")
 
             person.modeled_death_age = value
             self.after_idle(lambda: var.set(str(value)))

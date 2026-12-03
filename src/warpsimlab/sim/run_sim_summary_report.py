@@ -418,7 +418,8 @@ def _build_household_retirement_table(husband, wife, sim_config):
         columns = ["Field", "You"]
 
     fields = [
-        ("Current Age", "age", _fmt_assumption_number, False),
+        ("Age at Start", "age", _fmt_assumption_number, False),
+        ("Sex", "sex", _fmt_assumption_sex, False),
         ("Retirement Age", "retire_age", _fmt_assumption_number, False),
         ("Modeled Death Age", "modeled_death_age", _fmt_assumption_number, False),
         ("Medicare Start Age", "medicare_start_age", _fmt_assumption_number, False),
@@ -1053,6 +1054,13 @@ def _fmt_assumption_currency(value):
         return f"-${abs(amount):,.0f}"
 
     return f"${amount:,.0f}"
+
+
+def _fmt_assumption_sex(value):
+    if value is None:
+        return "N/A"
+
+    return value.capitalize()
 
 
 def _fmt_assumption_number(value):

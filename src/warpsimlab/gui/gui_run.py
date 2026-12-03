@@ -276,6 +276,7 @@ class PortfolioSimulatorGUI_RunMixin:
         """
         sim_p = Person(
             age=self._simulation_int("Age", p.age),
+            sex=p.sex,
             retire_age=self._simulation_int("Retirement age", p.retire_age),
             income=self._simulation_float("Income", p.income),
             ss=self._simulation_float("Social Security", p.ss),

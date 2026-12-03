@@ -100,3 +100,18 @@ def test_terminal_state_and_zero_terminal_flows_are_consistent_across_paths(mark
     if end:
         for field in (*ACCOUNT_COMPONENTS, "real_estate", "total_assets"):
             assert_money_equal(core[field][:, -1], core[field][:, -2], field)
+
+
+@pytest.mark.parametrize("market", ["fixed", "monte_carlo", "historical"])
+@pytest.mark.parametrize("husband_sex,wife_sex", [("female", "male"), ("male", "male"), ("female", "female")])
+def test_sex_is_not_a_financial_input_when_modeled_death_ages_are_equal(market, husband_sex, wife_sex):
+    """Sex only selects actuarial tables in the GUI; equal death ages must give identical finances."""
+    case = accounting_case(market=market, expense_mode=True)
+    case["husband"].modeled_death_age = case["husband"].age + 2
+    case["wife"].modeled_death_age = case["wife"].age + 4
+    case["husband"].sex, case["wife"].sex = "male", "female"
+    changed = copy.deepcopy(case)
+    changed["husband"].sex, changed["wife"].sex = husband_sex, wife_sex
+    expected = run_pipeline(**case)["core"]
+    assert np.any(expected["husband_death_event"]) and np.any(expected["wife_death_event"])
+    assert_tree_equal(run_pipeline(**changed)["core"], expected)

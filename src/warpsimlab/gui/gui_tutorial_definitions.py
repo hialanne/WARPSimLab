@@ -22,8 +22,8 @@ def build_basic_tutorial_steps(gui):
             "title": "Household -> Age & Longevity",
             "section_title": "What to review",
             "text": (
-                "Review the current household ages. Select Include Spouse if you want to "
-                "model a spouse.\n\n"
+                "Review each person's age at simulation start and sex. Select Include Spouse "
+                "if you want to model a spouse.\n\n"
                 "The Simulation Horizon section determines how long the simulation runs. "
                 "For this introductory tutorial, you can leave the existing horizon "
                 "settings unchanged."
@@ -36,7 +36,7 @@ def build_basic_tutorial_steps(gui):
             "text": (
                 "Review each person's annual earned income, retirement age, and annual "
                 "Social Security benefit. You may edit these values during the tutorial. "
-                "Current ages and household membership are configured under Household -> "
+                "Ages and household membership are configured under Household -> "
                 "Age & Longevity."
             ),
             "screen_callback": gui.edit_person_data,
@@ -165,17 +165,19 @@ def build_advanced_building_tutorial_steps(gui):
             "title": "Household -> Age & Longevity",
             "section_title": "What to review",
             "text": (
-                "Enter the current age of each person and choose how long "
-                "the simulation should run. Four options are available:\n\n"
+                "Enter each person's age at simulation start and sex. Sex is used "
+                "for SSA actuarial longevity calculations. Four simulation horizon "
+                "options are available:\n\n"
                 "Fixed simulation horizon: Enter the number of years to simulate.\n\n"
                 "Average longevity: Simulate to the age that half of people "
-                "your current age are expected to reach.\n\n"
+                "of the same starting age and sex are expected to reach.\n\n"
                 "Longer-life planning: Simulate to the age that only one "
-                "in four people your current age are expected to reach.\n\n"
+                "in four people of the same starting age and sex are expected to reach.\n\n"
                 "Custom modeled death age: Enter your own estimated age "
                 "at death for each person.\n\n"
                 "The last three options also allow the simulation to show "
                 "how household finances change after one person dies."
+
             ),
             "screen_callback": gui.edit_age_longevity,
         },
@@ -187,8 +189,8 @@ def build_advanced_building_tutorial_steps(gui):
                 "and starting ages, pensions, pension inflation adjustments, and "
                 "annuities. Advanced mode also exposes retirement and HSA contributions "
                 "and employer contributions.\n\n"
-                "Review the timing as well as the dollar amounts. Current ages are "
-                "entered under Age & Longevity."
+                "Review the timing as well as the dollar amounts. Ages at simulation "
+                "start are entered under Age & Longevity."
             ),
             "screen_callback": gui.edit_person_data,
         },

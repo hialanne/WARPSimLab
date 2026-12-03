@@ -18,7 +18,7 @@ from src.warpsimlab.utils.person_labels import person_possessive_name
 
 WARPSIMLAB_FINANCIAL_DATA_METADATA_KEY = "WARPSIMLAB_METADATA"
 WARPSIMLAB_FINANCIAL_DATA_FILE_TYPE = "financial_data"
-WARPSIMLAB_FINANCIAL_DATA_SCHEMA_VERSION = 3
+WARPSIMLAB_FINANCIAL_DATA_SCHEMA_VERSION = 4
 
 
 class PortfolioSimulatorGUI_IOMixin:
@@ -276,7 +276,25 @@ class PortfolioSimulatorGUI_IOMixin:
             if not isinstance(include_rmd, bool):
                 raise ValueError("Include RMD setting must be true or false.")
 
+            second_person_flag = bool(data.get("DEFAULT_ENABLE_SECOND_PERSON", DEFAULT_ENABLE_SECOND_PERSON))
+
+            # Restore sex or preserve legacy actuarial assumptions.
+            husband_sex = "male"
+            wife_sex = "female"
+
+            if schema_version >= 4:
+                husband_sex = data.get("DEFAULT_HUSBAND_SEX")
+                if husband_sex not in ("male", "female"):
+                    raise ValueError("Invalid or missing sex for You.")
+
+                if second_person_flag:
+                    wife_sex = data.get("DEFAULT_WIFE_SEX")
+                    if wife_sex not in ("male", "female"):
+                        raise ValueError("Invalid or missing sex for Spouse.")
+
             # --- Husband ---
+            self.husband.sex = husband_sex
+            self.wife.sex = wife_sex
             self.husband.age = data.get("DEFAULT_HUSBAND_AGE", self.husband.age)
             self.husband.retire_age = data.get("DEFAULT_HUSBAND_RETIRE", self.husband.retire_age)
             self.husband.income = data.get("DEFAULT_HUSBAND_INCOME", self.husband.income)
@@ -322,7 +340,6 @@ class PortfolioSimulatorGUI_IOMixin:
             h_port.real_estate = data.get("DEFAULT_REAL_ESTATE_H", h_port.real_estate)
 
             # --- Second person enabled? ---
-            second_person_flag = bool(data.get("DEFAULT_ENABLE_SECOND_PERSON", DEFAULT_ENABLE_SECOND_PERSON))
             self.simulation_controls["second_person_enabled"] = second_person_flag
             self._sync_tax_status_from_second_person()
 
@@ -495,6 +512,7 @@ class PortfolioSimulatorGUI_IOMixin:
 
             # Husband Personal Information
             "DEFAULT_HUSBAND_AGE": self.husband.age,
+            "DEFAULT_HUSBAND_SEX": self.husband.sex,
             "DEFAULT_HUSBAND_RETIRE": self.husband.retire_age,
             "DEFAULT_HUSBAND_INCOME": parse_money_strict(self.husband.income, "husband.income"),
             "DEFAULT_HUSBAND_SOC": parse_money_strict(self.husband.ss, "husband.ss"),
@@ -543,6 +561,7 @@ class PortfolioSimulatorGUI_IOMixin:
             updated_values.update({
                 "DEFAULT_ENABLE_SECOND_PERSON": True,
                 "DEFAULT_WIFE_AGE": self.wife.age,
+                "DEFAULT_WIFE_SEX": self.wife.sex,
                 "DEFAULT_WIFE_RETIRE": self.wife.retire_age,
                 "DEFAULT_WIFE_INCOME": parse_money_strict(self.wife.income, "wife.income"),
                 "DEFAULT_WIFE_SOC": parse_money_strict(self.wife.ss, "wife.ss"),

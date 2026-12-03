@@ -130,12 +130,13 @@ def test_run_simulation_without_second_person(monkeypatch, dummy_gui):
     assert called["kwargs"]["wife_portfolio"] is None
 
 
+@pytest.mark.parametrize("sex", ["male", "female", None])
 @pytest.mark.parametrize("mode", ["Basic", "Advanced"])
-def test_person_and_portfolio_conversion_isolated_and_honors_visible_fields(dummy_gui, scenario_builders, mode):
+def test_person_and_portfolio_conversion_isolated_and_honors_visible_fields(dummy_gui, scenario_builders, mode, sex):
     dummy_gui.mode_var = _ModeVar(mode)
     person = scenario_builders.Person(age=60, retire_age=65, income=100000, ss=24000, ss_age=70,
         pension=2000, annuity=3000, annual_401k_contribution=10000, annual_hsa_contribution=4000,
-        medicare_annual_cost=3000, modeled_death_age=90)
+        medicare_annual_cost=3000, modeled_death_age=90, sex=sex)
     portfolio = scenario_builders.Portfolio(equity_pre=100, equity_post=200, cash_post=300,
         equity_roth=400, hsa_equity=500, real_estate=1000)
     before_person, before_portfolio = vars(person).copy(), vars(portfolio).copy()
@@ -145,6 +146,8 @@ def test_person_and_portfolio_conversion_isolated_and_honors_visible_fields(dumm
     assert vars(person) == before_person and vars(portfolio) == before_portfolio
     assert converted_person.income == 100000
     assert converted_person.modeled_death_age == 90
+    # Sex is visible in both modes and is copied without regard to the internal person key.
+    assert converted_person.sex == sex
     assert converted_person.medicare_annual_cost == 3000
     assert converted_portfolio.cash_post == 300
     if mode == "Basic":

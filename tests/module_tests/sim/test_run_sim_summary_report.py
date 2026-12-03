@@ -320,6 +320,43 @@ def test_build_household_retirement_table_couple_includes_totals():
     assert salary_row == ["Salary / Wages", "$100", "$200", "$300"]
 
 
+def _row(table, label):
+    for row in table["rows"]:
+        if row[0] == label:
+            return row
+    raise AssertionError(label)
+
+
+@pytest.mark.parametrize("husband_sex,wife_sex", [("male", "female"), ("female", "male"),
+                                                  ("male", "male"), ("female", "female")])
+def test_household_table_reports_each_persons_age_at_start_and_sex(husband_sex, wife_sex):
+    husband = SimpleNamespace(age=60, sex=husband_sex, retire_age=65)
+    wife = SimpleNamespace(age=58, sex=wife_sex, retire_age=64)
+
+    table = mod._build_household_retirement_table(husband, wife, SimpleNamespace(second_person_enabled=True))
+
+    labels = [row[0] for row in table["rows"]]
+    assert labels[:2] == ["Age at Start", "Sex"]
+    assert _row(table, "Age at Start") == ["Age at Start", "60", "58", ""]
+    assert _row(table, "Sex") == ["Sex", husband_sex.capitalize(), wife_sex.capitalize(), ""]
+
+
+def test_single_person_household_table_reports_only_your_sex():
+    husband = SimpleNamespace(age=60, sex="female", retire_age=65)
+    wife = SimpleNamespace(age=58, sex="male", retire_age=64)
+
+    table = mod._build_household_retirement_table(husband, wife, SimpleNamespace(second_person_enabled=False))
+
+    assert _row(table, "Sex") == ["Sex", "Female"]
+
+
+def test_household_table_reports_unspecified_sex_as_not_available():
+    table = mod._build_household_retirement_table(SimpleNamespace(age=60, sex=None), None,
+                                                  SimpleNamespace(second_person_enabled=False))
+
+    assert _row(table, "Sex") == ["Sex", "N/A"]
+
+
 def test_build_expense_rows_supports_get_expenses_and_ongoing_end_year():
     class Expenses:
         def get_expenses(self):

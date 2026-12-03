@@ -147,3 +147,19 @@ def test_comparison_view_reconciles_real_results_and_reopened_session(expense_mo
     comparison.changed_metrics.ending_portfolio = -1
     assert_tree_equal(state.baseline_results["p"]["core"], saved)
     assert manager.build_results_view_model().changed_metrics.ending_portfolio != -1
+
+
+def test_scenario_snapshots_preserve_each_persons_sex_independently():
+    manager, gui, state = make_session(True)
+    gui.husband.sex, gui.wife.sex = "female", "male"
+    manager.build_snapshots_from_truth()
+    for snapshots in (state.baseline_person_snapshots, state.person_snapshots):
+        assert (snapshots["husband"].sex, snapshots["wife"].sex) == ("female", "male")
+        assert snapshots["husband"] is not gui.husband and snapshots["wife"] is not gui.wife
+    persons, _, _ = manager.clone_result_inputs(state.person_snapshots, state.portfolio_snapshots,
+                                                state.retirement_snapshots)
+    assert (persons["husband"].sex, persons["wife"].sex) == ("female", "male")
+    # Changing the modified scenario's copy affects neither the baseline nor the configuration.
+    state.person_snapshots["husband"].sex = "male"
+    assert state.baseline_person_snapshots["husband"].sex == "female"
+    assert gui.husband.sex == "female"

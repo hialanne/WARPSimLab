@@ -44,12 +44,17 @@ def test_edit_save_load_and_rerun_complete_financial_plan(tmp_path, monkeypatch,
     gui.expensesDict.add_expense(2027, 1234, 2028, "Dental", True)
     edited = run_pipeline(**inputs_from_gui(gui))["core"]
     assert not np.array_equal(before["total_assets"], edited["total_assets"])
+    # Sex is independent of the internal person key; it selects actuarial tables only, not finances.
+    gui.husband.sex = "female"
+    gui.wife.sex = "male"
+    assert_tree_equal(run_pipeline(**inputs_from_gui(gui))["core"], edited)
     gui.save_values_to_json()
     document = json.loads(path.read_text())
     assert document["DEFAULT_HUSBAND_RETIRE"] == 71
     assert document["EXPENSES"][-1]["is_hsa_eligible"] is True
-    # Schema 3 files persist the market period selection, but not all simulation controls.
-    assert document["WARPSIMLAB_METADATA"]["schema_version"] == 3
+    # Schema 4 files persist sex and the market period selection, but not all simulation controls.
+    assert document["WARPSIMLAB_METADATA"]["schema_version"] == 4
+    assert (document["DEFAULT_HUSBAND_SEX"], document["DEFAULT_WIFE_SEX"]) == ("female", "male")
     assert document["MARKET_PERIOD_SELECTION"] == gui.market_period_selection
     reloaded = make_gui(tmp_path, **history, second_person_enabled=couple,
         tax_filing_status="Married filing jointly" if couple else "Single",
@@ -62,6 +67,7 @@ def test_edit_save_load_and_rerun_complete_financial_plan(tmp_path, monkeypatch,
     reloaded.market_period_selection = reloaded.market_statistics.calculate_effective_statistics("50_year_data")
     reloaded._load_from_json(path)
     assert not dialogs
+    assert (reloaded.husband.sex, reloaded.wife.sex) == ("female", "male")
     # Controlled test assumptions are not a distributed preset: they are retained exactly, with a warning.
     assert reloaded.market_period_selection == gui.market_period_selection
     assert len(market_warnings) == 1

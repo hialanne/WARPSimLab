@@ -22,6 +22,9 @@ def make_gui(tmp_path, **overrides):
     gui = WorkflowGUI()
     for name in ("husband", "wife", "husband_portfolio", "wife_portfolio"):
         setattr(gui, name, case[name])
+    # GUI initialization assigns explicit sexes; generic Person objects default to None.
+    gui.husband.sex = "male"
+    gui.wife.sex = "female"
     gui.expensesDict = case["expenses"]
     gui.simulation_controls = {k: copy.deepcopy(v) for k, v in vars(config).items()
                                if not k.startswith("_")}

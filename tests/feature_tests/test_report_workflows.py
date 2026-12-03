@@ -63,6 +63,22 @@ def test_gui_built_reports_write_real_artifacts_and_allow_clean_rerun(report_hom
     assert_tree_equal(run_pipeline(**case)["core"], expected, "rerun after report")
 
 
+def test_executive_summary_reports_selected_sexes_without_changing_finances(report_home):
+    gui = make_gui(report_home)
+    expected = run_pipeline(**inputs_from_gui(gui))["core"]
+    gui.husband.sex = "female"
+    gui.wife.sex = "male"
+    case = inputs_from_gui(gui, "summary_report")
+    assert (case["husband"].sex, case["wife"].sex) == ("female", "male")
+    result = run_simulation(**case)
+    assert result.success, result.errors
+    html = Path(result.report_path).read_text(encoding="utf-8")
+    cells = [re.sub(r"<[^>]+>", "", cell).strip() for cell in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", html, re.S)]
+    sex = cells.index("Sex")
+    assert cells[sex + 1:sex + 3] == ["Female", "Male"]
+    assert "Age at Start" in cells
+    assert_tree_equal(run_pipeline(**inputs_from_gui(gui))["core"], expected, "sex is not a financial input")
+
 def test_year_by_year_export_reconciles_live_finances_and_survivor_events(report_home):
     gui = make_gui(report_home)
     case = inputs_from_gui(gui, "year_by_year_report")

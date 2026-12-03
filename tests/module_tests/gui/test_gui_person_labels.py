@@ -47,32 +47,65 @@ def _messages(validation_errors):
     return messages
 
 
-def _age_editor(tk_root, couple=True, mode="fixed_years", refresh=None):
-    persons = {"husband": SimpleNamespace(age=61, modeled_death_age=None),
-               "wife": SimpleNamespace(age=54, modeled_death_age=None)}
+def _age_editor(tk_root, couple=True, mode="fixed_years", refresh=None, husband_sex="male", wife_sex="female"):
+    persons = {"husband": SimpleNamespace(age=61, sex=husband_sex, modeled_death_age=None),
+               "wife": SimpleNamespace(age=54, sex=wife_sex, modeled_death_age=None)}
     settings = {"longevity_mode": mode, "years_to_simulate": 20, "fixed_years_to_simulate": 20}
     return gui_ageLongevity.AgeLongevityEditFrame(tk_root, persons, {"second_person_enabled": couple}, settings,
                                                   refresh_callback=refresh)
 
 
-def test_age_longevity_couple_labels_use_include_spouse_and_possessives(tk_root):
-    editor = _age_editor(tk_root, couple=True)
+def _person_columns(editor):
+    """Map each You/Spouse column header to the variables of the entries and selectors beneath it."""
+    headers = {}
+    bound = {}
+    for child in editor.winfo_children():
+        info = child.grid_info()
+        column = int(info["column"])
+        if isinstance(child, ttk.Label) and child.cget("text") in ("You", "Spouse"):
+            headers.setdefault(column, child.cget("text"))
+        elif isinstance(child, (ttk.Entry, ttk.Combobox)) and column > 0 and child is not editor.years_entry:
+            bound.setdefault(column, []).append(str(child.cget("textvariable")))
+    return {label: bound.get(column, []) for column, label in headers.items()}
+
+
+def test_age_longevity_couple_labels_use_include_spouse_and_person_columns(tk_root):
+    editor = _age_editor(tk_root, couple=True, husband_sex="female", wife_sex="male")
     texts = _texts(editor)
     assert "Include Spouse" in texts
-    assert "Your Current Age:" in texts
-    assert "Spouse's Current Age:" in texts
+    assert "Age:" in texts and "Sex:" in texts
+    assert texts.count("You") == 1 and texts.count("Spouse") == 1
+    assert "Age represents the individual's age at the start of the simulation." in texts
     _assert_no_old_labels(texts)
-    # The age entry beside each label is bound to that person's own variable.
+    # The age entry and sex selector under each header are bound to that person's own variables.
+    columns = _person_columns(editor)
+    assert columns["You"] == [str(editor.age_vars["husband"]), str(editor.sex_vars["husband"])]
+    assert columns["Spouse"] == [str(editor.age_vars["wife"]), str(editor.sex_vars["wife"])]
     assert editor.age_vars["husband"].get() == "61"
     assert editor.age_vars["wife"].get() == "54"
+    assert editor.sex_vars["husband"].get() == "Female"
+    assert editor.sex_vars["wife"].get() == "Male"
 
 
-def test_age_longevity_single_person_shows_only_your_rows(tk_root):
+@pytest.mark.parametrize("mode", ["fixed_years", "average", "longer_life", "custom_death_age"])
+def test_sex_is_selectable_for_each_person_in_every_longevity_mode(tk_root, mode):
+    editor = _age_editor(tk_root, couple=True, mode=mode)
+    selectors = [child for child in editor.winfo_children() if isinstance(child, ttk.Combobox)]
+    assert [str(child.cget("textvariable")) for child in selectors] == [str(editor.sex_vars["husband"]),
+                                                                        str(editor.sex_vars["wife"])]
+    for selector in selectors:
+        assert tuple(selector.cget("values")) == ("Male", "Female")
+        assert str(selector.cget("state")) == "readonly"
+
+
+def test_age_longevity_single_person_shows_only_your_column(tk_root):
     editor = _age_editor(tk_root, couple=False)
     texts = _texts(editor)
     assert "Include Spouse" in texts
-    assert "Your Current Age:" in texts
-    assert "Spouse's Current Age:" not in texts
+    assert "Age:" in texts and "Sex:" in texts
+    assert "You" in texts
+    assert "Spouse" not in texts
+    assert list(_person_columns(editor)) == ["You"]
 
 
 def test_include_spouse_checkbox_updates_internal_control_and_rebuilds(tk_root):
@@ -87,7 +120,7 @@ def test_include_spouse_checkbox_updates_internal_control_and_rebuilds(tk_root):
     assert editor.simulation_controls["second_person_enabled"] is True
     assert refreshed == [True]
     editor._rebuild_fields()
-    assert "Spouse's Current Age:" in _texts(editor)
+    assert "Spouse" in _texts(editor)
     checkbox = None
     for child in editor.winfo_children():
         if isinstance(child, ttk.Checkbutton) and child.cget("text") == "Include Spouse":
@@ -97,11 +130,15 @@ def test_include_spouse_checkbox_updates_internal_control_and_rebuilds(tk_root):
     assert refreshed == [True, True]
 
 
-def test_custom_death_age_rows_use_possessive_labels(tk_root):
+def test_custom_death_age_rows_use_person_columns(tk_root):
     editor = _age_editor(tk_root, couple=True, mode="custom_death_age")
     texts = _texts(editor)
-    assert "Your Modeled Death Age:" in texts
-    assert "Spouse's Modeled Death Age:" in texts
+    assert "Modeled Death Ages" in texts and "Death Age:" in texts
+    # Household and death-age sections each repeat the person headers.
+    assert texts.count("You") == 2 and texts.count("Spouse") == 2
+    columns = _person_columns(editor)
+    assert columns["You"][-1] == str(editor.death_age_vars["husband"])
+    assert columns["Spouse"][-1] == str(editor.death_age_vars["wife"])
     assert editor.death_age_vars["husband"].get() == "81"
     assert editor.death_age_vars["wife"].get() == "74"
 
@@ -115,8 +152,9 @@ def test_age_validation_messages_name_the_edited_person(tk_root, validation_erro
     tk_root.update_idletasks()
     messages = _messages(validation_errors)
     assert len(messages) == 2
-    assert messages[0].startswith(f"Age & Longevity / {label} / Current Age: ")
+    assert messages[0].startswith(f"Age & Longevity / {label} / Age: ")
     assert messages[1].startswith(f"Age & Longevity / {label} / Modeled Death Age: ")
+    assert "age at simulation start" in messages[1]
     for key in ("husband", "wife"):
         assert (editor.persons[key].age, editor.persons[key].modeled_death_age) == before[key]
     editor._validate_age("50", person)
@@ -125,21 +163,21 @@ def test_age_validation_messages_name_the_edited_person(tk_root, validation_erro
     assert editor.persons[other].age == before[other][0]
 
 
+@pytest.mark.parametrize("husband_sex,wife_sex", [("male", "female"), ("female", "male"),
+                                                  ("male", "male"), ("female", "female")])
 @pytest.mark.parametrize("mode,probability", [("average", AVERAGE_SURVIVAL_PROBABILITY),
                                               ("longer_life", LONGER_LIFE_SURVIVAL_PROBABILITY)])
-def test_automatic_longevity_keeps_male_table_for_you_and_female_table_for_spouse(tk_root, mode, probability):
-    editor = _age_editor(tk_root, couple=True, mode=mode)
-    husband_expected = modeled_death_age_for_survival(61, "male", probability)
-    wife_expected = modeled_death_age_for_survival(54, "female", probability)
+def test_automatic_longevity_uses_each_persons_sex_not_internal_key(tk_root, mode, probability, husband_sex, wife_sex):
+    editor = _age_editor(tk_root, couple=True, mode=mode, husband_sex=husband_sex, wife_sex=wife_sex)
+    husband_expected = modeled_death_age_for_survival(61, husband_sex, probability)
+    wife_expected = modeled_death_age_for_survival(54, wife_sex, probability)
     assert editor.persons["husband"].modeled_death_age == husband_expected
     assert editor.persons["wife"].modeled_death_age == wife_expected
+    assert editor.simulation_settings["years_to_simulate"] == max(husband_expected - 61, wife_expected - 54)
     # Guard that the check can detect a swapped table: the tables differ at these ages.
-    assert husband_expected != modeled_death_age_for_survival(61, "female", probability)
-    assert wife_expected != modeled_death_age_for_survival(54, "male", probability)
-    assert editor._automatic_sex("husband") == "male"
-    assert editor._automatic_sex("wife") == "female"
-    with pytest.raises(ValueError):
-        editor._automatic_sex("You")
+    other = {"male": "female", "female": "male"}
+    assert husband_expected != modeled_death_age_for_survival(61, other[husband_sex], probability)
+    assert wife_expected != modeled_death_age_for_survival(54, other[wife_sex], probability)
 
 
 class _Person:
@@ -349,5 +387,6 @@ def test_tutorial_text_uses_include_spouse_terminology():
     combined = " ".join(texts)
     assert "Select Include Spouse if you want to model a spouse." in " ".join(combined.split())
     assert "when Include Spouse is selected" in " ".join(combined.split())
+    assert "age at simulation start and sex" in " ".join(combined.split())
     _assert_no_old_labels(texts)
     assert "Enable Second Person" not in combined

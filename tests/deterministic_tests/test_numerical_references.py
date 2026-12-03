@@ -1,5 +1,6 @@
 """Accepted financial outputs, including independently checked allocation changes."""
 
+import copy
 from functools import lru_cache
 
 import numpy as np
@@ -80,7 +81,11 @@ def _without_legacy_allocation_defaults(value, portfolio_inputs=None):
         for key, item in value.items():
             if is_config and (key in LEGACY_MARKET_FIELDS or key == "market_period_selection"):
                 continue
-            if key == "historical_data_multiplier":
+            if key == "sex" and "modeled_death_age" in value:
+                # Added to Person in 4.7.0 and absent from frozen inputs. The financial core never reads it, and
+                # the generic reference persons keep the None default; the death ages it feeds remain compared.
+                assert item is None, f"Unexpected sex in reference person inputs: {item}"
+            elif key == "historical_data_multiplier":
                 # Removed with the market assumptions redesign; frozen sessions used only the neutral value.
                 assert item == 100.0, f"Unexpected frozen historical data multiplier: {item}"
             elif key in {"annotation_strings", "scenario_explorer_annotations"}:
@@ -110,6 +115,14 @@ def _without_legacy_allocation_defaults(value, portfolio_inputs=None):
     if isinstance(value, list):
         return [_without_legacy_allocation_defaults(item, portfolio_inputs) for item in value]
     return value
+
+
+def _without_default_person_sex(inputs):
+    """Frozen market inputs predate Person.sex, which the core never reads; reference persons keep None."""
+    stripped = copy.deepcopy(inputs)
+    for owner in ("husband", "wife"):
+        assert stripped[owner].pop("sex") is None, owner
+    return stripped
 
 
 @pytest.fixture(scope="module")
@@ -152,7 +165,7 @@ def test_complete_core_matches_accepted_reference(name, manifest, current_result
         assert set(market_manifest["cases"]) == set(MARKET_ASSUMPTIONS_CASES)
 
         market_inputs = read_json(MARKET_ASSUMPTIONS_DATA / "inputs" / f"{name}.json")
-        assert inputs == market_inputs, name
+        assert _without_default_person_sex(inputs) == market_inputs, name
 
         market_entry = market_manifest["cases"][name]
 

@@ -141,7 +141,7 @@ class MedicareIrmaaEditFrame(ScalableFrameMixin, ttk.Frame):
             row += 1
             ttk.Label(
                 self,
-                text="Historical MAGI is not needed before Medicare begins for the current ages and start ages.",
+                text="Historical MAGI is not needed for the configured ages and Medicare start ages.",
                 font=self._body_font
             ).grid(row=row, column=0, columnspan=3, sticky="w", pady=(6, 0))
             self._update_magi_warning()

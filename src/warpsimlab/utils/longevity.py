@@ -10,12 +10,13 @@ Source:
 
 The table supplies q_x, the probability that a person exactly age x dies within one year.
 
-WARPSimLab converts those annual death probabilities into conditional survival from the
-user's current age. "Average longevity" means approximately 50% conditional survival.
-"Longer-life planning" means approximately 25% conditional survival.
+WARPSimLab converts sex-specific annual death probabilities into conditional survival
+from each person's age at simulation start. "Average longevity" means approximately
+50% conditional survival. "Longer-life planning" means approximately 25% conditional
+survival.
 
-This is intentionally a GUI convenience. The simulation core receives only the resolved
-modeled death age.
+The GUI resolves modeled death ages. The simulation core uses those resolved ages
+rather than performing actuarial calculations.
 """
 
 AVERAGE_SURVIVAL_PROBABILITY = 0.50
@@ -62,10 +63,10 @@ def modeled_death_age_for_survival(current_age, sex, survival_probability):
     the SSA table's age-119 death probability describes mortality between ages 119 and 120.
     """
     if not isinstance(current_age, int):
-        raise ValueError("current age must be an integer.")
+        raise ValueError("age must be an integer.")
 
     if current_age < 0 or current_age > 119:
-        raise ValueError("automatic longevity is supported for current ages 0 through 119.")
+        raise ValueError("automatic longevity is supported for starting ages 0 through 119.")
 
     if sex == "male":
         probabilities = _MALE_DEATH_PROBABILITIES

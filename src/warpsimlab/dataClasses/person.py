@@ -6,7 +6,8 @@ class Person:
         self, age, retire_age, income, ss, ss_age, pension, pension_age, annuity, annuity_age,
         annual_401k_contribution=0.0, annual_employer_match=0.0, annual_hsa_contribution=0.0,
         annual_hsa_employer_contribution=0.0, pension_inflation_adjustment_pct=0.0,
-        modeled_death_age=None, medicare_start_age=65, medicare_annual_cost=0.0
+        modeled_death_age=None, medicare_start_age=65, medicare_annual_cost=0.0,
+        sex=None
     ):
         self.age = age
         self.retire_age = retire_age
@@ -25,3 +26,4 @@ class Person:
         self.modeled_death_age = modeled_death_age
         self.medicare_start_age = medicare_start_age
         self.medicare_annual_cost = medicare_annual_cost
+        self.sex = sex

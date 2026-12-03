@@ -465,9 +465,10 @@ def test_person_timing_lines_show_each_persons_own_ages(tk_root, parent_gui, mod
     frame = mod.RetirementSSComparisonReportFrame(tk_root, report_options={}, parent_gui=parent_gui)
     texts = _dialog_texts(frame)
 
-    assert "You: Current Age 61, Retirement 66, Social Security 69" in texts
-    assert "Spouse: Current Age 57, Retirement 63, Social Security 64" in texts
+    assert "You: Age at Start 61, Retirement 66, Social Security 69" in texts
+    assert "Spouse: Age at Start 57, Retirement 63, Social Security 64" in texts
     for text in texts:
+        assert "Current Age" not in text
         assert "Husband" not in text
         assert "Wife" not in text
 
@@ -478,6 +479,6 @@ def test_single_person_timing_lines_omit_spouse(tk_root, parent_gui, mod):
     frame = mod.RetirementSSComparisonReportFrame(tk_root, report_options={}, parent_gui=parent_gui)
     texts = _dialog_texts(frame)
 
-    assert "You: Current Age 61, Retirement 66, Social Security 69" in texts
+    assert "You: Age at Start 61, Retirement 66, Social Security 69" in texts
     for text in texts:
         assert not text.startswith("Spouse:")

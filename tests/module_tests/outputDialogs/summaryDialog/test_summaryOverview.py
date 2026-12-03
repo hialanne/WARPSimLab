@@ -38,11 +38,11 @@ def _make_results(funding_gap=0.0, shortfall_rate=0.0):
     }
 
 
-def _make_dialog(second_person_enabled=True, funding_gap=0.0, shortfall_rate=0.0):
+def _make_dialog(second_person_enabled=True, funding_gap=0.0, shortfall_rate=0.0, husband_sex="male", wife_sex="female"):
     return SimpleNamespace(
         results=_make_results(funding_gap, shortfall_rate),
-        husband=SimpleNamespace(age=60, retire_age=65, modeled_death_age=88),
-        wife=SimpleNamespace(age=58, retire_age=66, modeled_death_age=90),
+        husband=SimpleNamespace(age=60, sex=husband_sex, retire_age=65, modeled_death_age=88),
+        wife=SimpleNamespace(age=58, sex=wife_sex, retire_age=66, modeled_death_age=90),
         sim_config=SimpleNamespace(
             second_person_enabled=second_person_enabled,
             market_period_selection=make_market_period_selection(equities=7.0, bonds=3.0, cash=2.0, inflation=2.5),
@@ -112,7 +112,8 @@ def test_summary_displays_second_person_when_enabled(tk_root):
     tab = build_summary_tab(dialog, notebook)
     texts = _widget_texts(tab)
 
-    assert any("Spouse's Age:" in text and "58" in text for text in texts)
+    assert "Your Age at Start / Sex: 60 / Male" in texts
+    assert "Spouse Age at Start / Sex: 58 / Female" in texts
     assert any("Spouse's Retirement Age:" in text and "66" in text for text in texts)
 
 
@@ -123,10 +124,31 @@ def test_summary_omits_second_person_when_disabled(tk_root):
     tab = build_summary_tab(dialog, notebook)
     texts = _widget_texts(tab)
 
-    assert any("Your Age:" in text and "60" in text for text in texts)
-    assert not any("Spouse's Age:" in text for text in texts)
+    assert "Your Age at Start / Sex: 60 / Male" in texts
+    assert not any(text.startswith("Spouse") for text in texts)
     assert not any("Spouse's Retirement Age:" in text for text in texts)
     assert not any("Spouse's Modeled Death:" in text for text in texts)
+
+
+@pytest.mark.parametrize("husband_sex,wife_sex", [("male", "female"), ("female", "male"),
+                                                  ("male", "male"), ("female", "female")])
+def test_summary_shows_each_persons_own_sex(tk_root, husband_sex, wife_sex):
+    notebook = ttk.Notebook(tk_root)
+    dialog = _make_dialog(husband_sex=husband_sex, wife_sex=wife_sex)
+
+    texts = _widget_texts(build_summary_tab(dialog, notebook))
+
+    assert f"Your Age at Start / Sex: 60 / {husband_sex.capitalize()}" in texts
+    assert f"Spouse Age at Start / Sex: 58 / {wife_sex.capitalize()}" in texts
+
+
+def test_summary_shows_unspecified_sex_as_not_available(tk_root):
+    notebook = ttk.Notebook(tk_root)
+    dialog = _make_dialog(second_person_enabled=False, husband_sex=None)
+
+    texts = _widget_texts(build_summary_tab(dialog, notebook))
+
+    assert "Your Age at Start / Sex: 60 / N/A" in texts
 
 
 def test_positive_lifetime_funding_gap_is_red(tk_root):
