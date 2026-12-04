@@ -75,6 +75,7 @@ def initialize_roth_engine_for_simulation(sim_config, husband, wife, run_context
 
     path_context.roth_inflation_factor_cache = {}
     path_context.roth_scheduled_flows = [_empty_flow_totals() for _ in range(years)]
+    path_context.roth_active_years = [False] * years
 
     for flow in sim_config.roth_flows:
         if not flow.get("enabled", True):
@@ -143,12 +144,15 @@ def initialize_roth_engine_for_simulation(sim_config, husband, wife, run_context
             continue
 
         for year in range(first_year, last_year + 1):
+            path_context.roth_active_years[year] = True
+
             adjusted_amount = amount * factors[year]
 
             scheduled = path_context.roth_scheduled_flows[year]
 
             scheduled[flow_type][owner] += adjusted_amount
             scheduled[flow_type]["total"] += adjusted_amount
+
     return path_context
 
 

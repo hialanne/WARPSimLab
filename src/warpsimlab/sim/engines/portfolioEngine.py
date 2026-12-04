@@ -105,14 +105,38 @@ def apply_starting_allocation(portfolios, sim_config):
 
 
 def _clamp_portfolio_components(port):
-    for attr in [
-        "eq_pre", "bd_pre", "cs_pre",
-        "eq_post", "bd_post", "cs_post",
-        "eq_roth", "bd_roth", "cs_roth",
-        "hsa_eq", "hsa_bd", "hsa_cs",
-    ]:
-        if getattr(port, attr, 0.0) < 0.0:
-            setattr(port, attr, 0.0)
+
+    # Pre-tax
+    if port.eq_pre < 0.0:
+        port.eq_pre = 0.0
+    if port.bd_pre < 0.0:
+        port.bd_pre = 0.0
+    if port.cs_pre < 0.0:
+        port.cs_pre = 0.0
+
+    # Post-tax
+    if port.eq_post < 0.0:
+        port.eq_post = 0.0
+    if port.bd_post < 0.0:
+        port.bd_post = 0.0
+    if port.cs_post < 0.0:
+        port.cs_post = 0.0
+
+    # Roth
+    if port.eq_roth < 0.0:
+        port.eq_roth = 0.0
+    if port.bd_roth < 0.0:
+        port.bd_roth = 0.0
+    if port.cs_roth < 0.0:
+        port.cs_roth = 0.0
+
+    # HSA
+    if port.hsa_eq < 0.0:
+        port.hsa_eq = 0.0
+    if port.hsa_bd < 0.0:
+        port.hsa_bd = 0.0
+    if port.hsa_cs < 0.0:
+        port.hsa_cs = 0.0
 
 
 def _clamp_post_tax_components(port):
@@ -360,8 +384,6 @@ def estimate_household_post_tax_income_components(h_port, w_port, sim_config, eq
 
     Pre-tax, Roth, and HSA bond/cash returns remain inside their accounts.
     """
-    if run_context is None:
-        run_context = RunContext()
     eq_yield = effective_equity_dividend_yield(equity_return, run_context)
 
     taxable_bond_return = max(0.0, float(bond_return))
@@ -445,51 +467,54 @@ def apply_returns_and_fund_expenses(
 
     exp_mult = 1.0 - fund_expense
 
-    sim_portfolio.eq_pre *= eq_total_mult
-    sim_portfolio.eq_roth *= eq_total_mult
-    sim_portfolio.hsa_eq *= eq_total_mult
+    # Apply returns using local variables.
+    eq_pre = sim_portfolio.eq_pre * eq_total_mult
+    bd_pre = sim_portfolio.bd_pre * bd_total_mult
+    cs_pre = sim_portfolio.cs_pre * cs_total_mult
 
-    sim_portfolio.eq_post *= eq_taxable_price_mult
+    eq_post = sim_portfolio.eq_post * eq_taxable_price_mult
+    bd_post = sim_portfolio.bd_post * post_tax_bd_mult
+    cs_post = sim_portfolio.cs_post * post_tax_cs_mult
 
-    sim_portfolio.bd_pre *= bd_total_mult
-    sim_portfolio.bd_roth *= bd_total_mult
-    sim_portfolio.hsa_bd *= bd_total_mult
+    eq_roth = sim_portfolio.eq_roth * eq_total_mult
+    bd_roth = sim_portfolio.bd_roth * bd_total_mult
+    cs_roth = sim_portfolio.cs_roth * cs_total_mult
 
-    sim_portfolio.bd_post *= post_tax_bd_mult
-
-    sim_portfolio.cs_pre *= cs_total_mult
-    sim_portfolio.cs_roth *= cs_total_mult
-    sim_portfolio.hsa_cs *= cs_total_mult
-
-    sim_portfolio.cs_post *= post_tax_cs_mult
+    hsa_eq = sim_portfolio.hsa_eq * eq_total_mult
+    hsa_bd = sim_portfolio.hsa_bd * bd_total_mult
+    hsa_cs = sim_portfolio.hsa_cs * cs_total_mult
 
     if sim_portfolio.re_post != 0.0:
         if not np.isfinite(re_return):
             raise ValueError("Non-finite real estate return for a nonzero real estate balance")
         sim_portfolio.re_post *= 1.0 + re_return
 
-    total_before = sim_portfolio.total_value
+    # Calculate total portfolio value before fund expenses.
+    total_before = (
+        (eq_pre + bd_pre + cs_pre)
+        + (eq_post + bd_post + cs_post)
+        + (eq_roth + bd_roth + cs_roth)
+        + (hsa_eq + hsa_bd + hsa_cs)
+    )
 
-    sim_portfolio.eq_pre *= exp_mult
-    sim_portfolio.bd_pre *= exp_mult
-    sim_portfolio.cs_pre *= exp_mult
+    # Apply fund expenses and update portfolio balances.
+    sim_portfolio.eq_pre = eq_pre * exp_mult
+    sim_portfolio.bd_pre = bd_pre * exp_mult
+    sim_portfolio.cs_pre = cs_pre * exp_mult
 
-    sim_portfolio.eq_post *= exp_mult
-    sim_portfolio.bd_post *= exp_mult
-    sim_portfolio.cs_post *= exp_mult
+    sim_portfolio.eq_post = eq_post * exp_mult
+    sim_portfolio.bd_post = bd_post * exp_mult
+    sim_portfolio.cs_post = cs_post * exp_mult
 
-    sim_portfolio.eq_roth *= exp_mult
-    sim_portfolio.bd_roth *= exp_mult
-    sim_portfolio.cs_roth *= exp_mult
+    sim_portfolio.eq_roth = eq_roth * exp_mult
+    sim_portfolio.bd_roth = bd_roth * exp_mult
+    sim_portfolio.cs_roth = cs_roth * exp_mult
 
-    sim_portfolio.hsa_eq *= exp_mult
-    sim_portfolio.hsa_bd *= exp_mult
-    sim_portfolio.hsa_cs *= exp_mult
+    sim_portfolio.hsa_eq = hsa_eq * exp_mult
+    sim_portfolio.hsa_bd = hsa_bd * exp_mult
+    sim_portfolio.hsa_cs = hsa_cs * exp_mult
 
     fund_expenses = total_before * fund_expense
-
-    # I think I don't need to check for below zero here.
-    # _clamp_portfolio_components(sim_portfolio)
 
     return fund_expenses
 
@@ -579,6 +604,7 @@ def rebalance(sim_portfolio, sim_config, run_context=None):
     """
     
     if sim_config.sim_initial_allocation_mode == "original-allocation":
+        '''
         buckets = [
             ("pre", "eq_pre", "bd_pre", "cs_pre"),
             ("post", "eq_post", "bd_post", "cs_post"),
@@ -603,6 +629,44 @@ def rebalance(sim_portfolio, sim_config, run_context=None):
                 bd_ratio,
                 cs_ratio,
             )
+        '''
+        port = sim_portfolio
+
+        # Pre-tax
+        if port.eq_ratio_pre + port.bd_ratio_pre + port.cs_ratio_pre > 1e-12:
+            total = port.eq_pre + port.bd_pre + port.cs_pre
+
+            if total > 0.0:
+                port.eq_pre = total * port.eq_ratio_pre
+                port.bd_pre = total * port.bd_ratio_pre
+                port.cs_pre = total * port.cs_ratio_pre
+
+        # Post-tax
+        if port.eq_ratio_post + port.bd_ratio_post + port.cs_ratio_post > 1e-12:
+            total = port.eq_post + port.bd_post + port.cs_post
+
+            if total > 0.0:
+                port.eq_post = total * port.eq_ratio_post
+                port.bd_post = total * port.bd_ratio_post
+                port.cs_post = total * port.cs_ratio_post
+
+        # Roth
+        if port.eq_ratio_roth + port.bd_ratio_roth + port.cs_ratio_roth > 1e-12:
+            total = port.eq_roth + port.bd_roth + port.cs_roth
+
+            if total > 0.0:
+                port.eq_roth = total * port.eq_ratio_roth
+                port.bd_roth = total * port.bd_ratio_roth
+                port.cs_roth = total * port.cs_ratio_roth
+
+        # HSA
+        if port.eq_ratio_hsa + port.bd_ratio_hsa + port.cs_ratio_hsa > 1e-12:
+            total = port.hsa_eq + port.hsa_bd + port.hsa_cs
+
+            if total > 0.0:
+                port.hsa_eq = total * port.eq_ratio_hsa
+                port.hsa_bd = total * port.bd_ratio_hsa
+                port.hsa_cs = total * port.cs_ratio_hsa
 
         return
 
@@ -1110,6 +1174,7 @@ def convert_pre_tax_to_roth(sim_portfolio, amount):
 #
 # This avoids embedding tax law assumptions inside portfolioEngine.
 
+
 def apply_net_income_couple(h_port, w_port, net_cash):
     result = {
         "post_tax_used": 0.0,
@@ -1141,57 +1206,165 @@ def apply_net_income_couple(h_port, w_port, net_cash):
 
         return result
 
+
     deficit = -net_cash
 
-    def household_total(bucket):
-        if bucket == "post":
-            return h_port.total_value_post + w_port.total_value_post
-        if bucket == "pre":
-            return h_port.total_value_pre + w_port.total_value_pre
-        if bucket == "roth":
-            return h_port.total_value_roth + w_port.total_value_roth
-        if bucket == "hsa":
-            return h_port.total_value_hsa + w_port.total_value_hsa
-        raise ValueError(f"Unknown bucket: {bucket}")
+    # Post-tax
+    if deficit > 0.0:
+        h_total = h_port.total_value_post
+        w_total = w_port.total_value_post
+        total = h_total + w_total
 
-    def port_total(port, bucket):
-        if bucket == "post":
-            return port.total_value_post
-        if bucket == "pre":
-            return port.total_value_pre
-        if bucket == "roth":
-            return port.total_value_roth
-        if bucket == "hsa":
-            return port.total_value_hsa
-        raise ValueError(f"Unknown bucket: {bucket}")
+        if total > 0.0:
+            use_amount = min(deficit, total)
 
-    for bucket, result_key in [
-        ("post", "post_tax_used"),
-        ("pre", "pre_tax_used"),
-        ("roth", "roth_used"),
-        ("hsa", "hsa_used"),
-    ]:
-        if deficit <= 0.0:
-            break
+            h_use = use_amount * (h_total / total) if h_total > 0.0 else 0.0
+            w_use = use_amount - h_use if w_total > 0.0 else 0.0
 
-        total = household_total(bucket)
-        if total <= 0.0:
-            continue
+            actually_used = 0.0
 
-        use_amount = min(deficit, total)
+            if h_use > 0.0 and h_total > 0.0:
+                take = min(float(h_use), h_total)
+                ratio = take / h_total
 
-        h_total = port_total(h_port, bucket)
-        w_total = port_total(w_port, bucket)
+                h_port.eq_post -= h_port.eq_post * ratio
+                h_port.bd_post -= h_port.bd_post * ratio
+                h_port.cs_post -= h_port.cs_post * ratio
 
-        h_use = use_amount * (h_total / total) if h_total > 0.0 else 0.0
-        w_use = use_amount - h_use if w_total > 0.0 else 0.0
+                _clamp_portfolio_components(h_port)
+                actually_used += take
 
-        actually_used = 0.0
-        actually_used += _withdraw_from_bucket(h_port, h_use, bucket)
-        actually_used += _withdraw_from_bucket(w_port, w_use, bucket)
+            if w_use > 0.0 and w_total > 0.0:
+                take = min(float(w_use), w_total)
+                ratio = take / w_total
 
-        result[result_key] += actually_used
-        deficit -= actually_used
+                w_port.eq_post -= w_port.eq_post * ratio
+                w_port.bd_post -= w_port.bd_post * ratio
+                w_port.cs_post -= w_port.cs_post * ratio
+
+                _clamp_portfolio_components(w_port)
+                actually_used += take
+
+            result["post_tax_used"] = actually_used
+            deficit -= actually_used
+
+    # Pre-tax
+    if deficit > 0.0:
+        h_total = h_port.total_value_pre
+        w_total = w_port.total_value_pre
+        total = h_total + w_total
+
+        if total > 0.0:
+            use_amount = min(deficit, total)
+
+            h_use = use_amount * (h_total / total) if h_total > 0.0 else 0.0
+            w_use = use_amount - h_use if w_total > 0.0 else 0.0
+
+            actually_used = 0.0
+
+            if h_use > 0.0 and h_total > 0.0:
+                take = min(float(h_use), h_total)
+                ratio = take / h_total
+
+                h_port.eq_pre -= h_port.eq_pre * ratio
+                h_port.bd_pre -= h_port.bd_pre * ratio
+                h_port.cs_pre -= h_port.cs_pre * ratio
+
+                _clamp_portfolio_components(h_port)
+                actually_used += take
+
+            if w_use > 0.0 and w_total > 0.0:
+                take = min(float(w_use), w_total)
+                ratio = take / w_total
+
+                w_port.eq_pre -= w_port.eq_pre * ratio
+                w_port.bd_pre -= w_port.bd_pre * ratio
+                w_port.cs_pre -= w_port.cs_pre * ratio
+
+                _clamp_portfolio_components(w_port)
+                actually_used += take
+
+            result["pre_tax_used"] = actually_used
+            deficit -= actually_used
+
+    # Roth
+    if deficit > 0.0:
+        h_total = h_port.total_value_roth
+        w_total = w_port.total_value_roth
+        total = h_total + w_total
+
+        if total > 0.0:
+            use_amount = min(deficit, total)
+
+            h_use = use_amount * (h_total / total) if h_total > 0.0 else 0.0
+            w_use = use_amount - h_use if w_total > 0.0 else 0.0
+
+            actually_used = 0.0
+
+            if h_use > 0.0 and h_total > 0.0:
+                take = min(float(h_use), h_total)
+                ratio = take / h_total
+
+                h_port.eq_roth -= h_port.eq_roth * ratio
+                h_port.bd_roth -= h_port.bd_roth * ratio
+                h_port.cs_roth -= h_port.cs_roth * ratio
+
+                _clamp_portfolio_components(h_port)
+                actually_used += take
+
+            if w_use > 0.0 and w_total > 0.0:
+                take = min(float(w_use), w_total)
+                ratio = take / w_total
+
+                w_port.eq_roth -= w_port.eq_roth * ratio
+                w_port.bd_roth -= w_port.bd_roth * ratio
+                w_port.cs_roth -= w_port.cs_roth * ratio
+
+                _clamp_portfolio_components(w_port)
+                actually_used += take
+
+            result["roth_used"] = actually_used
+            deficit -= actually_used
+
+    # HSA
+    if deficit > 0.0:
+        h_total = h_port.total_value_hsa
+        w_total = w_port.total_value_hsa
+        total = h_total + w_total
+
+        if total > 0.0:
+            use_amount = min(deficit, total)
+
+            h_use = use_amount * (h_total / total) if h_total > 0.0 else 0.0
+            w_use = use_amount - h_use if w_total > 0.0 else 0.0
+
+            actually_used = 0.0
+
+            if h_use > 0.0 and h_total > 0.0:
+                take = min(float(h_use), h_total)
+                ratio = take / h_total
+
+                h_port.hsa_eq -= h_port.hsa_eq * ratio
+                h_port.hsa_bd -= h_port.hsa_bd * ratio
+                h_port.hsa_cs -= h_port.hsa_cs * ratio
+
+                _clamp_portfolio_components(h_port)
+                actually_used += take
+
+            if w_use > 0.0 and w_total > 0.0:
+                take = min(float(w_use), w_total)
+                ratio = take / w_total
+
+                w_port.hsa_eq -= w_port.hsa_eq * ratio
+                w_port.hsa_bd -= w_port.hsa_bd * ratio
+                w_port.hsa_cs -= w_port.hsa_cs * ratio
+
+                _clamp_portfolio_components(w_port)
+                actually_used += take
+
+            result["hsa_used"] = actually_used
+            deficit -= actually_used
+
 
     if deficit > 0.0:
         if h_port.re_post >= w_port.re_post:

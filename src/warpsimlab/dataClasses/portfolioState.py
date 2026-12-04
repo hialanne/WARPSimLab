@@ -70,10 +70,10 @@ class PortfolioState:
     @property
     def total_value(self):
         return (
-            self.total_value_pre
-            + self.total_value_post
-            + self.total_value_roth
-            + self.total_value_hsa
+            (self.eq_pre + self.bd_pre + self.cs_pre)
+            + (self.eq_post + self.bd_post + self.cs_post)
+            + (self.eq_roth + self.bd_roth + self.cs_roth)
+            + (self.hsa_eq + self.hsa_bd + self.hsa_cs)
         )
 
     @property

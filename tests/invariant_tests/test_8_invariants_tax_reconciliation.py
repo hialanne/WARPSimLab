@@ -3,6 +3,7 @@ import pytest
 
 from tests.architectural_helpers import run_invariant_case as run_case
 
+# Zero-income stress cases also zero 401(k) deferrals and matches: deferrals above earned income are invalid.
 #pytest.skip("Skipping invariant tests for now", allow_module_level=True)
 
 
@@ -34,6 +35,10 @@ def test_tax_reconciliation_never_creates_negative_offsets(make_case):
         make_case,
         husband_income=0.0,
         wife_income=0.0,
+        husband_annual_401k_contribution=0.0,
+        husband_annual_employer_match=0.0,
+        wife_annual_401k_contribution=0.0,
+        wife_annual_employer_match=0.0,
         annual_expense=300_000.0,
         calculate_income_taxes=True,
     )

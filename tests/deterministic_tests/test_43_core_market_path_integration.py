@@ -516,9 +516,7 @@ def test_nonhistorical_mode_uses_default_historical_metadata(
     )
 
 
-def test_historical_mode_rejects_zero_windows(
-    monkeypatch,
-):
+def test_historical_mode_rejects_zero_windows(monkeypatch, diagnostic_home):
     config = make_config(
         years_to_simulate=2,
         risk_analysis_mode="historical_windows",

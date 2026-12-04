@@ -215,6 +215,11 @@ def _validate_person(label, person):
         value = getattr(person, field, None)
         _require_real(f"{label}.{field}", value, minimum=0.0)
 
+    _require(
+        person.annual_401k_contribution <= person.income,
+        f"{label}: Annual 401k contribution cannot exceed annual earned income.",
+    )
+
     _require_real(
         f"{label}.pension_inflation_adjustment_pct",
         getattr(person, "pension_inflation_adjustment_pct", None),

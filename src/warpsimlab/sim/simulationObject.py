@@ -177,6 +177,8 @@ class RunContext:
 
     # Path-independent tax and Medicare preparation.
     tax_2026_anchor_factor: float | None = None
+    constant_tax_inflation_factors: list | None = None
+    constant_tax_year_cache: list | None = None
     state_tax_enabled: bool | None = None
     state_tax_type: str | None = None
     state_tax_rate: float | None = None
@@ -185,6 +187,10 @@ class RunContext:
     # Path-independent RMD starting ages.
     husband_rmd_start_age: int | None = None
     wife_rmd_start_age: int | None = None
+
+    # Scheduled Roth flow processing.
+    roth_flows_active: bool = True
+    zero_funded_roth_contributions: dict | None = None
 
 
 @dataclass
@@ -204,6 +210,7 @@ class PathContext:
     tax_year_cache: list = field(default_factory=list)
     roth_inflation_factor_cache: dict = field(default_factory=dict)
     roth_scheduled_flows: list = field(default_factory=list)
+    roth_active_years: list = field(default_factory=list)
 
     # Lazily captured retirement withdrawal state.
     ret_withdraw_base_dollars: float | None = None
@@ -214,3 +221,79 @@ class SimData:
     config: SimulationConfig
     run: RunContext
     path: PathContext
+
+
+@dataclass(slots=True)
+class YearResult:
+    income: dict | None = None
+    gross_income: float = 0.0
+    net_income: float = 0.0
+    net_profit: float = 0.0
+    net_income_husband: float = 0.0
+    net_income_wife: float = 0.0
+
+    total_tax: float = 0.0
+    federal_marginal_rate: float = 0.0
+    taxable_ordinary_income: float = 0.0
+    federal_bracket_lower_threshold: float = 0.0
+    federal_bracket_upper_threshold: float = 0.0
+    federal_ordinary_tax: float = 0.0
+    federal_qualified_dividend_tax: float = 0.0
+    state_income_tax: float = 0.0
+
+    payroll_tax: float = 0.0
+    social_security_payroll_tax: float = 0.0
+    medicare_tax: float = 0.0
+    additional_medicare_tax: float = 0.0
+
+    medicare_cost_husband: float = 0.0
+    medicare_cost_wife: float = 0.0
+    medicare_cost: float = 0.0
+    magi: float = 0.0
+
+    irmaa_husband: float = 0.0
+    irmaa_wife: float = 0.0
+    irmaa: float = 0.0
+    irmaa_lookback_magi: float | None = None
+    irmaa_lookback_available: bool = False
+
+    expense_amt: float = 0.0
+    uncovered_expense: float = 0.0
+    funding_gap: float = 0.0
+    cash_flow_shortfall: float = 0.0
+
+    rmd_h: float = 0.0
+    rmd_w: float = 0.0
+
+    qcd_h: float = 0.0
+    qcd_w: float = 0.0
+    qcd_rmd_offset_h: float = 0.0
+    qcd_rmd_offset_w: float = 0.0
+    taxable_rmd_h: float = 0.0
+    taxable_rmd_w: float = 0.0
+
+    pre_tax_withdrawal: float = 0.0
+    wd_roth: float = 0.0
+    wd_hsa: float = 0.0
+    qualified_hsa_withdrawal: float = 0.0
+    taxable_hsa_withdrawal: float = 0.0
+    emergency_pre_tax_used: float = 0.0
+
+    ira_401k: float = 0.0
+    employee_401k_total: float = 0.0
+    hsa_employee_total: float = 0.0
+    hsa_employer_total: float = 0.0
+    hsa_total_contributions: float = 0.0
+
+    funded_roth_contributions: dict | None = None
+    roth_conversion_total: float = 0.0
+
+    bond_interest: float = 0.0
+    cash_interest: float = 0.0
+    qualified_equity_distributions: float = 0.0
+
+    fund_expenses: float = 0.0
+
+    final_tax_delta: float = 0.0
+    final_tax_delta_deducted: float = 0.0
+    final_tax_delta_uncovered: float = 0.0

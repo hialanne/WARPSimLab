@@ -1,15 +1,17 @@
 
-from src.warpsimlab.sim.simulationObject import PathContext, SimData, RunContext
+from src.warpsimlab.sim.simulationObject import PathContext, SimData, RunContext, YearResult
 from src.warpsimlab.sim.simulationObject import RunContext
 
 from types import SimpleNamespace
 
 import pytest
 
+from tests.architectural_helpers import make_simulation
+
 
 def _config(**overrides):
     values = dict(
-        qcd_settings={},
+        qcd_settings=make_simulation().qcd_settings,
         calculate_income_taxes=True,
         calculate_payroll_taxes=False,
         calculate_state_taxes=False,
@@ -43,6 +45,8 @@ def _income(total=0.0, husband=0.0, wife=0.0, rmd=0.0):
             "special_income": 0.0,
             "roth_conversion": 0.0,
         },
+        "taxable_special_income": 0.0,
+        "non_taxable_special_income": 0.0,
         "non_taxable_income": 0.0,
         "by_person": {"husband": husband, "wife": wife},
         "work_by_person": {"husband": 0.0, "wife": 0.0},
@@ -62,6 +66,14 @@ def _requested(mod, *, contribution=0.0, conversion_h=0.0, conversion_w=0.0):
 
 def _funded(total=0.0):
     return {"total": total}
+
+
+def _sim_data(cfg, path_context, **run_values):
+    """Contexts as run_sim_core prepares them, with scheduled Roth processing active in years 0-1."""
+    run_context = RunContext(post_tax_equity_dividend_yield_normalized=cfg.post_tax_equity_dividend_yield, roth_flows_active=True,
+                             zero_funded_roth_contributions=_funded(), **run_values)
+    path_context.roth_active_years = [True, True]
+    return SimData(cfg, run_context, path_context)
 
 
 def _zero_tax_funding():
@@ -234,12 +246,13 @@ def test_withdrawal_year_reserves_rmd_before_roth_conversion(mod, monkeypatch):
         lambda **k: {"household": 0.0, "husband": 0.0, "wife": 0.0},
     )
 
-    result = mod.simulate_withdrawal_year(
+    result = YearResult()
+    mod.simulate_withdrawal_year(
         h_port,
         _portfolio(),
         SimpleNamespace(),
         SimpleNamespace(),
-        SimData(_config(), RunContext(post_tax_equity_dividend_yield_normalized=0.0), path_context),
+        _sim_data(_config(), path_context),
         1,
         {"year": 1},
         75,
@@ -248,13 +261,14 @@ def test_withdrawal_year_reserves_rmd_before_roth_conversion(mod, monkeypatch):
         False,
         True,
         False,
-        _zero_irmaa())
+        _zero_irmaa(),
+        result)
 
     assert seen["requested"]["husband"] == pytest.approx(70.0)
     assert seen["requested"]["total"] == pytest.approx(70.0)
     assert seen["rmd_h"] == pytest.approx(30.0)
-    assert result["rmd_h"] == pytest.approx(30.0)
-    assert result["income"]["by_class"]["withdrawal"] == pytest.approx(0.0)
+    assert result.rmd_h == pytest.approx(30.0)
+    assert result.income["by_class"]["withdrawal"] == pytest.approx(0.0)
 
 
 def test_withdrawal_year_reports_spendable_strategy_cash_not_gross_distribution(mod, monkeypatch):
@@ -315,12 +329,13 @@ def test_withdrawal_year_reports_spendable_strategy_cash_not_gross_distribution(
         separate,
     )
 
-    result = mod.simulate_withdrawal_year(
+    result = YearResult()
+    mod.simulate_withdrawal_year(
         _portfolio(),
         _portfolio(),
         SimpleNamespace(),
         SimpleNamespace(),
-        SimData(_config(calculate_income_taxes=False), RunContext(post_tax_equity_dividend_yield_normalized=0.0), path_context),
+        _sim_data(_config(calculate_income_taxes=False), path_context),
         1,
         {"year": 1},
         75,
@@ -329,12 +344,13 @@ def test_withdrawal_year_reports_spendable_strategy_cash_not_gross_distribution(
         False,
         True,
         False,
-        _zero_irmaa())
+        _zero_irmaa(),
+        result)
 
-    assert result["income"]["by_class"]["rmd"] == pytest.approx(10.0)
-    assert result["income"]["by_class"]["withdrawal"] == pytest.approx(50.0)
-    assert result["income"]["by_class"]["tax_funding_withdrawal"] == pytest.approx(0.0)
-    assert result["income"]["total"] == pytest.approx(60.0)
+    assert result.income["by_class"]["rmd"] == pytest.approx(10.0)
+    assert result.income["by_class"]["withdrawal"] == pytest.approx(50.0)
+    assert result.income["by_class"]["tax_funding_withdrawal"] == pytest.approx(0.0)
+    assert result.income["total"] == pytest.approx(60.0)
 
 
 def test_withdrawal_year_redirects_roth_contribution_cash_to_taxes_first(mod, monkeypatch):
@@ -401,12 +417,13 @@ def test_withdrawal_year_redirects_roth_contribution_cash_to_taxes_first(mod, mo
         fund_tax,
     )
 
-    result = mod.simulate_withdrawal_year(
+    result = YearResult()
+    mod.simulate_withdrawal_year(
         _portfolio(),
         _portfolio(),
         SimpleNamespace(),
         SimpleNamespace(),
-        SimData(_config(), RunContext(post_tax_equity_dividend_yield_normalized=0.0), path_context),
+        _sim_data(_config(), path_context),
         1,
         {"year": 1},
         75,
@@ -415,11 +432,12 @@ def test_withdrawal_year_redirects_roth_contribution_cash_to_taxes_first(mod, mo
         False,
         True,
         False,
-        _zero_irmaa())
+        _zero_irmaa(),
+        result)
 
     assert resolve_calls == pytest.approx([0.0, 10.0])
-    assert result["funded_roth_contributions"]["total"] == pytest.approx(10.0)
-    assert result["income"]["by_class"]["withdrawal"] == pytest.approx(10.0)
+    assert result.funded_roth_contributions["total"] == pytest.approx(10.0)
+    assert result.income["by_class"]["withdrawal"] == pytest.approx(10.0)
     assert seen_funding == pytest.approx({"tax": 10.0, "income": 10.0})
 
 
@@ -474,12 +492,13 @@ def test_withdrawal_year_tracks_tax_funding_separately_and_by_source(mod, monkey
         },
     )
 
-    result = mod.simulate_withdrawal_year(
+    result = YearResult()
+    mod.simulate_withdrawal_year(
         _portfolio(),
         _portfolio(),
         SimpleNamespace(),
         SimpleNamespace(),
-        SimData(_config(), RunContext(post_tax_equity_dividend_yield_normalized=0.0), path_context),
+        _sim_data(_config(), path_context),
         1,
         {"year": 1},
         75,
@@ -488,18 +507,19 @@ def test_withdrawal_year_tracks_tax_funding_separately_and_by_source(mod, monkey
         False,
         True,
         False,
-        _zero_irmaa())
+        _zero_irmaa(),
+        result)
 
     assert tax_calls == pytest.approx([20.0, 28.0])
-    assert result["income"]["by_class"]["withdrawal"] == pytest.approx(0.0)
-    assert result["income"]["by_class"]["tax_funding_withdrawal"] == pytest.approx(10.0)
-    assert result["pre_tax_withdrawal"] == pytest.approx(6.0)
-    assert result["wd_roth"] == pytest.approx(2.0)
-    assert result["wd_hsa"] == pytest.approx(2.0)
-    assert result["taxable_hsa_withdrawal"] == pytest.approx(2.0)
-    assert result["final_tax_delta"] == pytest.approx(5.0)
-    assert result["final_tax_delta_deducted"] == pytest.approx(0.0)
-    assert result["final_tax_delta_uncovered"] == pytest.approx(5.0)
+    assert result.income["by_class"]["withdrawal"] == pytest.approx(0.0)
+    assert result.income["by_class"]["tax_funding_withdrawal"] == pytest.approx(10.0)
+    assert result.pre_tax_withdrawal == pytest.approx(6.0)
+    assert result.wd_roth == pytest.approx(2.0)
+    assert result.wd_hsa == pytest.approx(2.0)
+    assert result.taxable_hsa_withdrawal == pytest.approx(2.0)
+    assert result.final_tax_delta == pytest.approx(5.0)
+    assert result.final_tax_delta_deducted == pytest.approx(0.0)
+    assert result.final_tax_delta_uncovered == pytest.approx(5.0)
 
 def test_withdrawal_year_applies_price_return_and_rebalances_both_people(mod, monkeypatch):
     path_context = PathContext()
@@ -523,12 +543,13 @@ def test_withdrawal_year_applies_price_return_and_rebalances_both_people(mod, mo
     monkeypatch.setattr(mod.portfolioEngine, "apply_returns_and_fund_expenses", apply_returns)
     monkeypatch.setattr(mod.portfolioEngine, 'rebalance', lambda port, cfg, run_context=None: rebalance_calls.append(port))
 
-    result = mod.simulate_withdrawal_year(
+    result = YearResult()
+    mod.simulate_withdrawal_year(
         h_port,
         w_port,
         SimpleNamespace(),
         SimpleNamespace(),
-        SimData(cfg, RunContext(post_tax_equity_dividend_yield_normalized=cfg.post_tax_equity_dividend_yield), path_context),
+        _sim_data(cfg, path_context),
         1,
         {"year": 1},
         75,
@@ -537,12 +558,13 @@ def test_withdrawal_year_applies_price_return_and_rebalances_both_people(mod, mo
         True,
         True,
         True,
-        _zero_irmaa())
+        _zero_irmaa(),
+        result)
 
     assert len(return_calls) == 2
     assert return_calls[0][1] == pytest.approx((0.08, 0.065, 0.03, 0.01, 0.04, 0.002))
     assert rebalance_calls == [h_port, w_port]
-    assert result["fund_expenses"] == pytest.approx(7.0)
+    assert result.fund_expenses == pytest.approx(7.0)
 
 
 @pytest.mark.parametrize("second_person_enabled, husband_alive, wife_alive, expected_owners", [
@@ -565,12 +587,10 @@ def test_withdrawal_year_passes_each_persons_run_rmd_start_age(mod, monkeypatch,
         return 0.0
 
     monkeypatch.setattr(mod.withdrawalEngine, "calculate_rmds", capture)
-    run_context = RunContext(post_tax_equity_dividend_yield_normalized=0.0, husband_rmd_start_age=husband_start_age,
-                             wife_rmd_start_age=wife_start_age)
-    sim_data = SimData(_config(), run_context, PathContext())
+    sim_data = _sim_data(_config(), PathContext(), husband_rmd_start_age=husband_start_age, wife_rmd_start_age=wife_start_age)
     mod.simulate_withdrawal_year(h_port, w_port, SimpleNamespace(), SimpleNamespace(), sim_data, 1, {"year": 1}, 74, 72,
                                 {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0}, second_person_enabled, husband_alive,
-                                wife_alive, _zero_irmaa())
+                                wife_alive, _zero_irmaa(), YearResult())
     expected = dict(husband=(h_port, 74, husband_start_age), wife=(w_port, 72, wife_start_age))
     calls = []
     for owner in expected_owners:

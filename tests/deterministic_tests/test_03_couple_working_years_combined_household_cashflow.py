@@ -3,7 +3,7 @@ import pytest
 from types import SimpleNamespace
 
 from src.warpsimlab.sim.run_sim_core import simulate_yearly_portfolios
-from tests.architectural_helpers import make_market_period_selection
+from tests.architectural_helpers import make_market_period_selection, make_simulation
 
 
 class FlatExpenses:
@@ -50,7 +50,7 @@ def make_portfolio():
 
 def make_sim(*, years, inflation_rate=0.0, inflation_mode="nominal", **overrides):
     cfg = SimpleNamespace(
-        qcd_settings={},
+        qcd_settings=make_simulation().qcd_settings,
         start_year=2026,
         years_to_simulate=years,
         market_period_selection=make_market_period_selection(inflation=inflation_rate * 100.0),

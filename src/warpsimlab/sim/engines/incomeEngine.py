@@ -279,10 +279,6 @@ def calculate_income_breakdown(
       - income by class
       - income by person
     """
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     _ensure_income_engine_initialized(husband, wife, sim_config, run_context=run_context, path_context=path_context)
 
     second_person_enabled = sim_config.second_person_enabled

@@ -1,8 +1,8 @@
-from src.warpsimlab.sim.simulationObject import RunContext, PathContext, SimData
-
 # run_sim_core.py
 
 import numpy as np
+
+from src.warpsimlab.sim.simulationObject import RunContext, PathContext, SimData, YearResult
 
 from .engines import (
     portfolioEngine,
@@ -23,6 +23,7 @@ from .run_sim_core_withdrawals import simulate_withdrawal_year
 from src.warpsimlab.utils.rmd import determine_rmd_start_age
 
 PROFILE_SIMULATION = False
+PROFILE_LINES = False
 DEBUG_SIMULATION = False
 
 
@@ -193,6 +194,32 @@ def simulate_yearly_portfolios(
     run_context = RunContext()
     years_to_simulate = sim_config.years_to_simulate
     second_person_enabled = sim_config.second_person_enabled
+
+    run_context.roth_flows_active = False
+
+    for flow in sim_config.roth_flows:
+        if not flow["enabled"] or flow["amount"] == 0.0:
+            continue
+
+        if flow["owner"] == "wife" and not second_person_enabled:
+            continue
+
+        run_context.roth_flows_active = True
+        break
+
+    run_context.zero_funded_roth_contributions = {
+        rothEngine.ROTH_IRA_CONTRIBUTION: {
+            "husband": 0.0,
+            "wife": 0.0,
+            "total": 0.0,
+        },
+        rothEngine.ROTH_WORKPLACE_CONTRIBUTION: {
+            "husband": 0.0,
+            "wife": 0.0,
+            "total": 0.0,
+        },
+        "total": 0.0,
+    }
 
     run_context.husband_rmd_start_age = determine_rmd_start_age(sim_config.start_year, husband.age)
 
@@ -370,6 +397,15 @@ def simulate_yearly_portfolios(
         profiler = cProfile.Profile()
         profiler.enable()
 
+    if PROFILE_LINES:
+        from line_profiler import LineProfiler
+
+        line_profiler = LineProfiler()
+        line_profiler.add_function(simulate_expense_year)
+        line_profiler.enable_by_count()
+
+    year_result = YearResult()
+
     # --------------------------
     # Simulation loop
     # --------------------------
@@ -393,7 +429,9 @@ def simulate_yearly_portfolios(
         incomeEngine.initialize_income_engine_for_simulation(husband, wife, sim_config, run_context=run_context, path_context=path_context)
         expenseEngine.initialize_expense_engine_for_simulation(sim_config, run_context=run_context, path_context=path_context)
         medicareEngine.initialize_medicare_engine_for_simulation(sim_config, run_context=run_context, path_context=path_context)
-        rothEngine.initialize_roth_engine_for_simulation(sim_config, husband, wife, run_context=run_context, path_context=path_context)
+
+        if run_context.roth_flows_active:
+            rothEngine.initialize_roth_engine_for_simulation(sim_config, husband, wife, run_context=run_context, path_context=path_context)
 
         # Optional but recommended: reset per-simulation cached withdrawal base.
         path_context.ret_withdraw_base_dollars = None
@@ -582,88 +620,91 @@ def simulate_yearly_portfolios(
             }
 
             if use_expenses:
-                model_result = simulate_expense_year(
+                simulate_expense_year(
                     h_port, w_port, husband, wife, expenses, sim_data, year, year_cache, curr_h_age, curr_w_age,
                     year_returns, second_person_enabled, mortality_state["husband_alive"],
-                    mortality_state["wife_alive"], mortality_state["survivor_expense_factor"], irmaa_result)
+                    mortality_state["wife_alive"], mortality_state["survivor_expense_factor"],
+                    irmaa_result, year_result)
             else:
-                model_result = simulate_withdrawal_year(
+                simulate_withdrawal_year(
                     h_port, w_port, husband, wife, sim_data, year, year_cache, curr_h_age, curr_w_age, year_returns,
-                    second_person_enabled, mortality_state["husband_alive"], mortality_state["wife_alive"], irmaa_result)
+                    second_person_enabled, mortality_state["husband_alive"], mortality_state["wife_alive"],
+                    irmaa_result, year_result)
 
-            income = model_result["income"]
+            income = year_result.income
 
-            gross_income = model_result["gross_income"]
-            net_income = model_result["net_income"]
-            net_profit = model_result["net_profit"]
-            net_income_husband = model_result["net_income_husband"]
-            net_income_wife = model_result["net_income_wife"]
+            gross_income = year_result.gross_income
+            net_income = year_result.net_income
+            net_profit = year_result.net_profit
+            net_income_husband = year_result.net_income_husband
+            net_income_wife = year_result.net_income_wife
 
-            total_tax = model_result["total_tax"]
-            federal_marginal_rate = model_result["federal_marginal_rate"]
-            taxable_ordinary_income = model_result["taxable_ordinary_income"]
-            federal_bracket_lower_threshold = model_result["federal_bracket_lower_threshold"]
-            federal_bracket_upper_threshold = model_result["federal_bracket_upper_threshold"]
-            federal_ordinary_tax = model_result["federal_ordinary_tax"]
-            federal_qualified_dividend_tax = model_result["federal_qualified_dividend_tax"]
-            state_income_tax = model_result["state_income_tax"]
+            total_tax = year_result.total_tax
+            federal_marginal_rate = year_result.federal_marginal_rate
+            taxable_ordinary_income = year_result.taxable_ordinary_income
+            federal_bracket_lower_threshold = year_result.federal_bracket_lower_threshold
+            federal_bracket_upper_threshold = year_result.federal_bracket_upper_threshold
+            federal_ordinary_tax = year_result.federal_ordinary_tax
+            federal_qualified_dividend_tax = year_result.federal_qualified_dividend_tax
+            state_income_tax = year_result.state_income_tax
 
-            payroll_tax = model_result["payroll_tax"]
-            social_security_payroll_tax = model_result["social_security_payroll_tax"]
-            medicare_tax = model_result["medicare_tax"]
-            additional_medicare_tax = model_result["additional_medicare_tax"]
+            payroll_tax = year_result.payroll_tax
+            social_security_payroll_tax = year_result.social_security_payroll_tax
+            medicare_tax = year_result.medicare_tax
+            additional_medicare_tax = year_result.additional_medicare_tax
 
-            medicare_cost_husband = model_result["medicare_cost_husband"]
-            medicare_cost_wife = model_result["medicare_cost_wife"]
-            medicare_cost = model_result["medicare_cost"]
-            magi = model_result["magi"]
+            medicare_cost_husband = year_result.medicare_cost_husband
+            medicare_cost_wife = year_result.medicare_cost_wife
+            medicare_cost = year_result.medicare_cost
+            magi = year_result.magi
 
-            irmaa_husband = model_result["irmaa_husband"]
-            irmaa_wife = model_result["irmaa_wife"]
-            irmaa = model_result["irmaa"]
-            irmaa_lookback_magi = model_result["irmaa_lookback_magi"]
-            irmaa_lookback_available = model_result["irmaa_lookback_available"]
+            irmaa_husband = year_result.irmaa_husband
+            irmaa_wife = year_result.irmaa_wife
+            irmaa = year_result.irmaa
+            irmaa_lookback_magi = year_result.irmaa_lookback_magi
+            irmaa_lookback_available = year_result.irmaa_lookback_available
 
-            expense_amt = model_result["expense_amt"]
-            uncovered_expense = model_result["uncovered_expense"]
-            funding_gap = model_result["funding_gap"]
-            cash_flow_shortfall = model_result["cash_flow_shortfall"]
+            expense_amt = year_result.expense_amt
+            uncovered_expense = year_result.uncovered_expense
+            funding_gap = year_result.funding_gap
+            cash_flow_shortfall = year_result.cash_flow_shortfall
 
-            rmd_h = model_result["rmd_h"]
-            rmd_w = model_result["rmd_w"]
+            rmd_h = year_result.rmd_h
+            rmd_w = year_result.rmd_w
 
-            qcd_h = model_result["qcd_h"]
-            qcd_w = model_result["qcd_w"]
-            qcd_rmd_offset_h = model_result["qcd_rmd_offset_h"]
-            qcd_rmd_offset_w = model_result["qcd_rmd_offset_w"]
-            taxable_rmd_h = model_result["taxable_rmd_h"]
-            taxable_rmd_w = model_result["taxable_rmd_w"]
+            qcd_h = year_result.qcd_h
+            qcd_w = year_result.qcd_w
+            qcd_rmd_offset_h = year_result.qcd_rmd_offset_h
+            qcd_rmd_offset_w = year_result.qcd_rmd_offset_w
+            taxable_rmd_h = year_result.taxable_rmd_h
+            taxable_rmd_w = year_result.taxable_rmd_w
 
-            pre_tax_withdrawal = model_result["pre_tax_withdrawal"]
-            wd_roth = model_result["wd_roth"]
-            wd_hsa = model_result["wd_hsa"]
-            qualified_hsa_withdrawal = model_result["qualified_hsa_withdrawal"]
-            taxable_hsa_withdrawal = model_result["taxable_hsa_withdrawal"]
-            emergency_pre_tax_used = model_result["emergency_pre_tax_used"]
+            pre_tax_withdrawal = year_result.pre_tax_withdrawal
+            wd_roth = year_result.wd_roth
+            wd_hsa = year_result.wd_hsa
+            qualified_hsa_withdrawal = year_result.qualified_hsa_withdrawal
+            taxable_hsa_withdrawal = year_result.taxable_hsa_withdrawal
+            emergency_pre_tax_used = year_result.emergency_pre_tax_used
 
-            ira_401k = model_result["ira_401k"]
-            employee_401k_total = model_result["employee_401k_total"]
-            hsa_employee_total = model_result["hsa_employee_total"]
-            hsa_employer_total = model_result["hsa_employer_total"]
-            hsa_total_contributions = model_result["hsa_total_contributions"]
+            ira_401k = year_result.ira_401k
+            employee_401k_total = year_result.employee_401k_total
+            hsa_employee_total = year_result.hsa_employee_total
+            hsa_employer_total = year_result.hsa_employer_total
+            hsa_total_contributions = year_result.hsa_total_contributions
 
-            funded_roth_contributions = model_result["funded_roth_contributions"]
-            roth_conversion_total = model_result["roth_conversion_total"]
+            funded_roth_contributions = year_result.funded_roth_contributions
+            roth_conversion_total = year_result.roth_conversion_total
 
-            bond_interest = model_result["bond_interest"]
-            cash_interest = model_result["cash_interest"]
-            qualified_equity_distributions = model_result["qualified_equity_distributions"]
+            bond_interest = year_result.bond_interest
+            cash_interest = year_result.cash_interest
+            qualified_equity_distributions = year_result.qualified_equity_distributions
 
-            fund_expenses = model_result["fund_expenses"]
+            fund_expenses = year_result.fund_expenses
 
-            final_tax_delta = model_result["final_tax_delta"]
-            final_tax_delta_deducted = model_result["final_tax_delta_deducted"]
-            final_tax_delta_uncovered = model_result["final_tax_delta_uncovered"]
+            final_tax_delta = year_result.final_tax_delta
+            final_tax_delta_deducted = year_result.final_tax_delta_deducted
+            final_tax_delta_uncovered = year_result.final_tax_delta_uncovered
+
 
             if DEBUG_SIMULATION:
                 if s == 0 and year >= years_to_simulate - 2:
@@ -848,6 +889,11 @@ def simulate_yearly_portfolios(
 
         stats = pstats.Stats(profiler)
         stats.sort_stats("cumulative").print_stats(40)
+        #stats.print_callers("builtins.max")
+        #stats.print_callers("'get' of 'dict' objects")
+    if PROFILE_LINES:
+        line_profiler.disable_by_count()
+        line_profiler.print_stats(output_unit=1e-3)
 
     # --------------------------
     # Deflate arrays if real dollars requested

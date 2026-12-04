@@ -9,7 +9,7 @@ import pytest
 
 from src.warpsimlab.dataClasses.portfolioState import PortfolioState
 from src.warpsimlab.sim.engines import withdrawalEngine
-from tests.architectural_helpers import make_market_period_selection
+from tests.architectural_helpers import make_market_period_selection, make_simulation
 
 
 def make_person(*, age=60, retire_age=60):
@@ -50,7 +50,7 @@ def make_config(
     inflation_delta=0.0,
 ):
     return SimpleNamespace(
-        qcd_settings={},
+        qcd_settings=make_simulation().qcd_settings,
         include_rmd=False,
         second_person_enabled=second_person_enabled,
         retirement_withdraw_mode=withdrawal_mode,

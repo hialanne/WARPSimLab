@@ -48,15 +48,15 @@ def calculate_rmds(sim_portfolio, age, sim_config, rmd_start_age):
 
 def calculate_qcd(sim_portfolio, owner, age, alive, required_rmd, year, sim_config, run_context=None, path_context=None):
     """Calculate a funded QCD and its RMD offset without changing the portfolio."""
-    required_rmd = max(0.0, float(required_rmd))
-    result = {"qcd": 0.0, "rmd_offset": 0.0, "taxable_rmd": required_rmd}
-    settings = (sim_config.qcd_settings or {}).get(owner, {})
 
-    if not alive or not settings.get("enabled", False):
+    result = {"qcd": 0.0, "rmd_offset": 0.0, "taxable_rmd": required_rmd}
+    settings = sim_config.qcd_settings[owner]
+
+    if not alive or not settings["enabled"]:
         return result
 
-    start_age = max(71.0, float(settings.get("start_age", 70.5)))
-    end_age = settings.get("end_age")
+    start_age = max(71.0, settings["start_age"])
+    end_age = settings["end_age"]
 
     if age < start_age or (end_age is not None and age > float(end_age)):
         return result
@@ -64,14 +64,16 @@ def calculate_qcd(sim_portfolio, owner, age, alive, required_rmd, year, sim_conf
     inflation_factor = _get_withdrawal_inflation_factor(
         year, sim_config, run_context=run_context, path_context=path_context)
 
-    if settings.get("mode", "Fixed Amount") == "Fixed Amount":
-        requested = max(0.0, float(settings.get("amount", 0.0))) * inflation_factor
+    if settings["mode"] == "Fixed Amount":
+        requested = settings["amount"] * inflation_factor
     else:
-        requested = required_rmd * max(0.0, float(settings.get("percent", 0.0))) / 100.0
+        requested = required_rmd * settings["percent"] / 100.0
 
     base_factor = 1.0 + run_context.constant_inflation_rate
     limit = QCD_LIMIT_2026 * base_factor ** (sim_config.start_year - QCD_BASE_YEAR) * inflation_factor
-    available = max(0.0, float(sim_portfolio.total_value_pre))
+
+    available = sim_portfolio.total_value_pre
+
     qcd = min(requested, limit, available)
     result["qcd"] = qcd
     result["rmd_offset"] = min(qcd, required_rmd)

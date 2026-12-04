@@ -4,7 +4,8 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 
 import pytest
-from tests.architectural_helpers import make_market_period_selection
+from src.warpsimlab.sim.engines import hsaEngine
+from tests.architectural_helpers import make_market_period_selection, make_simulation
 
 
 # Former decimal defaults expressed in percent; the four-asset correlations are retained, inflation uncorrelated.
@@ -14,9 +15,13 @@ DUMMY_MARKET = dict(equities=7.0, bonds=3.0, cash=1.0, real_estate=4.0, inflatio
                                         [0.3, 0.2, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 0.0, 1.0]])
 
 
+# One enabled husband flow activates scheduled Roth processing in every simulated year; tests mock the requested amounts.
+ACTIVE_ROTH_FLOWS = (dict(enabled=True, type="roth_conversion", owner="husband", amount=1.0, start_age=0, end_age=120,
+                          inflation_adjustment_pct=0.0),)
+
 @dataclass
 class DummySimConfig:
-    qcd_settings: dict = field(default_factory=dict)
+    qcd_settings: dict = field(default_factory=lambda: make_simulation().qcd_settings)
     years_to_simulate: int = 2
     second_person_enabled: bool = True
     include_realestate: bool = True
@@ -90,6 +95,8 @@ class DummyPerson:
         annuity_age: int = 70,
         annual_401k_contribution: float = 0.0,
         annual_employer_match: float = 0.0,
+        annual_hsa_contribution: float = 0.0,
+        annual_hsa_employer_contribution: float = 0.0,
         medicare_start_age: int = 65,
         medicare_annual_cost: float = 0.0,
         modeled_death_age: int | None = None,
@@ -106,6 +113,8 @@ class DummyPerson:
         self.annuity_age = annuity_age
         self.annual_401k_contribution = annual_401k_contribution
         self.annual_employer_match = annual_employer_match
+        self.annual_hsa_contribution = annual_hsa_contribution
+        self.annual_hsa_employer_contribution = annual_hsa_employer_contribution
         self.medicare_start_age = medicare_start_age
         self.medicare_annual_cost = medicare_annual_cost
         self.modeled_death_age = modeled_death_age
@@ -178,7 +187,11 @@ def _income(*, total=100.0, husband=60.0, wife=40.0):
             "qualified_equity_distributions": 0.0,
             "special_income": 0.0,
         },
+        "taxable_special_income": 0.0,
+        "non_taxable_special_income": 0.0,
+        "non_taxable_income": 0.0,
         "by_person": {"husband": husband, "wife": wife},
+        "work_by_person": {"husband": 30.0, "wife": 20.0},
     }
 
 
@@ -306,6 +319,7 @@ def _patch_baseline(monkeypatch, mod, sim_config: DummySimConfig):
         "apply_employee_401k_to_income",
         lambda *a, **k: None,
     )
+    monkeypatch.setattr(hsaEngine, "calculate_hsa_contributions", lambda *a, **k: {"employee": 0.0, "employer": 0.0, "total": 0.0})
 
     monkeypatch.setattr(
         mod.portfolioEngine,
@@ -320,12 +334,12 @@ def _patch_baseline(monkeypatch, mod, sim_config: DummySimConfig):
     monkeypatch.setattr(
         mod.portfolioEngine,
         "apply_net_income_couple",
-        lambda *a, **k: {"post_tax_used": 0.0, "pre_tax_used": 0.0, "roth_used": 0.0, "hsa_used": 0.0, "uncovered": 0.0},
+        lambda *a, **k: {"post_tax_used": 0.0, "pre_tax_used": 0.0, "roth_used": 0.0, "hsa_used": 0.0, "real_estate_used": 0.0, "uncovered": 0.0},
     )
     monkeypatch.setattr(
         mod.portfolioEngine,
         "apply_net_income_single",
-        lambda *a, **k: {"post_tax_used": 0.0, "pre_tax_used": 0.0, "roth_used": 0.0, "hsa_used": 0.0, "uncovered": 0.0},
+        lambda *a, **k: {"post_tax_used": 0.0, "pre_tax_used": 0.0, "roth_used": 0.0, "hsa_used": 0.0, "real_estate_used": 0.0, "uncovered": 0.0},
     )
 
     monkeypatch.setattr(
@@ -525,7 +539,7 @@ def test_emergency_pre_tax_flow_updates_tax_delta_and_gross_income(mod, monkeypa
     monkeypatch.setattr(
         mod.portfolioEngine,
         "apply_net_income_couple",
-        lambda *a, **k: {"post_tax_used": 40.0, "pre_tax_used": 25.0, "roth_used": 0.0, "hsa_used": 0.0, "uncovered": 0.0},
+        lambda *a, **k: {"post_tax_used": 40.0, "pre_tax_used": 25.0, "roth_used": 0.0, "hsa_used": 0.0, "real_estate_used": 0.0, "uncovered": 0.0},
     )
     monkeypatch.setattr(mod.portfolioEngine, "deduct_post_tax_amount", lambda *a, **k: 6.0)
 
@@ -623,7 +637,8 @@ def test_allocates_couple_net_income_after_tax(mod, monkeypatch):
 
 
 def test_real_mode_deflates_selected_series(mod, monkeypatch):
-    sim_config = DummySimConfig(inflation_mode="real", market_period_selection=make_market_period_selection(**dict(DUMMY_MARKET, inflation=10.0)))
+    sim_config = DummySimConfig(inflation_mode="real", market_period_selection=make_market_period_selection(**dict(DUMMY_MARKET, inflation=10.0)),
+                                roth_flows=ACTIVE_ROTH_FLOWS)
     _patch_baseline(monkeypatch, mod, sim_config)
 
     monkeypatch.setattr(
@@ -716,7 +731,7 @@ def test_roth_flows_are_recorded_and_conversion_is_taxable(
     mod,
     monkeypatch,
 ):
-    sim_config = DummySimConfig(years_to_simulate=1)
+    sim_config = DummySimConfig(years_to_simulate=1, roth_flows=ACTIVE_ROTH_FLOWS)
     _patch_baseline(monkeypatch, mod, sim_config)
 
     requested = _requested_roth_flows(
@@ -807,7 +822,7 @@ def test_expense_mode_reduces_roth_contributions_before_uncovered_expense(
     mod,
     monkeypatch,
 ):
-    sim_config = DummySimConfig(years_to_simulate=1)
+    sim_config = DummySimConfig(years_to_simulate=1, roth_flows=ACTIVE_ROTH_FLOWS)
     _patch_baseline(monkeypatch, mod, sim_config)
 
     requested = _requested_roth_flows(
@@ -836,7 +851,7 @@ def test_expense_mode_reduces_roth_contributions_before_uncovered_expense(
     monkeypatch.setattr(
         mod.portfolioEngine,
         "apply_net_income_couple",
-        lambda *args, **kwargs: {"post_tax_used": 0.0, "pre_tax_used": 0.0, "roth_used": 0.0, "hsa_used": 0.0, "uncovered": 4000.0},
+        lambda *args, **kwargs: {"post_tax_used": 0.0, "pre_tax_used": 0.0, "roth_used": 0.0, "hsa_used": 0.0, "real_estate_used": 0.0, "uncovered": 4000.0},
     )
 
     monkeypatch.setattr(
@@ -875,7 +890,7 @@ def test_expense_mode_reports_only_shortfall_beyond_all_roth_contributions(
     mod,
     monkeypatch,
 ):
-    sim_config = DummySimConfig(years_to_simulate=1)
+    sim_config = DummySimConfig(years_to_simulate=1, roth_flows=ACTIVE_ROTH_FLOWS)
     _patch_baseline(monkeypatch, mod, sim_config)
 
     requested = _requested_roth_flows(
@@ -904,7 +919,7 @@ def test_expense_mode_reports_only_shortfall_beyond_all_roth_contributions(
     monkeypatch.setattr(
         mod.portfolioEngine,
         "apply_net_income_couple",
-        lambda *args, **kwargs: {"post_tax_used": 0.0, "pre_tax_used": 0.0, "roth_used": 0.0, "hsa_used": 0.0, "uncovered": 13000.0},
+        lambda *args, **kwargs: {"post_tax_used": 0.0, "pre_tax_used": 0.0, "roth_used": 0.0, "hsa_used": 0.0, "real_estate_used": 0.0, "uncovered": 13000.0},
     )
 
     monkeypatch.setattr(
@@ -939,7 +954,7 @@ def test_retirement_mode_requests_extra_cash_for_roth_contributions(
     mod,
     monkeypatch,
 ):
-    sim_config = DummySimConfig(years_to_simulate=1)
+    sim_config = DummySimConfig(years_to_simulate=1, roth_flows=ACTIVE_ROTH_FLOWS)
     _patch_baseline(monkeypatch, mod, sim_config)
 
     requested = _requested_roth_flows(

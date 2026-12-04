@@ -549,7 +549,11 @@ def install_minimal_core_engine_mocks(run_sim_core_module, monkeypatch):
         "calculate_income_breakdown",
         lambda *args, **kwargs: {
             "total": 0.0,
+            "taxable_special_income": 0.0,
+            "non_taxable_special_income": 0.0,
+            "non_taxable_income": 0.0,
             "by_person": {"husband": 0.0, "wife": 0.0},
+            "work_by_person": {"husband": 0.0, "wife": 0.0},
             "by_class": {k: 0.0 for k in breakdown_keys},
         },
     )

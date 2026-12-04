@@ -3,7 +3,7 @@ import pytest
 from types import SimpleNamespace
 
 from src.warpsimlab.sim.run_sim_core import simulate_yearly_portfolios
-from tests.architectural_helpers import make_market_period_selection
+from tests.architectural_helpers import make_market_period_selection, make_simulation
 
 
 class FlatExpenses:
@@ -65,7 +65,7 @@ def make_sim(*, years, inflation_rate, inflation_mode):
         monte_carlo_mode="pathBasedAnnualSampling",
         monte_carlo_plot_style="fill",
         use_correlated_returns=True,
-        qcd_settings={},
+        qcd_settings=make_simulation().qcd_settings,
         include_rmd=False,
         calculate_income_taxes=False,
         calculate_payroll_taxes=False,

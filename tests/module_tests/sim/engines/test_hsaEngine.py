@@ -14,11 +14,12 @@ def hsa_portfolio(**buckets):
     return PortfolioState(0, 0, 0, 0, 0, 0, 0, **buckets)
 
 
+# An employee 401(k) above wages is no longer a legal engine input: validation rejects it and the 401(k) engine
+# caps the deferral at wages, so the former (10_000, 12_000) case is covered by the 401(k) cap tests instead.
 @pytest.mark.parametrize("wages,k401,employee,employer", [
     (10_000, 2_000, 5_000, 1_000),
     (10_000, 8_000, 2_000, 1_000),
     (10_000, 10_000, 0, 1_000),
-    (10_000, 12_000, 0, 1_000),
     (0, 0, 0, 0), (-100, 0, 0, 0),
 ])
 def test_employee_contribution_is_capped_after_401k_but_employer_is_not_deducted(

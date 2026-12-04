@@ -111,12 +111,19 @@ def test_path_identity_initialization_order_and_nested_cache_isolation(monkeypat
             assert len({id(row[flow_type]) for row in path.roth_scheduled_flows}) == config.years_to_simulate + 1
     first, second = wrappers[0].path, wrappers[1].path
     assert first.income_inflation_factors is not second.income_inflation_factors
-    assert first.tax_year_cache is not second.tax_year_cache
+    if historical:
+        assert run.constant_tax_year_cache is None
+        assert first.tax_year_cache is not second.tax_year_cache
+        assert first.inflation_factors is not second.inflation_factors
+        first.tax_year_cache[1]["test-only"] = {"marker": True}
+        assert "test-only" not in second.tax_year_cache[1]
+    else:
+        # 4.7.0: constant-inflation tax preparation is path-independent and shared run-wide.
+        assert first.tax_year_cache is second.tax_year_cache is run.constant_tax_year_cache
+        assert first.inflation_factors is second.inflation_factors is run.constant_tax_inflation_factors
     assert first.roth_inflation_factor_cache is not second.roth_inflation_factor_cache
     second_schedule = deepcopy(second.roth_scheduled_flows)
-    first.tax_year_cache[1]["test-only"] = {"marker": True}
     first.roth_scheduled_flows[1][rothEngine.ROTH_CONVERSION]["husband"] += 1
-    assert "test-only" not in second.tax_year_cache[1]
     assert second.roth_scheduled_flows == second_schedule
     if historical:
         assert first.income_inflation_factors != second.income_inflation_factors
@@ -136,7 +143,10 @@ def test_tax_year_cache_keeps_both_filing_statuses_and_reuses_entries():
     assert joint["ordinary_standard_deduction"] != single["ordinary_standard_deduction"]
     assert taxEngine.prepare_tax_year_cache(1, config, False, run_context=run, path_context=first) is joint
     assert taxEngine.prepare_tax_year_cache(1, config, True, run_context=run, path_context=first) is single
-    assert second.tax_year_cache[1] == {}
+    # 4.7.0: constant-inflation paths share the run-wide cache, so the second path reuses both entries.
+    assert second.tax_year_cache is first.tax_year_cache is run.constant_tax_year_cache
+    assert taxEngine.prepare_tax_year_cache(1, config, False, run_context=run, path_context=second) is joint
+    assert taxEngine.prepare_tax_year_cache(1, config, True, run_context=run, path_context=second) is single
 
 
 def test_retirement_base_is_captured_on_first_withdrawal_for_each_path(monkeypatch):

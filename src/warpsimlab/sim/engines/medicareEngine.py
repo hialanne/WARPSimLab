@@ -125,7 +125,6 @@ def _get_top_threshold_factor(year, sim_config, run_context, path_context=None):
 
     return path_context.medicare_inflation_factors[year] / frozen_factor
 
-
 def calculate_modeled_agi(income, traditional_withdrawal, taxable_hsa_withdrawal, roth_conversion):
     """
     Calculate planning-grade federal AGI from income components already modeled
@@ -137,21 +136,24 @@ def calculate_modeled_agi(income, traditional_withdrawal, taxable_hsa_withdrawal
     by_class = income["by_class"]
 
     modeled_agi = (
-        by_class.get("work", 0.0) +
-        by_class.get("pension", 0.0) +
-        by_class.get("annuity", 0.0) +
-        by_class.get("ss", 0.0) +
-        by_class.get("rmd", 0.0) +
-        by_class.get("bond_interest", 0.0) +
-        by_class.get("cash_interest", 0.0) +
-        by_class.get("qualified_equity_distributions", 0.0) +
-        income.get("taxable_special_income", 0.0) +
+        by_class["work"] +
+        by_class["pension"] +
+        by_class["annuity"] +
+        by_class["ss"] +
+        by_class["rmd"] +
+        by_class["bond_interest"] +
+        by_class["cash_interest"] +
+        by_class["qualified_equity_distributions"] +
+        income["taxable_special_income"] +
         traditional_withdrawal +
         taxable_hsa_withdrawal +
         roth_conversion
     )
 
-    return max(0.0, modeled_agi)
+    if modeled_agi < 0.0:
+        return 0.0
+
+    return modeled_agi
 
 
 def calculate_irmaa_magi(income, traditional_withdrawal, taxable_hsa_withdrawal, roth_conversion):

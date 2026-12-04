@@ -101,8 +101,6 @@ def calculate_total_income_tax_split(ordinary_income, qualified_equity_distribut
         (federal_ordinary_tax, federal_qualified_dividend_tax, state_income_tax, total_tax)
     """
 
-    if run_context is None:
-        run_context = RunContext()
     if run_context.tax_2026_anchor_factor is None:
         prepare_tax_run_context(sim_config, run_context)
     if ordinary_income < -1.0 or qualified_equity_distributions < -1.0:
@@ -231,10 +229,6 @@ def prepare_tax_run_context(sim_config, run_context):
 
 
 def initialize_tax_engine_for_simulation(sim_config, run_context=None, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     if run_context.tax_2026_anchor_factor is None:
         prepare_tax_run_context(sim_config, run_context)
     years = sim_config.years_to_simulate + 1
@@ -246,6 +240,13 @@ def initialize_tax_engine_for_simulation(sim_config, run_context=None, path_cont
         and getattr(path_context, 'active_historical_sim_index', None) is not None
         and getattr(run_context, 'hist_inflation', None) is not None
     )
+
+    # Reuse tax preparation across constant-inflation paths.
+    if not historical_mode_active:
+        if run_context.constant_tax_year_cache is not None:
+            path_context.inflation_factors = run_context.constant_tax_inflation_factors
+            path_context.tax_year_cache = run_context.constant_tax_year_cache
+            return run_context
 
     inflation_factors = [1.0] * years
 
@@ -264,14 +265,16 @@ def initialize_tax_engine_for_simulation(sim_config, run_context=None, path_cont
     path_context.tax_year_cache = []
     for _ in range(years):
         path_context.tax_year_cache.append({})
+
+    # Retain constant-inflation tax preparation for subsequent paths.
+    if not historical_mode_active:
+        run_context.constant_tax_inflation_factors = path_context.inflation_factors
+        run_context.constant_tax_year_cache = path_context.tax_year_cache
+
     return run_context
 
 
 def prepare_tax_year_cache(year, sim_config, filing_status_single=None, run_context=None, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     if run_context.tax_2026_anchor_factor is None:
         prepare_tax_run_context(sim_config, run_context)
     if filing_status_single is None:
@@ -757,8 +760,6 @@ STATE_TAX_RULES = {
 
 
 def calculate_state_income_tax(total_income, year_cache, sim_config, run_context=None):
-    if run_context is None:
-        run_context = RunContext()
     if run_context.tax_2026_anchor_factor is None:
         prepare_tax_run_context(sim_config, run_context)
     if not run_context.state_tax_enabled:

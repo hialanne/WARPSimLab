@@ -38,8 +38,11 @@ def test_schema_and_required_inputs_match_approved_design(scenario_builders):
     assert {"husband_rmd_start_age", "wife_rmd_start_age"} <= run_fields
     assert RunContext().husband_rmd_start_age is None
     assert RunContext().wife_rmd_start_age is None
-    assert len(run_fields) == 26
-    assert len(fields(PathContext)) == 11
+    # 4.7.0 performance work: shared constant-inflation tax preparation and scheduled Roth activity.
+    assert {"constant_tax_inflation_factors", "constant_tax_year_cache", "roth_flows_active", "zero_funded_roth_contributions"} <= run_fields
+    assert len(run_fields) == 30
+    assert "roth_active_years" in {f.name for f in fields(PathContext)}
+    assert len(fields(PathContext)) == 12
     assert [f.name for f in fields(SimData)] == ["config", "run", "path"]
     inputs = {name: getattr(initial, name) for name in required}
     config = SimulationConfig(**inputs)
@@ -135,7 +138,9 @@ def test_path_cache_defaults_are_independent_and_wrapper_keeps_references(tmp_pa
     assert data.run is run
     assert data.path is first
     assert run.hist_num_windows == 0
-    assert all(getattr(run, f.name) is None for f in fields(run) if f.name != "hist_num_windows")
+    # Roth processing defaults to active; only run_sim_core may disable it after inspecting the configured flows.
+    assert run.roth_flows_active is True
+    assert all(getattr(run, f.name) is None for f in fields(run) if f.name not in ("hist_num_windows", "roth_flows_active"))
 
 
 def test_config_defaults_are_independent(scenario_builders):
