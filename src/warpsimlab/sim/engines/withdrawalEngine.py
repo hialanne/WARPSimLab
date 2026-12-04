@@ -11,10 +11,6 @@ QCD_BASE_YEAR = 2026
 
 
 def _get_withdrawal_inflation_factor(year, sim_config, run_context=None, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     historical_mode_active = (
         sim_config.results_mode == "risk_analysis"
         and sim_config.sim_type == "portfolio_sim"
@@ -94,108 +90,145 @@ def withdraw_rmds(sim_portfolio, rmd):
 
 
 def _withdraw_cash_by_order(h_port, w_port, amount, sim_config):
-    remaining = max(0.0, float(amount))
+    remaining = amount
+
     result = {
-        "total": 0.0, "pre_tax": 0.0, "post_tax": 0.0, "roth": 0.0, "hsa": 0.0,
-        "real_estate": 0.0, "uncovered": 0.0, "by_person": {"husband": 0.0, "wife": 0.0},
+        "total": 0.0, "pre_tax": 0.0, "post_tax": 0.0,
+        "roth": 0.0, "hsa": 0.0, "real_estate": 0.0,
+        "uncovered": 0.0, "by_person": {"husband": 0.0, "wife": 0.0},
     }
 
-    def owner_name(port):
-        if port is h_port:
-            return "husband"
-        if port is w_port:
-            return "wife"
-        diagnosticEngine.raise_internal_error("Withdrawal used an unknown portfolio object", sim_config,
-                                              context={"portfolio_type": type(port).__name__})
+    if remaining <= 0.0:
+        return result
 
-    def order_by_bucket(p1, p2, total_attr):
-        return [p1, p2] if getattr(p1, total_attr) >= getattr(p2, total_attr) else [p2, p1]
+    withdrawal_order = ("post_tax", "pre_tax", "roth", "hsa")
 
+    second_person_enabled = sim_config.second_person_enabled
 
-    def withdraw_from_bucket(port, requested, bucket):
-        requested = max(0.0, float(requested))
-        if requested <= 0.0:
-            return 0.0
+    # Withdraw from financial accounts in bucket order.
+    for result_key in withdrawal_order:
+        if remaining <= 0.0:
+            return result
 
-        if bucket == "post":
-            total, attrs, result_key = port.total_value_post, ("eq_post", "bd_post", "cs_post"), "post_tax"
-        elif bucket == "pre":
-            total, attrs, result_key = port.total_value_pre, ("eq_pre", "bd_pre", "cs_pre"), "pre_tax"
-        elif bucket == "roth":
-            total, attrs, result_key = port.total_value_roth, ("eq_roth", "bd_roth", "cs_roth"), "roth"
-        elif bucket == "hsa":
-            total, attrs, result_key = port.total_value_hsa, ("hsa_eq", "hsa_bd", "hsa_cs"), "hsa"
+        w_total = 0.0
+
+        if result_key == "post_tax":
+            h_total = h_port.total_value_post
+            if second_person_enabled:
+                w_total = w_port.total_value_post
+
+        elif result_key == "pre_tax":
+            h_total = h_port.total_value_pre
+            if second_person_enabled:
+                w_total = w_port.total_value_pre
+
+        elif result_key == "roth":
+            h_total = h_port.total_value_roth
+            if second_person_enabled:
+                w_total = w_port.total_value_roth
+
         else:
-            raise ValueError(f"Unknown withdrawal bucket: {bucket}")
+            h_total = h_port.total_value_hsa
+            if second_person_enabled:
+                w_total = w_port.total_value_hsa
 
-        total = max(0.0, float(total))
-        if total <= 0.0:
-            return 0.0
-
-        take = min(requested, total)
-        ratio = take / total
-
-        for attr in attrs:
-            current = float(getattr(port, attr))
-            setattr(port, attr, max(0.0, current - current * ratio))
-
-        result[result_key] += take
-        result["by_person"][owner_name(port)] += take
-        result["total"] += take
-        return take
-
-
-    def withdraw_from_real_estate(port, requested):
-        requested = max(0.0, float(requested))
-        if requested <= 0.0:
-            return 0.0
-
-        available = max(0.0, float(port.re_post))
-        if available <= 0.0:
-            return 0.0
-
-        take = min(requested, available)
-        port.re_post = max(0.0, port.re_post - take)
-        result["real_estate"] += take
-        result["by_person"][owner_name(port)] += take
-        result["total"] += take
-        return take
-
-    withdrawal_order = [
-        ("post", "total_value_post"), ("pre", "total_value_pre"),
-        ("roth", "total_value_roth"), ("hsa", "total_value_hsa"),
-    ]
-
-    if sim_config.second_person_enabled:
-        for bucket, total_attr in withdrawal_order:
-            if remaining <= 0.0:
-                return result
-
-            h_total = max(0.0, float(getattr(h_port, total_attr)))
-            w_total = max(0.0, float(getattr(w_port, total_attr)))
+        if second_person_enabled:
             household_total = h_total + w_total
 
             if household_total <= 0.0:
                 continue
 
-            use_amount = min(remaining, household_total)
+            if remaining <= household_total:
+                use_amount = remaining
+            else:
+                use_amount = household_total
+
             h_use = use_amount * h_total / household_total
             w_use = use_amount - h_use
 
-            remaining -= withdraw_from_bucket(h_port, h_use, bucket)
-            remaining -= withdraw_from_bucket(w_port, w_use, bucket)
+            withdrawals = (
+                (h_port, h_use, h_total, "husband"),
+                (w_port, w_use, w_total, "wife"),
+            )
+        else:
+            withdrawals = (
+                (h_port, remaining, h_total, "husband"),
+            )
 
-        for port in order_by_bucket(h_port, w_port, "re_post"):
-            remaining -= withdraw_from_real_estate(port, remaining)
-            if remaining <= 0.0:
-                return result
+        for port, requested, total, owner in withdrawals:
+            if requested <= 0.0 or total <= 0.0:
+                continue
+
+            if requested <= total:
+                take = requested
+            else:
+                take = total
+
+            ratio = take / total
+
+            if result_key == "post_tax":
+                port.eq_post = max(0.0, port.eq_post - port.eq_post * ratio)
+                port.bd_post = max(0.0, port.bd_post - port.bd_post * ratio)
+                port.cs_post = max(0.0, port.cs_post - port.cs_post * ratio)
+
+            elif result_key == "pre_tax":
+                port.eq_pre = max(0.0, port.eq_pre - port.eq_pre * ratio)
+                port.bd_pre = max(0.0, port.bd_pre - port.bd_pre * ratio)
+                port.cs_pre = max(0.0, port.cs_pre - port.cs_pre * ratio)
+
+            elif result_key == "roth":
+                port.eq_roth = max(0.0, port.eq_roth - port.eq_roth * ratio)
+                port.bd_roth = max(0.0, port.bd_roth - port.bd_roth * ratio)
+                port.cs_roth = max(0.0, port.cs_roth - port.cs_roth * ratio)
+
+            else:
+                port.hsa_eq = max(0.0, port.hsa_eq - port.hsa_eq * ratio)
+                port.hsa_bd = max(0.0, port.hsa_bd - port.hsa_bd * ratio)
+                port.hsa_cs = max(0.0, port.hsa_cs - port.hsa_cs * ratio)
+
+            result[result_key] += take
+            result["by_person"][owner] += take
+            result["total"] += take
+            remaining -= take
+
+    # Withdraw from real estate, largest balance first.
+    if second_person_enabled:
+        if h_port.re_post >= w_port.re_post:
+            real_estate_order = (
+                (h_port, "husband"), (w_port, "wife"),
+            )
+        else:
+            real_estate_order = (
+                (w_port, "wife"), (h_port, "husband"),
+            )
     else:
-        for bucket, total_attr in withdrawal_order:
-            remaining -= withdraw_from_bucket(h_port, remaining, bucket)
-            if remaining <= 0.0:
-                return result
+        real_estate_order = ((h_port, "husband"),)
 
-        remaining -= withdraw_from_real_estate(h_port, remaining)
+    for port, owner in real_estate_order:
+        requested = remaining
+
+        if requested <= 0.0:
+            return result
+
+        available = port.re_post
+
+        if available <= 0.0:
+            continue
+
+        if requested <= available:
+            take = requested
+        else:
+            take = available
+
+        port.re_post -= take
+
+        result["real_estate"] += take
+        result["by_person"][owner] += take
+        result["total"] += take
+        remaining -= take
+
+        if remaining <= 0.0:
+            return result
 
     result["uncovered"] = max(0.0, remaining)
     return result
@@ -235,10 +268,6 @@ def calculate_retirement_withdrawal(h_port, w_port, husband, wife, year, sim_con
     RMDs apply only to pre-tax assets.
     """
 
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     if path_context.ret_withdraw_base_dollars is None:
         total_portfolio = h_port.total_value + (w_port.total_value if sim_config.second_person_enabled else 0.0)
         mode = sim_config.retirement_withdraw_mode

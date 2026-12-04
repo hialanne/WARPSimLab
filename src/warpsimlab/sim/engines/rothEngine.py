@@ -24,10 +24,6 @@ def _build_percent_of_inflation_factors(sim_config, inflation_adjustment_pct, ru
         100.0 -> full inflation adjustment
         50.0  -> half of annual inflation
     """
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     years = sim_config.years_to_simulate + 1
     factors = [1.0] * years
 
@@ -67,10 +63,6 @@ def _build_percent_of_inflation_factors(sim_config, inflation_adjustment_pct, ru
 
 def initialize_roth_engine_for_simulation(sim_config, husband, wife, run_context=None, path_context=None):
     """Build independent annual Roth schedules in the supplied or new PathContext."""
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     years = sim_config.years_to_simulate + 1
 
     path_context.roth_inflation_factor_cache = {}
@@ -271,8 +263,6 @@ def prepare_requested_roth_flows(
     This function does not mutate portfolios.
     """
 
-    if path_context is None:
-        path_context = PathContext()
     scheduled_flows = path_context.roth_scheduled_flows[year]
 
     requested_husband_roth_ira = 0.0

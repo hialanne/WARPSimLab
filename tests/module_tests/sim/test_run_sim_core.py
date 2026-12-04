@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 from src.warpsimlab.sim.engines import hsaEngine
 from tests.architectural_helpers import make_market_period_selection, make_simulation
@@ -233,7 +234,13 @@ def _tax_split(
 
 def _patch_baseline(monkeypatch, mod, sim_config: DummySimConfig):
     monkeypatch.setattr(mod.taxEngine, "initialize_tax_engine_for_simulation", lambda cfg, run_context=None, *, path_context=None: None)
-    monkeypatch.setattr(mod.incomeEngine, "initialize_income_engine_for_simulation", lambda h, w, cfg, run_context=None, *, path_context=None: None)
+
+    def initialize_income_year_caches(h, w, cfg, run_context=None, *, path_context=None):
+        # Skip inflation preparation but keep the empty per-path year caches the production initializer prepares.
+        path_context.contribution_year_cache = [None] * (cfg.years_to_simulate + 1)
+        path_context.income_year_cache = [None] * (cfg.years_to_simulate + 1)
+
+    monkeypatch.setattr(mod.incomeEngine, "initialize_income_engine_for_simulation", initialize_income_year_caches)
 
     monkeypatch.setattr(
         mod.taxEngine,
@@ -242,6 +249,7 @@ def _patch_baseline(monkeypatch, mod, sim_config: DummySimConfig):
             "year": year,
             "social_security_wage_base": 200000.0,
             "additional_medicare_threshold": 200000.0,
+            "payroll_tax_result": None,
         }
     )
 
@@ -271,12 +279,8 @@ def _patch_baseline(monkeypatch, mod, sim_config: DummySimConfig):
     monkeypatch.setattr(
         mod.monteCarloEngine,
         "generate_market_path",
-        lambda cfg, years, sim_index, run_context=None: {
-            "eq": [0.0] * (years + 1),
-            "bd": [0.0] * (years + 1),
-            "cs": [0.0] * (years + 1),
-            "re": [0.0] * (years + 1),
-        },
+        # Production returns NumPy arrays; the core converts them to Python floats after the sequence-risk overlay.
+        lambda cfg, years, sim_index, run_context=None: {key: np.zeros(years + 1) for key in ("eq", "bd", "cs", "re")},
     )
 
     monkeypatch.setattr(mod.withdrawalEngine, "calculate_rmds", lambda *a, **k: 0.0)

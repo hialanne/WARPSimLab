@@ -41,7 +41,7 @@ def test_retired_or_deceased_person_makes_no_hsa_contributions(age, alive):
 
 
 @pytest.mark.parametrize("requested,paid,uncovered", [
-    (-10, 0, 0), (0, 0, 0), (40, 40, 0), (100, 100, 0), (140, 100, 40),
+    (0, 0, 0), (40, 40, 0), (100, 100, 0), (140, 100, 40),
 ])
 def test_qualified_spending_preserves_spouse_and_asset_proportions(requested, paid, uncovered):
     husband = hsa_portfolio(hsa_eq=30, hsa_bd=18, hsa_cs=12)

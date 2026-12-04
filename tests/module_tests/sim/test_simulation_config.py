@@ -40,9 +40,23 @@ def test_schema_and_required_inputs_match_approved_design(scenario_builders):
     assert RunContext().wife_rmd_start_age is None
     # 4.7.0 performance work: shared constant-inflation tax preparation and scheduled Roth activity.
     assert {"constant_tax_inflation_factors", "constant_tax_year_cache", "roth_flows_active", "zero_funded_roth_contributions"} <= run_fields
-    assert len(run_fields) == 30
-    assert "roth_active_years" in {f.name for f in fields(PathContext)}
-    assert len(fields(PathContext)) == 12
+    # 4.7.0 performance work: run-wide year caches shared only by constant-inflation paths; each run starts without them.
+    shared_year_caches = {"constant_expense_year_cache", "constant_contribution_year_cache", "constant_medicare_cost_year_cache",
+                          "constant_irmaa_threshold_cache", "constant_income_year_cache"}
+    assert shared_year_caches <= run_fields
+    for name in shared_year_caches:
+        assert getattr(RunContext(), name) is None
+    assert len(run_fields) == 35
+    path_fields = {f.name for f in fields(PathContext)}
+    assert "roth_active_years" in path_fields
+    # Per-path year caches, replaced by the shared run-wide caches on constant-inflation paths.
+    path_year_caches = {"expense_year_cache", "contribution_year_cache", "medicare_cost_year_cache", "irmaa_threshold_cache",
+                        "income_year_cache"}
+    assert path_year_caches <= path_fields
+    first, second = PathContext(), PathContext()
+    for name in path_year_caches:
+        assert not getattr(first, name) and getattr(first, name) is not getattr(second, name)
+    assert len(path_fields) == 17
     assert [f.name for f in fields(SimData)] == ["config", "run", "path"]
     inputs = {name: getattr(initial, name) for name in required}
     config = SimulationConfig(**inputs)

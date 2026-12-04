@@ -5,10 +5,6 @@ from src.warpsimlab.sim.simulationObject import RunContext, PathContext
 from . import diagnosticEngine
 
 def _build_income_inflation_factors(sim_config, run_context=None, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     years = sim_config.years_to_simulate + 1
     factors = [1.0] * years
 
@@ -35,10 +31,6 @@ def _build_income_inflation_factors(sim_config, run_context=None, path_context=N
 
 
 def _build_pension_factors(sim_config, inflation_adjustment_pct, run_context=None, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     years = sim_config.years_to_simulate + 1
     factors = [1.0] * years
 
@@ -68,10 +60,6 @@ def _build_pension_factors(sim_config, inflation_adjustment_pct, run_context=Non
 
 
 def _build_special_income_factor(sim_config, adjustment_mode, adjustment_pct, start_year, year, run_context=None, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     start_factor = path_context.income_inflation_factors[start_year]
 
     if year <= start_year or adjustment_mode == "none":
@@ -120,10 +108,6 @@ def _calculate_special_income_for_year(curr_husband_age, curr_wife_age, year, hu
       - may be taxable or non-taxable
       - is not payroll wage income
     """
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     taxable_special_income = 0.0
     non_taxable_special_income = 0.0
     husband_special_income = 0.0
@@ -185,10 +169,6 @@ def _calculate_special_income_for_year(curr_husband_age, curr_wife_age, year, hu
 
 
 def _ensure_income_engine_initialized(husband, wife, sim_config, run_context=None, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     if path_context.income_inflation_factors is None:
         initialize_income_engine_for_simulation(husband, wife, sim_config, run_context=run_context, path_context=path_context)
 
@@ -201,10 +181,6 @@ def _ensure_income_engine_initialized(husband, wife, sim_config, run_context=Non
 
 def initialize_income_engine_for_simulation(husband, wife, sim_config, run_context=None, path_context=None):
     """Initialize this path's factors and preserve existing Person SS preparation."""
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     path_context.income_inflation_factors = _build_income_inflation_factors(sim_config, run_context=run_context, path_context=path_context)
 
     path_context.husband_pension_factors = _build_pension_factors(sim_config, husband.pension_inflation_adjustment_pct, run_context=run_context, path_context=path_context)
@@ -218,6 +194,23 @@ def initialize_income_engine_for_simulation(husband, wife, sim_config, run_conte
 
     if sim_config.second_person_enabled:
         wife._ss_start_age = wife.ss_age if wife.ss_age <= 70 else 70
+
+    if path_context.active_historical_sim_index is None:
+        if run_context.constant_contribution_year_cache is None:
+            run_context.constant_contribution_year_cache = [None] * (sim_config.years_to_simulate + 1)
+
+        path_context.contribution_year_cache = run_context.constant_contribution_year_cache
+    else:
+        path_context.contribution_year_cache = [None] * (sim_config.years_to_simulate + 1)
+
+    if path_context.active_historical_sim_index is None:
+        if run_context.constant_income_year_cache is None:
+            run_context.constant_income_year_cache = [None] * (sim_config.years_to_simulate + 1)
+
+        path_context.income_year_cache = run_context.constant_income_year_cache
+    else:
+        path_context.income_year_cache = [None] * (sim_config.years_to_simulate + 1)
+
     return path_context
 
 
@@ -230,8 +223,6 @@ def _calculate_social_security_for_year(
     husband_alive,
     wife_alive,
     sim_config, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
     income_factor = path_context.income_inflation_factors[year]
 
     husband_ss = 0.0
@@ -262,30 +253,16 @@ def _calculate_social_security_for_year(
     return husband_ss, wife_ss
 
 
-def calculate_income_breakdown(
-    husband,
-    wife,
-    curr_husband_age,
-    curr_wife_age,
-    rmd_h,
-    rmd_w,
-    year,
-    husband_alive,
-    wife_alive,
-    sim_config, run_context=None, path_context=None):
-    """
-    Returns structured income data:
-      - total household income
-      - income by class
-      - income by person
-    """
-    _ensure_income_engine_initialized(husband, wife, sim_config, run_context=run_context, path_context=path_context)
+def _calculate_fixed_income_components(
+    husband, wife, curr_husband_age, curr_wife_age,
+    year, husband_alive, wife_alive, sim_config,
+    run_context, path_context):
+
+    _ensure_income_engine_initialized(
+        husband, wife, sim_config,
+        run_context=run_context, path_context=path_context)
 
     second_person_enabled = sim_config.second_person_enabled
-
-    if not second_person_enabled:
-        rmd_w = 0.0
-        wife_alive = False
 
     income_factor = path_context.income_inflation_factors[year]
     h_pension_factor = path_context.husband_pension_factors[year]
@@ -293,34 +270,27 @@ def calculate_income_breakdown(
     work = 0.0
     pension = 0.0
     annuity = 0.0
-    ss = 0.0
-    rmd = rmd_h + rmd_w
-
-    withdrawal = 0.0
-    bond_interest = 0.0
-    cash_interest = 0.0
-    qualified_equity_distributions = 0.0
-
-    husband_income = rmd_h
-    wife_income = rmd_w
 
     husband_work = 0.0
     wife_work = 0.0
+
+    husband_components = []
+    wife_components = []
 
     if husband_alive:
         if curr_husband_age < husband.retire_age:
             husband_work = husband.income * income_factor
             work += husband_work
-            husband_income += husband_work
+            husband_components.append(husband_work)
 
         if curr_husband_age >= husband.pension_age:
             amt = husband.pension * h_pension_factor
             pension += amt
-            husband_income += amt
+            husband_components.append(amt)
 
         if curr_husband_age >= husband.annuity_age:
             annuity += husband.annuity
-            husband_income += husband.annuity
+            husband_components.append(husband.annuity)
 
     if second_person_enabled and wife_alive:
         w_pension_factor = path_context.wife_pension_factors[year]
@@ -328,65 +298,110 @@ def calculate_income_breakdown(
         if curr_wife_age < wife.retire_age:
             wife_work = wife.income * income_factor
             work += wife_work
-            wife_income += wife_work
+            wife_components.append(wife_work)
 
         if curr_wife_age >= wife.pension_age:
             amt = wife.pension * w_pension_factor
             pension += amt
-            wife_income += amt
+            wife_components.append(amt)
 
         if curr_wife_age >= wife.annuity_age:
             annuity += wife.annuity
-            wife_income += wife.annuity
+            wife_components.append(wife.annuity)
 
     husband_ss, wife_ss = _calculate_social_security_for_year(
-        husband,
-        wife,
-        curr_husband_age,
-        curr_wife_age,
-        year,
-        husband_alive,
-        wife_alive,
+        husband, wife, curr_husband_age, curr_wife_age,
+        year, husband_alive, wife_alive,
         sim_config, path_context=path_context)
 
     ss = husband_ss + wife_ss
-    husband_income += husband_ss
-    wife_income += wife_ss
+    husband_components.append(husband_ss)
+    wife_components.append(wife_ss)
 
     special_income = _calculate_special_income_for_year(
-        curr_husband_age,
-        curr_wife_age,
-        year,
-        husband_alive,
-        wife_alive,
-        sim_config, run_context=run_context, path_context=path_context)
+        curr_husband_age, curr_wife_age, year,
+        husband_alive, wife_alive, sim_config,
+        run_context=run_context, path_context=path_context)
 
-    special_income_amt = special_income["total"]
-    non_taxable_income = special_income["non_taxable"]
+    husband_components.append(special_income["husband"])
+    wife_components.append(special_income["wife"])
 
-    husband_income += special_income["husband"]
-    wife_income += special_income["wife"]
+    return (
+        work,
+        pension,
+        annuity,
+        ss,
+        husband_work,
+        wife_work,
+        special_income["taxable"],
+        special_income["non_taxable"],
+        special_income["total"],
+        work + pension + annuity + ss,
+        tuple(husband_components),
+        tuple(wife_components),
+    )
 
-    total = work + pension + annuity + ss + rmd + special_income_amt
+
+def calculate_income_breakdown(
+    husband, wife, curr_husband_age, curr_wife_age, rmd_h, rmd_w, year,
+    husband_alive, wife_alive, sim_config, run_context=None, path_context=None,
+    use_year_cache=False):
+
+    if not sim_config.second_person_enabled:
+        rmd_w = 0.0
+        wife_alive = False
+
+    fixed_income = None
+
+    if use_year_cache:
+        fixed_income = path_context.income_year_cache[year]
+
+    if fixed_income is None:
+        fixed_income = _calculate_fixed_income_components(
+            husband, wife, curr_husband_age, curr_wife_age, year,
+            husband_alive, wife_alive, sim_config, run_context, path_context)
+
+        if use_year_cache:
+            path_context.income_year_cache[year] = fixed_income
+
+    (
+        work, pension, annuity, ss, husband_work, wife_work,
+        taxable_special_income, non_taxable_special_income, special_income_amt,
+        income_subtotal, husband_components, wife_components
+    ) = fixed_income
+
+    rmd = rmd_h + rmd_w
+
+    # Preserve the original order of floating-point additions.
+    husband_income = rmd_h
+    wife_income = rmd_w
+
+    for amount in husband_components:
+        husband_income += amount
+
+    for amount in wife_components:
+        wife_income += amount
+
+    total = income_subtotal + rmd + special_income_amt
 
     return {
         "total": total,
-        "taxable_special_income": special_income["taxable"],
-        "non_taxable_special_income": special_income["non_taxable"],
+        "taxable_special_income": taxable_special_income,
+        "non_taxable_special_income": non_taxable_special_income,
         "by_class": {
             "work": work,
             "pension": pension,
             "annuity": annuity,
             "ss": ss,
             "rmd": rmd,
-            "withdrawal": withdrawal,
+            "withdrawal": 0.0,
             "tax_funding_withdrawal": 0.0,
-            "bond_interest": bond_interest,
-            "cash_interest": cash_interest,
-            "qualified_equity_distributions": qualified_equity_distributions,
+            "bond_interest": 0.0,
+            "cash_interest": 0.0,
+            "qualified_equity_distributions": 0.0,
             "special_income": special_income_amt,
         },
-        "non_taxable_income": non_taxable_income,
+        "non_taxable_income": non_taxable_special_income,
         "by_person": {
             "husband": husband_income,
             "wife": wife_income,
@@ -402,10 +417,6 @@ def calculate_social_security(husband, wife, year, sim_config, run_context=None,
     """
     Calculate husband's and wife's Social Security with inflation adjustment.
     """
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     _ensure_income_engine_initialized(husband, wife, sim_config, run_context=run_context, path_context=path_context)
 
     second_person_enabled = sim_config.second_person_enabled
@@ -434,8 +445,6 @@ def calculate_pre_tax_401k_contributions(person, current_age, year, alive, sim_c
         (employee_contribution, employer_contribution)
     """
 
-    if path_context is None:
-        path_context = PathContext()
     if path_context.income_inflation_factors is None:
         diagnosticEngine.raise_internal_error("Income engine not initialized before 401(k) contribution calculation.", sim_config,
                                               context={"year": year, "current_age": current_age}, path_context=path_context)

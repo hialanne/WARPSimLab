@@ -192,6 +192,18 @@ class RunContext:
     roth_flows_active: bool = True
     zero_funded_roth_contributions: dict | None = None
 
+    # Shared expense calculations for constant-inflation paths.
+    constant_expense_year_cache: list | None = None
+
+    # Shared employment contributions for constant-inflation paths.
+    constant_contribution_year_cache: list | None = None
+
+    # Shared Medicare calculations for constant-inflation paths.
+    constant_medicare_cost_year_cache: list | None = None
+    constant_irmaa_threshold_cache: dict | None = None
+
+    constant_income_year_cache: list | None = None
+
 
 @dataclass
 class PathContext:
@@ -215,6 +227,13 @@ class PathContext:
     # Lazily captured retirement withdrawal state.
     ret_withdraw_base_dollars: float | None = None
 
+    expense_year_cache: list = field(default_factory=list)
+    contribution_year_cache: list = field(default_factory=list)
+
+    medicare_cost_year_cache: list = field(default_factory=list)
+    irmaa_threshold_cache: dict = field(default_factory=dict)
+
+    income_year_cache: list = field(default_factory=list)
 
 @dataclass
 class SimData:

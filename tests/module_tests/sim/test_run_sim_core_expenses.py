@@ -62,6 +62,11 @@ def _sim_data(cfg, path_context, **run_values):
     run_context = RunContext(post_tax_equity_dividend_yield_normalized=cfg.post_tax_equity_dividend_yield, roth_flows_active=True,
                              zero_funded_roth_contributions=_funded(), **run_values)
     path_context.roth_active_years = [True, True]
+    # Empty per-year caches, as the engine initializers prepare them for a fresh path.
+    path_context.contribution_year_cache = [None, None]
+    path_context.income_year_cache = [None, None]
+    path_context.expense_year_cache = [None, None]
+    path_context.medicare_cost_year_cache = [None, None]
     return SimData(cfg, run_context, path_context)
 
 
@@ -184,7 +189,7 @@ def test_expense_year_withdraws_each_rmd_once(mod, monkeypatch):
     monkeypatch.setattr(
         mod.incomeEngine,
         "calculate_income_breakdown",
-        lambda h, w, ha, wa, rmd_h, rmd_w, year, h_alive, w_alive, cfg, run_context=None, *, path_context=None:
+        lambda h, w, ha, wa, rmd_h, rmd_w, year, h_alive, w_alive, cfg, run_context=None, *, path_context=None, use_year_cache=False:
             _income(rmd_h + rmd_w, rmd_h, rmd_w),
     )
     monkeypatch.setattr(
@@ -207,7 +212,7 @@ def test_expense_year_withdraws_each_rmd_once(mod, monkeypatch):
         SimpleNamespace(),
         _sim_data(_config(), path_context),
         1,
-        {"year": 1},
+        {"year": 1, "payroll_tax_result": None},
         74,
         72,
         {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0},
@@ -270,7 +275,7 @@ def test_expense_year_emergency_pre_tax_draw_recomputes_tax_and_is_reported(mod,
         SimpleNamespace(),
         _sim_data(_config(), path_context),
         1,
-        {"year": 1},
+        {"year": 1, "payroll_tax_result": None},
         61,
         0,
         {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0},
@@ -334,7 +339,7 @@ def test_expense_year_distinguishes_qualified_and_taxable_hsa_withdrawals(mod, m
         SimpleNamespace(),
         _sim_data(_config(calculate_income_taxes=False), path_context),
         1,
-        {"year": 1},
+        {"year": 1, "payroll_tax_result": None},
         61,
         0,
         {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0},
@@ -404,7 +409,7 @@ def test_expense_year_reduces_roth_contributions_before_reporting_uncovered(mod,
         SimpleNamespace(),
         _sim_data(_config(calculate_income_taxes=False), path_context),
         1,
-        {"year": 1},
+        {"year": 1, "payroll_tax_result": None},
         61,
         0,
         {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0},
@@ -452,7 +457,7 @@ def test_expense_year_applies_price_return_and_rebalances_both_people(mod, monke
         SimpleNamespace(),
         _sim_data(cfg, path_context),
         1,
-        {"year": 1},
+        {"year": 1, "payroll_tax_result": None},
         61,
         60,
         {"eq": 0.08, "bd": 0.03, "cs": 0.01, "re": 0.04},
@@ -490,7 +495,7 @@ def test_expense_year_passes_each_persons_run_rmd_start_age(mod, monkeypatch, se
 
     monkeypatch.setattr(mod.withdrawalEngine, "calculate_rmds", capture)
     sim_data = _sim_data(_config(), PathContext(), husband_rmd_start_age=husband_start_age, wife_rmd_start_age=wife_start_age)
-    mod.simulate_expense_year(h_port, w_port, SimpleNamespace(), SimpleNamespace(), SimpleNamespace(), sim_data, 1, {"year": 1}, 74, 72,
+    mod.simulate_expense_year(h_port, w_port, SimpleNamespace(), SimpleNamespace(), SimpleNamespace(), sim_data, 1, {"year": 1, "payroll_tax_result": None}, 74, 72,
                              {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0}, second_person_enabled, husband_alive,
                              wife_alive, 1.0, _zero_irmaa(), YearResult())
     expected = dict(husband=(h_port, 74, husband_start_age), wife=(w_port, 72, wife_start_age))

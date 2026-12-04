@@ -108,8 +108,8 @@ def calculate_total_income_tax_split(ordinary_income, qualified_equity_distribut
                                               context={"ordinary_income": ordinary_income,
                                                        "qualified_equity_distributions": qualified_equity_distributions}, run_context=run_context)
 
-    ordinary_income = max(0.0, ordinary_income)
-    qualified_equity_distributions = max(0.0, qualified_equity_distributions)
+    if ordinary_income < 0.0:
+        ordinary_income = 0.0
 
     federal_ordinary_tax = 0.0
     federal_qualified_dividend_tax = 0.0
@@ -121,8 +121,7 @@ def calculate_total_income_tax_split(ordinary_income, qualified_equity_distribut
             ordinary_income, year_cache
         )
         federal_qualified_dividend_tax = calculate_us_federal_qualified_dividend_tax(
-            ordinary_income, qualified_equity_distributions, year_cache
-        )
+            ordinary_income, qualified_equity_distributions, year_cache)
 
     if sim_config.calculate_state_taxes:
         state_taxable_income = ordinary_income + qualified_equity_distributions
@@ -311,6 +310,7 @@ def prepare_tax_year_cache(year, sim_config, filing_status_single=None, run_cont
         "qd_brackets": qd_brackets,
         "state_brackets": state_brackets,
         "social_security_wage_base": SOCIAL_SECURITY_WAGE_BASE_2026 * federal_inflation_factor,
+        "payroll_tax_result": None,
     }
 
     path_context.tax_year_cache[year][filing_key] = year_cache

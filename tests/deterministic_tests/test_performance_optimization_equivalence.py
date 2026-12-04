@@ -14,7 +14,7 @@ import pytest
 
 from src.warpsimlab.dataClasses.portfolioState import PortfolioState
 from src.warpsimlab.sim import run_sim_core
-from src.warpsimlab.sim.engines import monteCarloEngine, rothEngine, taxEngine
+from src.warpsimlab.sim.engines import expenseEngine, incomeEngine, medicareEngine, monteCarloEngine, rothEngine, taxEngine
 from src.warpsimlab.sim.simulation import run_pipeline
 from src.warpsimlab.sim.simulationObject import PathContext, RunContext, YearResult
 from tests.architectural_helpers import assert_tree_equal, make_simulation
@@ -214,6 +214,42 @@ def test_shared_constant_inflation_tax_cache_matches_per_path_preparation(monkey
     assert_tree_equal(actual, expected, name)
 
 
+# Run-wide year caches shared by constant-inflation paths, keyed by the per-path cache each one replaces.
+SHARED_YEAR_CACHES = (
+    (expenseEngine, "initialize_expense_engine_for_simulation", {"constant_expense_year_cache": "expense_year_cache"}),
+    (incomeEngine, "initialize_income_engine_for_simulation",
+     {"constant_contribution_year_cache": "contribution_year_cache", "constant_income_year_cache": "income_year_cache"}),
+    (medicareEngine, "initialize_medicare_engine_for_simulation",
+     {"constant_medicare_cost_year_cache": "medicare_cost_year_cache", "constant_irmaa_threshold_cache": "irmaa_threshold_cache"}),
+)
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_shared_constant_inflation_year_caches_match_per_path_preparation(monkeypatch, name):
+    expected, run_context = run(make_case(name))
+    path_caches = {}
+    for engine, initializer_name, cache_names in SHARED_YEAR_CACHES:
+        for run_name, path_name in cache_names.items():
+            # Historical Windows inflation is path-specific, so those runs must never share year caches.
+            assert (getattr(run_context, run_name) is None) == name.startswith("s5_"), run_name
+            path_caches[path_name] = []
+        original = getattr(engine, initializer_name)
+
+        def initialize_per_path(*args, original=original, cache_names=cache_names, **kwargs):
+            for run_name in cache_names:
+                setattr(kwargs["run_context"], run_name, None)
+            result = original(*args, **kwargs)
+            for path_name in cache_names.values():
+                path_caches[path_name].append(getattr(kwargs["path_context"], path_name))
+            return result
+
+        monkeypatch.setattr(engine, initializer_name, initialize_per_path)
+    actual, _ = run(make_case(name))
+    for path_name, caches in path_caches.items():
+        assert caches and len({id(cache) for cache in caches}) == len(caches), path_name
+    assert_tree_equal(actual, expected, name)
+
+
 def test_shared_tax_cache_entries_match_fresh_preparation_after_multi_path_run():
     # s4 has three Monte Carlo paths with both deaths, so joint and single entries are filled from different paths.
     case = make_case("s4_correlated")
@@ -224,13 +260,32 @@ def test_shared_tax_cache_entries_match_fresh_preparation_after_multi_path_run()
     fresh_path = PathContext()
     taxEngine.initialize_tax_engine_for_simulation(config, run_context=fresh_run, path_context=fresh_path)
     filled = set()
+    memoized = 0
     for year, entries in enumerate(run_context.constant_tax_year_cache):
         for filing_key, shared in entries.items():
             fresh = taxEngine.prepare_tax_year_cache(year, config, filing_key == "Single", run_context=fresh_run,
                                                      path_context=fresh_path)
-            assert shared == fresh, (year, filing_key)
+            # Prepared tax tables match exactly; the payroll memo is filled by the first path using the entry.
+            assert fresh["payroll_tax_result"] is None
+            payroll = shared["payroll_tax_result"]
+            assert {**shared, "payroll_tax_result": None} == fresh, (year, filing_key)
             filled.add(filing_key)
+            if payroll is None:
+                continue
+            # Wages are path-independent, so every path using this entry must report the memoized payroll taxes.
+            # Payroll wages are work income less employee HSA contributions, both from the shared year caches.
+            husband_work, wife_work = run_context.constant_income_year_cache[year][4:6]
+            husband_hsa, wife_hsa = run_context.constant_contribution_year_cache[year][4:6]
+            husband_wages = max(0.0, husband_work - husband_hsa["employee"])
+            wife_wages = max(0.0, wife_work - wife_hsa["employee"])
+            assert payroll == taxEngine.calculate_employee_payroll_tax_split(husband_wages, wife_wages, shared, config), (year, filing_key)
+            paths = np.flatnonzero(core["filing_status_single"][:, year] == (filing_key == "Single"))
+            assert paths.size
+            assert np.all(core["social_security_payroll_tax"][paths, year] == payroll[0]), (year, filing_key)
+            assert np.all(core["payroll_tax"][paths, year] == payroll[3]), (year, filing_key)
+            memoized += 1
     assert filled == {"Other", "Single"}
+    assert memoized
 
 
 @pytest.mark.parametrize("uncovered", [0.0, 1_234.5])

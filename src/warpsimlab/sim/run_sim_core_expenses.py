@@ -148,7 +148,8 @@ def simulate_expense_year(
     # Income breakdown
     income = incomeEngine.calculate_income_breakdown(
         husband, wife, curr_h_age, curr_w_age, qcd_h["taxable_rmd"], qcd_w["taxable_rmd"], year,
-        husband_alive, wife_alive, sim_config, run_context=run_context, path_context=path_context)
+        husband_alive, wife_alive, sim_config, run_context=run_context, path_context=path_context,
+        use_year_cache=True)
 
     income["by_class"]["roth_conversion"] = 0.0
 
@@ -181,37 +182,65 @@ def simulate_expense_year(
     payroll_wages_husband = income["work_by_person"]["husband"]
     payroll_wages_wife = income["work_by_person"]["wife"]
 
-    # 401k contributions
-    h_401k_employee, h_401k_employer = incomeEngine.calculate_pre_tax_401k_contributions(
-        husband, curr_h_age, year, husband_alive, sim_config, path_context=path_context)
+    # Calculate and cache annual employment contributions.
+    contributions = path_context.contribution_year_cache[year]
 
+    if contributions is None:
+        h_401k_employee, h_401k_employer = incomeEngine.calculate_pre_tax_401k_contributions(
+            husband, curr_h_age, year, husband_alive, sim_config, path_context=path_context)
+
+        w_401k_employee = 0.0
+        w_401k_employer = 0.0
+
+        if second_person_enabled:
+            w_401k_employee, w_401k_employer = incomeEngine.calculate_pre_tax_401k_contributions(
+                wife, curr_w_age, year, wife_alive, sim_config, path_context=path_context)
+
+        h_hsa = hsaEngine.calculate_hsa_contributions(
+            husband, curr_h_age, year, payroll_wages_husband,
+            h_401k_employee, husband_alive, sim_config, path_context=path_context)
+
+        w_hsa = {"employee": 0.0, "employer": 0.0, "total": 0.0}
+
+        if second_person_enabled:
+            w_hsa = hsaEngine.calculate_hsa_contributions(
+                wife, curr_w_age, year, payroll_wages_wife,
+                w_401k_employee, wife_alive, sim_config, path_context=path_context)
+
+        contributions = (
+            h_401k_employee,
+            h_401k_employer,
+            w_401k_employee,
+            w_401k_employer,
+            h_hsa,
+            w_hsa,
+        )
+
+        path_context.contribution_year_cache[year] = contributions
+
+    (
+        h_401k_employee,
+        h_401k_employer,
+        w_401k_employee,
+        w_401k_employer,
+        h_hsa,
+        w_hsa,
+    ) = contributions
+
+    # Apply 401k contributions.
     incomeEngine.apply_employee_401k_to_income(income, h_401k_employee, "husband")
     portfolioEngine.apply_pre_tax_contribution(h_port, h_401k_employee + h_401k_employer)
 
-    w_401k_employee = 0.0
-    w_401k_employer = 0.0
-
     if second_person_enabled:
-        w_401k_employee, w_401k_employer = incomeEngine.calculate_pre_tax_401k_contributions(
-            wife, curr_w_age, year, wife_alive, sim_config, path_context=path_context)
-
         incomeEngine.apply_employee_401k_to_income(income, w_401k_employee, "wife")
         portfolioEngine.apply_pre_tax_contribution(w_port, w_401k_employee + w_401k_employer)
 
-    # HSA contributions
-    h_hsa = hsaEngine.calculate_hsa_contributions(
-        husband, curr_h_age, year, payroll_wages_husband, h_401k_employee, husband_alive, sim_config, path_context=path_context)
-
+    # Apply HSA contributions.
     hsaEngine.apply_employee_hsa_to_income(income, h_hsa["employee"], "husband")
     hsaEngine.deposit_hsa_contributions(h_port, h_hsa)
     payroll_wages_husband = max(0.0, payroll_wages_husband - h_hsa["employee"])
 
-    w_hsa = {"employee": 0.0, "employer": 0.0, "total": 0.0}
-
     if second_person_enabled:
-        w_hsa = hsaEngine.calculate_hsa_contributions(
-            wife, curr_w_age, year, payroll_wages_wife, w_401k_employee, wife_alive, sim_config, path_context=path_context)
-
         hsaEngine.apply_employee_hsa_to_income(income, w_hsa["employee"], "wife")
         hsaEngine.deposit_hsa_contributions(w_port, w_hsa)
         payroll_wages_wife = max(0.0, payroll_wages_wife - w_hsa["employee"])
@@ -251,36 +280,53 @@ def simulate_expense_year(
         requested_roth_contribution_total = 0.0
 
     # Payroll taxes
+    if year_cache["payroll_tax_result"] is None:
+        year_cache["payroll_tax_result"] = taxEngine.calculate_employee_payroll_tax_split(
+            husband_wages=payroll_wages_husband,
+            wife_wages=payroll_wages_wife,
+            year_cache=year_cache,
+            sim_config=sim_config,
+        )
+
     (
         social_security_payroll_tax,
         medicare_tax,
         additional_medicare_tax,
         payroll_tax,
-    ) = taxEngine.calculate_employee_payroll_tax_split(
-        husband_wages=payroll_wages_husband,
-        wife_wages=payroll_wages_wife,
-        year_cache=year_cache,
-        sim_config=sim_config,
-    )
+    ) = year_cache["payroll_tax_result"]
+
     # Baseline Medicare insurance costs
-    medicare_cost = medicareEngine.calculate_household_medicare_cost(
-        husband, wife, curr_h_age, curr_w_age, year, second_person_enabled, husband_alive, wife_alive, sim_config, path_context=path_context)
+    medicare_cost = path_context.medicare_cost_year_cache[year]
+
+    if medicare_cost is None:
+        medicare_cost = medicareEngine.calculate_household_medicare_cost(
+            husband, wife, curr_h_age, curr_w_age, year,
+            second_person_enabled, husband_alive, wife_alive,
+            sim_config, path_context=path_context)
+
+        path_context.medicare_cost_year_cache[year] = medicare_cost
 
     # User expenses and qualified HSA expenses
-    expense_breakdown = expenseEngine.calculate_expense_breakdown(expenses, year, sim_config, run_context=run_context, path_context=path_context)
+    expense_breakdown = path_context.expense_year_cache[year]
 
-    expense_breakdown["total"] *= survivor_expense_factor
-    expense_breakdown["hsa_eligible"] *= survivor_expense_factor
-    expense_breakdown["non_hsa"] *= survivor_expense_factor
+    if expense_breakdown is None:
+        expense_breakdown = expenseEngine.calculate_expense_breakdown(
+            expenses, year, sim_config,
+            run_context=run_context, path_context=path_context)
 
-    expense_amt = expense_breakdown["total"]
+        path_context.expense_year_cache[year] = expense_breakdown
+
+    expense_amt = expense_breakdown["total"] * survivor_expense_factor
+    hsa_eligible_expense = expense_breakdown["hsa_eligible"] * survivor_expense_factor
+    non_hsa_expense = expense_breakdown["non_hsa"] * survivor_expense_factor
 
     qualified_hsa_result = hsaEngine.pay_qualified_hsa_expenses(
-        h_port, w_port, expense_breakdown["hsa_eligible"], second_person_enabled
+        h_port, w_port, hsa_eligible_expense, second_person_enabled
     )
+
     qualified_hsa_withdrawal = qualified_hsa_result["paid"]
 
-    cash_expense_amt = expense_breakdown["non_hsa"] + qualified_hsa_result["uncovered"]
+    cash_expense_amt = non_hsa_expense + qualified_hsa_result["uncovered"]
 
     wd_pre_tax = 0.0
     wd_roth = 0.0

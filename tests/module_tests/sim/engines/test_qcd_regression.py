@@ -98,7 +98,7 @@ def test_withdrawal_target_includes_charity_but_household_cash_does_not(qcd, rmd
     config = make_simulation(retirement_withdraw_mode="Fixed Dollar Amount", retirement_withdraw_dollars=target)
     portfolio = PortfolioState(100_000, 0, 0, 100_000, 0, 0, 0)
     empty = PortfolioState(0, 0, 0, 0, 0, 0, 0)
-    result = calculate_retirement_withdrawal(portfolio, empty, None, None, 1, config, rmd_h=rmd, qcd_h=qcd)
+    result = calculate_retirement_withdrawal(portfolio, empty, None, None, 1, config, rmd_h=rmd, qcd_h=qcd, path_context=PathContext())
     assert result["total"] == spendable
     assert result["qcd"] == qcd
     assert result["rmd"] == max(0, rmd - qcd)
@@ -118,7 +118,7 @@ def test_spouses_have_independent_annual_limits_and_mandatory_distributions():
     h_qcd = calculate_qcd(husband, "husband", 75, True, 10_000, 1, config, run_context=prepare_run_context(config))
     w_qcd = calculate_qcd(wife, "wife", 75, True, 20_000, 1, config, run_context=prepare_run_context(config))
     result = calculate_retirement_withdrawal(husband, wife, None, None, 1, config,
-                                            rmd_h=10_000, rmd_w=20_000, qcd_h=h_qcd["qcd"], qcd_w=w_qcd["qcd"])
+                                            rmd_h=10_000, rmd_w=20_000, qcd_h=h_qcd["qcd"], qcd_w=w_qcd["qcd"], path_context=PathContext())
     assert result["qcd"] == 222_000
     assert result["total"] == 0
     assert result["rmd_by_person"] == {"husband": 0, "wife": 0}

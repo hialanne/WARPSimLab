@@ -2,7 +2,7 @@ from src.warpsimlab.sim.simulationObject import RunContext
 
 # portfolioEngine.py
 
-import numpy as np
+import math
 
 from src.warpsimlab.dataClasses.portfolioState import PortfolioState
 
@@ -368,7 +368,12 @@ def apply_post_tax_income_components_to_income(income, post_tax_income, second_p
 
 def effective_equity_dividend_yield(equity_return, run_context):
     """Limit dividends so the remaining equity price cannot become negative."""
-    return min(run_context.post_tax_equity_dividend_yield_normalized, max(0.0, 1.0 + equity_return))
+    available_return = 1.0 + equity_return
+
+    if available_return < run_context.post_tax_equity_dividend_yield_normalized:
+        return available_return
+
+    return run_context.post_tax_equity_dividend_yield_normalized
 
 
 def estimate_household_post_tax_income_components(h_port, w_port, sim_config, equity_return, bond_return, cash_return, run_context=None):
@@ -386,8 +391,13 @@ def estimate_household_post_tax_income_components(h_port, w_port, sim_config, eq
     """
     eq_yield = effective_equity_dividend_yield(equity_return, run_context)
 
-    taxable_bond_return = max(0.0, float(bond_return))
-    taxable_cash_return = max(0.0, float(cash_return))
+    taxable_bond_return = bond_return
+    if taxable_bond_return < 0.0:
+        taxable_bond_return = 0.0
+
+    taxable_cash_return = cash_return
+    if taxable_cash_return < 0.0:
+        taxable_cash_return = 0.0
 
     h_qd = h_port.eq_post * eq_yield
     h_bi = h_port.bd_post * taxable_bond_return
@@ -408,13 +418,6 @@ def estimate_household_post_tax_income_components(h_port, w_port, sim_config, eq
     bond_interest = h_bi + w_bi
     cash_interest = h_ci + w_ci
     qualified_equity_distributions = h_qd + w_qd
-
-    if -EPS < bond_interest < 0.0:
-        bond_interest = 0.0
-    if -EPS < cash_interest < 0.0:
-        cash_interest = 0.0
-    if -EPS < qualified_equity_distributions < 0.0:
-        qualified_equity_distributions = 0.0
 
     total = bond_interest + cash_interest + qualified_equity_distributions
 
@@ -462,8 +465,13 @@ def apply_returns_and_fund_expenses(
     bd_total_mult = 1.0 + bd_return
     cs_total_mult = 1.0 + cs_return
 
-    post_tax_bd_mult = 1.0 + min(0.0, bd_return)
-    post_tax_cs_mult = 1.0 + min(0.0, cs_return)
+    post_tax_bd_mult = 1.0
+    if bd_return < 0.0:
+        post_tax_bd_mult += bd_return
+
+    post_tax_cs_mult = 1.0
+    if cs_return < 0.0:
+        post_tax_cs_mult += cs_return
 
     exp_mult = 1.0 - fund_expense
 
@@ -485,16 +493,16 @@ def apply_returns_and_fund_expenses(
     hsa_cs = sim_portfolio.hsa_cs * cs_total_mult
 
     if sim_portfolio.re_post != 0.0:
-        if not np.isfinite(re_return):
+        if not math.isfinite(re_return):
             raise ValueError("Non-finite real estate return for a nonzero real estate balance")
         sim_portfolio.re_post *= 1.0 + re_return
 
     # Calculate total portfolio value before fund expenses.
     total_before = (
-        (eq_pre + bd_pre + cs_pre)
+          (eq_pre  + bd_pre  + cs_pre)
         + (eq_post + bd_post + cs_post)
         + (eq_roth + bd_roth + cs_roth)
-        + (hsa_eq + hsa_bd + hsa_cs)
+        + (hsa_eq  + hsa_bd  + hsa_cs)
     )
 
     # Apply fund expenses and update portfolio balances.
@@ -549,7 +557,7 @@ def apply_returns(sim_portfolio, eq_return, bd_return, cs_return, re_return):
     sim_portfolio.cs_post += sim_portfolio.cs_post * cs_return
 
     if sim_portfolio.re_post != 0.0:
-        if not np.isfinite(re_return):
+        if not math.isfinite(re_return):
             raise ValueError("Non-finite real estate return for a nonzero real estate balance")
         sim_portfolio.re_post += sim_portfolio.re_post * re_return
 
@@ -1186,26 +1194,27 @@ def apply_net_income_couple(h_port, w_port, net_cash):
     }
 
     if net_cash >= 0:
-        half = net_cash / 2
+        half = net_cash * 0.5
 
         h_total_post = float(h_port.total_value_post)
         if h_total_post > 0.0:
-            h_port.eq_post += half * h_port.eq_post / h_total_post
-            h_port.bd_post += half * h_port.bd_post / h_total_post
-            h_port.cs_post += half * h_port.cs_post / h_total_post
+            deposit_ratio = half / h_total_post
+            h_port.eq_post += deposit_ratio * h_port.eq_post
+            h_port.bd_post += deposit_ratio * h_port.bd_post
+            h_port.cs_post += deposit_ratio * h_port.cs_post
         else:
             h_port.cs_post += half
 
         w_total_post = float(w_port.total_value_post)
         if w_total_post > 0.0:
-            w_port.eq_post += half * w_port.eq_post / w_total_post
-            w_port.bd_post += half * w_port.bd_post / w_total_post
-            w_port.cs_post += half * w_port.cs_post / w_total_post
+            deposit_ratio = half / w_total_post
+            w_port.eq_post += deposit_ratio * w_port.eq_post
+            w_port.bd_post += deposit_ratio * w_port.bd_post
+            w_port.cs_post += deposit_ratio * w_port.cs_post
         else:
             w_port.cs_post += half
 
         return result
-
 
     deficit = -net_cash
 

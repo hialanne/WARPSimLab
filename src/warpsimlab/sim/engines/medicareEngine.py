@@ -33,16 +33,24 @@ def initialize_medicare_engine_for_simulation(sim_config, run_context=None, path
 
     Published Medicare and IRMAA constants are anchored to calendar year 2026.
     """
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     if run_context.medicare_2026_anchor_factor is None:
         prepare_medicare_run_context(sim_config, run_context)
     if path_context.expense_inflation_factors is None:
         diagnosticEngine.raise_internal_error('Expense engine not initialized before Medicare engine.', sim_config, run_context=run_context, path_context=path_context)
 
     path_context.medicare_inflation_factors = list(path_context.expense_inflation_factors)
+
+    if path_context.active_historical_sim_index is None:
+        if run_context.constant_medicare_cost_year_cache is None:
+            run_context.constant_medicare_cost_year_cache = [None] * (sim_config.years_to_simulate + 1)
+            run_context.constant_irmaa_threshold_cache = {}
+
+        path_context.medicare_cost_year_cache = run_context.constant_medicare_cost_year_cache
+        path_context.irmaa_threshold_cache = run_context.constant_irmaa_threshold_cache
+    else:
+        path_context.medicare_cost_year_cache = [None] * (sim_config.years_to_simulate + 1)
+        path_context.irmaa_threshold_cache = {}
+
     return run_context
 
 
@@ -54,8 +62,6 @@ def calculate_medicare_cost(person, current_age, year, sim_config, path_context=
     Medicare is modeled at annual resolution. Once current_age reaches
     medicare_start_age, the full inflation-adjusted annual cost applies.
     """
-    if path_context is None:
-        path_context = PathContext()
     if current_age < person.medicare_start_age:
         return 0.0
 
@@ -64,9 +70,7 @@ def calculate_medicare_cost(person, current_age, year, sim_config, path_context=
 
 
 def calculate_household_medicare_cost(
-    husband, wife, curr_h_age, curr_w_age, year, second_person_enabled, husband_alive, wife_alive, sim_config, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
+        husband, wife, curr_h_age, curr_w_age, year, second_person_enabled, husband_alive, wife_alive, sim_config, path_context=None):
     medicare_husband = 0.0
     medicare_wife = 0.0
 
@@ -84,18 +88,12 @@ def calculate_household_medicare_cost(
 
 
 def _get_2026_constant_factor(year, sim_config, run_context=None, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     if run_context.medicare_2026_anchor_factor is None:
         prepare_medicare_run_context(sim_config, run_context)
     return run_context.medicare_2026_anchor_factor * path_context.medicare_inflation_factors[year]
 
 
 def _get_top_threshold_factor(year, sim_config, run_context, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
     calendar_year = sim_config.start_year + year
 
     if calendar_year <= IRMAA_TOP_THRESHOLD_FROZEN_THROUGH_YEAR:
@@ -197,10 +195,6 @@ def _round_irmaa_threshold(value):
 
 
 def _get_irmaa_thresholds(year, filing_status_single, sim_config, run_context=None, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     if run_context.medicare_2026_anchor_factor is None:
         prepare_medicare_run_context(sim_config, run_context)
     filing_key = "Other"
@@ -222,15 +216,7 @@ def _get_irmaa_thresholds(year, filing_status_single, sim_config, run_context=No
     return thresholds
 
 
-def get_irmaa_level(magi, year, filing_status_single, sim_config, run_context=None, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
-    if run_context.medicare_2026_anchor_factor is None:
-        prepare_medicare_run_context(sim_config, run_context)
-    thresholds = _get_irmaa_thresholds(year, filing_status_single, sim_config, run_context=run_context, path_context=path_context)
-
+def _get_irmaa_level_from_thresholds(magi, thresholds):
     for level, upper_limit in enumerate(thresholds):
         if magi <= upper_limit:
             return level
@@ -238,11 +224,15 @@ def get_irmaa_level(magi, year, filing_status_single, sim_config, run_context=No
     return 5
 
 
+def get_irmaa_level(magi, year, filing_status_single, sim_config, run_context=None, path_context=None):
+    if run_context.medicare_2026_anchor_factor is None:
+        prepare_medicare_run_context(sim_config, run_context)
+    thresholds = _get_irmaa_thresholds(year, filing_status_single, sim_config, run_context=run_context, path_context=path_context)
+
+    return _get_irmaa_level_from_thresholds(magi, thresholds)
+
+
 def calculate_person_irmaa(person, current_age, level, year, sim_config, run_context=None, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     if run_context.medicare_2026_anchor_factor is None:
         prepare_medicare_run_context(sim_config, run_context)
     if current_age < person.medicare_start_age:
@@ -257,12 +247,9 @@ def calculate_person_irmaa(person, current_age, level, year, sim_config, run_con
 
 
 def calculate_household_irmaa(
-    husband, wife, curr_h_age, curr_w_age, year, second_person_enabled, husband_alive, wife_alive,
-    lookback_magi, lookback_available, lookback_filing_status_single, sim_config, run_context=None, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
+        husband, wife, curr_h_age, curr_w_age, year, second_person_enabled, husband_alive, wife_alive,
+        lookback_magi, lookback_available, lookback_filing_status_single, sim_config, run_context=None, path_context=None):
+
     if run_context.medicare_2026_anchor_factor is None:
         prepare_medicare_run_context(sim_config, run_context)
     irmaa_husband = 0.0
@@ -284,8 +271,17 @@ def calculate_household_irmaa(
             "filing_status_single": lookback_filing_status_single,
         }
 
-    thresholds = _get_irmaa_thresholds(year, lookback_filing_status_single, sim_config, run_context=run_context, path_context=path_context)
-    level = get_irmaa_level(lookback_magi, year, lookback_filing_status_single, sim_config, run_context=run_context, path_context=path_context)
+    cache_key = (year, lookback_filing_status_single)
+    thresholds = path_context.irmaa_threshold_cache.get(cache_key)
+
+    if thresholds is None:
+        thresholds = tuple(_get_irmaa_thresholds(
+            year, lookback_filing_status_single, sim_config,
+            run_context=run_context, path_context=path_context))
+
+        path_context.irmaa_threshold_cache[cache_key] = thresholds
+
+    level = _get_irmaa_level_from_thresholds(lookback_magi, thresholds)
 
     if level == 0:
         upper_threshold = thresholds[0]

@@ -92,17 +92,30 @@ def pay_qualified_hsa_expenses(h_port, w_port, amount, second_person_enabled):
     These withdrawals are tax-free. Any amount not covered by HSA assets
     remains an ordinary household expense.
     """
-    requested = max(0.0, float(amount))
-    h_total = max(0.0, float(h_port.total_value_hsa))
-    w_total = max(0.0, float(w_port.total_value_hsa)) if second_person_enabled else 0.0
+    requested = amount
+    h_total = h_port.total_value_hsa
+
+    w_total = 0.0
+    if second_person_enabled:
+        w_total = w_port.total_value_hsa
+
     household_total = h_total + w_total
 
     if requested <= 0.0 or household_total <= 0.0:
         return {"paid": 0.0, "uncovered": requested}
 
-    paid = min(requested, household_total)
-    h_take = paid * h_total / household_total if h_total > 0.0 else 0.0
-    w_take = paid - h_take if second_person_enabled else 0.0
+    if requested <= household_total:
+        paid = requested
+    else:
+        paid = household_total
+
+    h_take = 0.0
+    if h_total > 0.0:
+        h_take = paid * h_total / household_total
+
+    w_take = 0.0
+    if second_person_enabled:
+        w_take = paid - h_take
 
     actual_paid = _withdraw_hsa(h_port, h_take)
 

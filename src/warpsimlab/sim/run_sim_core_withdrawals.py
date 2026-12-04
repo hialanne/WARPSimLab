@@ -142,7 +142,8 @@ def simulate_withdrawal_year(
 
     income = incomeEngine.calculate_income_breakdown(
         husband, wife, curr_h_age, curr_w_age, qcd_h["taxable_rmd"], qcd_w["taxable_rmd"], year,
-        husband_alive, wife_alive, sim_config, run_context=run_context, path_context=path_context)
+        husband_alive, wife_alive, sim_config, run_context=run_context, path_context=path_context,
+        use_year_cache=True)
 
     income["by_class"]["roth_conversion"] = 0.0
 
@@ -242,21 +243,32 @@ def simulate_withdrawal_year(
         roth_conversion_total = 0.0
         requested_roth_contribution_total = 0.0
 
+    # Payroll taxes
+    if year_cache["payroll_tax_result"] is None:
+        year_cache["payroll_tax_result"] = taxEngine.calculate_employee_payroll_tax_split(
+            husband_wages=payroll_wages_husband,
+            wife_wages=payroll_wages_wife,
+            year_cache=year_cache,
+            sim_config=sim_config,
+        )
+
     (
         social_security_payroll_tax,
         medicare_tax,
         additional_medicare_tax,
         payroll_tax,
-    ) = taxEngine.calculate_employee_payroll_tax_split(
-        husband_wages=payroll_wages_husband,
-        wife_wages=payroll_wages_wife,
-        year_cache=year_cache,
-        sim_config=sim_config,
-    )
+    ) = year_cache["payroll_tax_result"]
 
     # Baseline Medicare insurance costs
-    medicare_cost = medicareEngine.calculate_household_medicare_cost(
-        husband, wife, curr_h_age, curr_w_age, year, second_person_enabled, husband_alive, wife_alive, sim_config, path_context=path_context)
+    medicare_cost = path_context.medicare_cost_year_cache[year]
+
+    if medicare_cost is None:
+        medicare_cost = medicareEngine.calculate_household_medicare_cost(
+            husband, wife, curr_h_age, curr_w_age, year,
+            second_person_enabled, husband_alive, wife_alive,
+            sim_config, path_context=path_context)
+
+        path_context.medicare_cost_year_cache[year] = medicare_cost
 
     mandatory_medicare_cost = medicare_cost["total"] + irmaa_result["total"]
     additional_cash_needed = mandatory_medicare_cost + requested_roth_contribution_total

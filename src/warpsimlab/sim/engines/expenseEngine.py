@@ -7,10 +7,6 @@ from src.warpsimlab.sim.simulationObject import RunContext, PathContext
 # ----------------------------
 
 def _build_expense_inflation_factors(sim_config, run_context=None, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     years = sim_config.years_to_simulate + 1
     factors = [1.0] * years
 
@@ -43,19 +39,20 @@ def initialize_expense_engine_for_simulation(sim_config, run_context=None, path_
     Stores:
         path_context.expense_inflation_factors
     """
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     path_context.expense_inflation_factors = _build_expense_inflation_factors(sim_config, run_context=run_context, path_context=path_context)
+
+    if path_context.active_historical_sim_index is None:
+        if run_context.constant_expense_year_cache is None:
+            run_context.constant_expense_year_cache = [None] * (sim_config.years_to_simulate + 1)
+
+        path_context.expense_year_cache = run_context.constant_expense_year_cache
+    else:
+        path_context.expense_year_cache = [None] * (sim_config.years_to_simulate + 1)
+
     return path_context
 
 
 def calculate_expense_breakdown(expenses, year, sim_config, run_context=None, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     if path_context.expense_inflation_factors is None:
         initialize_expense_engine_for_simulation(sim_config, run_context=run_context, path_context=path_context)
 
@@ -71,8 +68,4 @@ def calculate_expense_breakdown(expenses, year, sim_config, run_context=None, pa
 
 
 def calculate_expenses(expenses, year, sim_config, run_context=None, path_context=None):
-    if path_context is None:
-        path_context = PathContext()
-    if run_context is None:
-        run_context = RunContext()
     return calculate_expense_breakdown(expenses, year, sim_config, run_context=run_context, path_context=path_context)["total"]

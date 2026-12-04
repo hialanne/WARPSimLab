@@ -2,6 +2,8 @@
 
 import numpy as np
 
+from time import perf_counter
+
 from src.warpsimlab.sim.simulationObject import RunContext, PathContext, SimData, YearResult
 
 from .engines import (
@@ -24,6 +26,9 @@ from src.warpsimlab.utils.rmd import determine_rmd_start_age
 
 PROFILE_SIMULATION = False
 PROFILE_LINES = False
+TIME_SIMULATION = False
+
+NUMPY_TYPE_DETECTOR = False
 DEBUG_SIMULATION = False
 
 
@@ -65,6 +70,91 @@ def _find_first_withdrawal_year(sim_config, husband, wife, years_to_simulate):
             return year
 
     return None
+
+
+def _build_household_schedule(sim_config, husband, wife, years_to_simulate):
+    """
+    Precompute household state shared by all simulation paths.
+
+    This schedule assumes deterministic mortality and retirement ages.
+    Portfolio transfers and financial calculations remain path-specific.
+    """
+    second_person_enabled = sim_config.second_person_enabled
+    configured_filing_status_single = sim_config.tax_filing_status == "Single"
+
+    schedule = []
+    filing_status_history = []
+
+    previous_husband_alive = False
+    previous_wife_alive = False
+
+    for year in range(years_to_simulate + 1):
+        curr_h_age = husband.age + year
+        curr_w_age = 0
+
+        if second_person_enabled:
+            curr_w_age = wife.age + year
+
+        mortality_state = mortalityEngine.get_household_mortality_state(
+            husband, wife, curr_h_age, curr_w_age, second_person_enabled)
+
+        death_events = None
+
+        if year > 0:
+            death_events = mortalityEngine.detect_death_events(
+                previous_husband_alive, previous_wife_alive,
+                mortality_state, second_person_enabled)
+
+        filing_status_single = False
+
+        if not second_person_enabled:
+            filing_status_single = True
+        elif year == 0:
+            filing_status_single = configured_filing_status_single
+        elif mortality_state["household_members_alive"] == 0:
+            both_died_this_year = (
+                death_events["husband_death_event"] and
+                death_events["wife_death_event"]
+            )
+            if not both_died_this_year:
+                filing_status_single = True
+        elif mortality_state["survivor_state"]:
+            first_death_this_year = (
+                death_events["husband_death_event"] or
+                death_events["wife_death_event"]
+            )
+            if not first_death_this_year:
+                filing_status_single = True
+        else:
+            filing_status_single = configured_filing_status_single
+
+        filing_status_history.append(filing_status_single)
+
+        use_expenses = False
+
+        if year > 0 and mortality_state["household_members_alive"] > 0:
+            use_expenses = withdrawalEngine.use_expenses_this_year(
+                sim_config, husband, wife, year,
+                mortality_state["husband_alive"],
+                mortality_state["wife_alive"])
+
+        lookback_filing_status_single = configured_filing_status_single
+
+        if year > 2:
+            lookback_filing_status_single = filing_status_history[year - 2]
+
+        schedule.append((
+            curr_h_age, curr_w_age, mortality_state, death_events,
+            filing_status_single, use_expenses, lookback_filing_status_single
+        ))
+
+        if mortality_state["household_members_alive"] == 0:
+            break
+
+        previous_husband_alive = mortality_state["husband_alive"]
+        previous_wife_alive = mortality_state["wife_alive"]
+
+    return schedule
 
 
 def _store_terminal_portfolio_state(results, sim_index, year, h_port, w_port, second_person_enabled, sim_config):
@@ -181,6 +271,9 @@ def simulate_yearly_portfolios(
                 - net_income_wife
                 - taxes
     """
+
+    if TIME_SIMULATION:
+        start_time = perf_counter()
 
     #print("DEBUG tax_filing_status:", sim_config.tax_filing_status)
     #print("DEBUG second_person_enabled:", sim_config.second_person_enabled)
@@ -406,6 +499,9 @@ def simulate_yearly_portfolios(
 
     year_result = YearResult()
 
+    household_schedule = _build_household_schedule(
+        sim_config, husband, wife, years_to_simulate)
+
     # --------------------------
     # Simulation loop
     # --------------------------
@@ -442,6 +538,10 @@ def simulate_yearly_portfolios(
             market_path=market_path, sim_config=sim_config, years_to_simulate=years_to_simulate,
             withdrawal_start_year=withdrawal_start_year,
         )
+
+        # Convert NumPy scalars to native Python floats before simulation.
+        for key in market_path:
+            market_path[key] = market_path[key].tolist()
 
         historical_window_mode_active = (
             sim_config.results_mode == "risk_analysis"
@@ -508,26 +608,16 @@ def simulate_yearly_portfolios(
         results["bonds"][s,0] = h_port.total_value_bonds + (w_port.total_value_bonds if second_person_enabled else 0)
         results["real_estate"][s,0] = h_port.re_post + (w_port.re_post if second_person_enabled else 0)
 
-        curr_w_age = 0
-        if second_person_enabled:
-            curr_w_age = wife.age
-
-        mortality_state = mortalityEngine.get_household_mortality_state(
-            husband, wife, husband.age, curr_w_age, second_person_enabled
-        )
+        (
+            curr_h_age, curr_w_age, mortality_state, death_events,
+            filing_status_single, use_expenses, lookback_filing_status_single
+        ) = household_schedule[0]
 
         results["husband_alive"][s,0] = mortality_state["husband_alive"]
         results["wife_alive"][s,0] = mortality_state["wife_alive"]
         results["survivor_state"][s,0] = mortality_state["survivor_state"]
         results["survivor_expense_factor"][s,0] = mortality_state["survivor_expense_factor"]
-
-        if second_person_enabled:
-            results["filing_status_single"][s,0] = sim_config.tax_filing_status == "Single"
-        else:
-            results["filing_status_single"][s,0] = True
-
-        previous_husband_alive = mortality_state["husband_alive"]
-        previous_wife_alive = mortality_state["wife_alive"]
+        results["filing_status_single"][s,0] = filing_status_single
 
         if mortality_state["household_members_alive"] == 0:
             results["terminal_year"][s] = sim_config.start_year
@@ -538,19 +628,10 @@ def simulate_yearly_portfolios(
 
         # Years 1..N
         for year in range(1, years_to_simulate + 1):
-            curr_h_age = husband.age + year
-            curr_w_age = wife.age + year if second_person_enabled else 0
-
-            mortality_state = mortalityEngine.get_household_mortality_state(
-                husband, wife, curr_h_age, curr_w_age, second_person_enabled
-            )
-
-            death_events = mortalityEngine.detect_death_events(
-                previous_husband_alive,
-                previous_wife_alive,
-                mortality_state,
-                second_person_enabled,
-            )
+            (
+                curr_h_age, curr_w_age, mortality_state, death_events,
+                filing_status_single, use_expenses, lookback_filing_status_single
+            ) = household_schedule[year]
 
             results["husband_alive"][s,year] = mortality_state["husband_alive"]
             results["wife_alive"][s,year] = mortality_state["wife_alive"]
@@ -558,25 +639,6 @@ def simulate_yearly_portfolios(
             results["wife_death_event"][s,year] = death_events["wife_death_event"]
             results["survivor_state"][s,year] = mortality_state["survivor_state"]
             results["survivor_expense_factor"][s,year] = mortality_state["survivor_expense_factor"]
-
-            filing_status_single = False
-
-            if not second_person_enabled:
-                filing_status_single = True
-            elif mortality_state["household_members_alive"] == 0:
-                both_died_this_year = (
-                    death_events["husband_death_event"] and death_events["wife_death_event"]
-                )
-                if not both_died_this_year:
-                    filing_status_single = True
-            elif mortality_state["survivor_state"]:
-                first_death_this_year = (
-                    death_events["husband_death_event"] or death_events["wife_death_event"]
-                )
-                if not first_death_this_year:
-                    filing_status_single = True
-            else:
-                filing_status_single = sim_config.tax_filing_status == "Single"
 
             results["filing_status_single"][s,year] = filing_status_single
 
@@ -595,16 +657,7 @@ def simulate_yearly_portfolios(
 
             year_cache = taxEngine.prepare_tax_year_cache(year, sim_config, filing_status_single, run_context=run_context, path_context=path_context)
 
-            previous_husband_alive = mortality_state["husband_alive"]
-            previous_wife_alive = mortality_state["wife_alive"]
-
-            use_expenses = withdrawalEngine.use_expenses_this_year(
-                sim_config, husband, wife, year, mortality_state["husband_alive"], mortality_state["wife_alive"])
-
             lookback_magi, lookback_available = medicareEngine.get_irmaa_lookback_magi(
-                year, s, results, sim_config)
-
-            lookback_filing_status_single = medicareEngine.get_irmaa_lookback_filing_status_single(
                 year, s, results, sim_config)
 
             irmaa_result = medicareEngine.calculate_household_irmaa(
@@ -630,6 +683,15 @@ def simulate_yearly_portfolios(
                     h_port, w_port, husband, wife, sim_data, year, year_cache, curr_h_age, curr_w_age, year_returns,
                     second_person_enabled, mortality_state["husband_alive"], mortality_state["wife_alive"],
                     irmaa_result, year_result)
+
+            # Temporary NumPy scalar detection.
+            if NUMPY_TYPE_DETECTOR:
+                for port in (h_port, w_port):
+                    for name, value in vars(port).items():
+                        if isinstance(value, np.generic):
+                            raise TypeError(
+                                f"NumPy scalar detected: {name}, "
+                                f"year={year}, type={type(value)}")
 
             income = year_result.income
 
@@ -889,6 +951,7 @@ def simulate_yearly_portfolios(
 
         stats = pstats.Stats(profiler)
         stats.sort_stats("cumulative").print_stats(40)
+
         #stats.print_callers("builtins.max")
         #stats.print_callers("'get' of 'dict' objects")
     if PROFILE_LINES:
@@ -1018,8 +1081,12 @@ def simulate_yearly_portfolios(
                 results["breakdown_by_class"]["qualified_equity_distributions"] / discount_factors
         results["breakdown_by_class"]["roth_conversion"] /= discount_factors
         results["breakdown_by_class"]["tax_funding_withdrawal"] /= discount_factors
+
+    if TIME_SIMULATION:
+        elapsed_time = perf_counter() - start_time
+        print(f"Simulation time: {elapsed_time:.3f} seconds")
+
     if return_run_context:
         return results, run_context
     return results
-
-
+    
