@@ -1,162 +1,136 @@
-# WARPSimLab - v4.6.1
+# WARPSimLab
 
-## Project overview
+**Free, open-source educational personal finance and retirement simulation software**
 
-WARPSimLab is a personal financial simulator that runs on your desktop. It helps you explore how
-different assumptions about income, spending, taxes, investments, and retirement
-can affect your long-term financial future.
+WARPSimLab is a desktop application for examining how income, expenses, taxes, investments, and retirement assumptions affect long-term financial outcomes. It runs locally on your computer and is intended for exploration and education, not prediction or professional advice.
 
-It supports deterministic projections — a single path through the simulator using
-the assumptions you enter — as well as Monte Carlo simulation, historical
-market-window analysis, and report generation.
+**Official website and downloads:** https://warpsimlab.org/downloads.html
 
-The project is intended for education and exploratory planning. Results are
-based on user inputs and assumptions, not predictions or recommendations.
+**Source code:** https://github.com/hialanne/WARPSimLab
 
-## What WARPSimLab is
+**License:** MIT
 
-WARPSimLab is a local graphical application written in Python with Tkinter. It lets a
-user enter personal financial data, run simulations, compare scenarios,
-and review charts and report files.
+## What WARPSimLab does
 
-The repository includes historical US asset-return and inflation data, example
-financial-data files, and getting-started documents used by the application.
+WARPSimLab provides several complementary ways to examine a financial scenario:
 
-## What WARPSimLab is not
+- **Deterministic projections:** Project a single financial path using selected assumptions.
+- **Historical Windows:** Apply a scenario to rolling periods of historical market observations.
+- **Monte Carlo simulation:** Explore outcomes across simulated market paths.
+- **Scenario Explorer:** Compare a baseline scenario with changes to financial assumptions.
+- **Reports and visualizations:** Examine cash flow, portfolio values, taxes, asset allocation, and other simulation results.
 
-WARPSimLab is not a financial plan, accounting system, tax-preparation program, or a
-substitute for professional financial, legal, tax, or investment advice. It does not
-guarantee that simulated outcomes will occur.
+The model supports a range of household financial inputs, including investment accounts, Social Security, pensions, annuities, retirement withdrawals, and changing expenses. Tax rules and market behavior are modeled with simplifying assumptions and should not be treated as authoritative projections.
 
-## Key features
+## Download and install
 
-- Mac Release
+Download WARPSimLab from the **official website**:
 
-Tax and other financial rules are simplified simulation inputs and logic. Their
-presence does not establish current or complete tax-law accuracy.
+https://warpsimlab.org/downloads.html
 
-## Privacy and offline use
+The website links to release files hosted on GitHub. GitHub hosts the downloadable artifacts and source repository; warpsimlab.org is the primary user-facing download site.
 
-WARPSimLab is designed to run locally. Information entered into the
-simulator is processed on the user's computer. No personal data is
-intentionally transmitted off the user's computer.
+### Windows (packaged application)
 
-## Installation
+The Windows distribution is a ZIP archive containing the application.
 
-### Windows packaged release
+1. Download the Windows ZIP from the official website.
+2. Extract the **entire** ZIP archive to a folder.
+3. Keep the extracted application files and directories together.
+4. Run `WARPSimLab.exe` from the extracted folder.
 
-The bundled project website documents these steps for its Windows ZIP release:
+WARPSimLab 4.6.1's Windows executable is digitally signed. Windows SmartScreen can nevertheless warn about newly published or unfamiliar software; code signing does not guarantee immediate SmartScreen reputation.
 
-1. Download the WARPSimLab ZIP file.
-2. Extract the ZIP file completely.
-3. Open the extracted folder.
-4. Double-click `WARPSimLab.exe`.
+### macOS (Apple Silicon packaged application, 4.6.1)
 
-### Running from source
+The macOS distribution is a `.dmg` disk image for Apple Silicon (ARM64).
 
-The source imports Tkinter, NumPy, and Matplotlib. However, this repository does not
-contain a dependency manifest or a documented Python-version requirement.
+1. Download the macOS DMG from the official website.
+2. Open the DMG and drag `WARPSimLab.app` to **Applications**.
+3. Open WARPSimLab from Applications.
 
-TODO: Add the supported Python version and verified commands for creating an
-environment and installing all dependencies.
+**Important:** The macOS 4.6.1 build is not signed or notarized by Apple. macOS Gatekeeper may block its first launch. The DMG includes `README-First.txt`, which explains the warning and provides two ways to proceed if you trust the download.
 
-### Building a packaged application
+**Option A - System Settings:** Attempt to launch WARPSimLab, dismiss the warning, then open **System Settings > Privacy & Security > Open Anyway**. Confirm and open the application.
 
-`WARPSimLab-Windows.spec` is a PyInstaller specification for an application named
-`WARPSimLab` on Windows.
+**Option B - Terminal:** After copying the app to Applications, run:
 
-`WARPSimLab-macOS.spec` is a PyInstaller specification for an application named
-`WARPSimLab` on Mac.
-
-TODO: Add a verified PyInstaller version and build command. The data paths in the
-specification should also be checked against the current `src/warpsimlab/` layout
-before documenting a reproducible build.
-
-## Running the application
-
-From the repository root, the source launcher is:
-
-```text
-python WARPSimLab.py
+```bash
+xattr -dr com.apple.quarantine /Applications/WARPSimLab.app
 ```
 
-The launcher creates the Tkinter window and starts the desktop application.
+Removing the quarantine attribute bypasses a Gatekeeper check; it does not sign or validate the application. Do not use either method to bypass an explicit macOS malware-detection alert.
 
-## Reports
+Apple documents the graphical procedure at https://support.apple.com/en-us/102445.
 
-WARPSimLab can generate the following reports:
+### Ubuntu / Linux (run from source)
 
-- Executive Summary Report (`executive_summary_*.html`).
-- Year-by-Year Details Report (`year_by_year_details_*.html` and optional CSV).
-- Tax Report (`tax_report_*.html` with optional yearly, lifetime-summary, and
-  source-breakdown CSV files).
-- Historical Window Risk Report (HTML with optional summary, failure-statistics,
-  and percentile CSV files).
-- Monte Carlo Risk Report (HTML with optional summary, failure-statistics, and
-  percentile CSV files).
+Ubuntu users can run WARPSimLab directly from Python source. These commands assume a current Ubuntu installation and an extracted source distribution or a clone of this repository.
 
-Reports are written to a `WARPSimLab/reports` folder on the user's Desktop.
+Install the operating-system prerequisites:
 
-Reports can include generated chart images and simulation assumptions. They summarize
-model results; they do not certify those results or turn them into professional
-advice.
-
-## Testing
-
-Tests are organized under `tests/` as:
-
-- `deterministic_tests/` for fixed-scenario and simulation-pipeline behavior.
-- `feature_tests/` for focused feature validation, currently including Monte Carlo
-  behavior.
-- `invariant_tests/` for relationships that should hold across simulation results.
-- `module_tests/` for data classes, GUI components, plots, reports, simulation code,
-  engines, and utilities.
-
-The test files use pytest naming, and `tests/module_tests/pytest.ini` contains pytest
-settings. Tests are run using `python -m pytest`.
-
-## Project structure
-
-```text
-WARPSimLab.py          Source launcher
-WARPSimLab-Windows.spec PyInstaller specification for Windows
-WARPSimLab-macOS.spec  PyInstaller specification for macOS
-src/warpsimlab/        Application package
-  dataClasses/         Financial state and input data classes
-  dataFiles/           Bundled historical market and inflation data
-  docs/                In-application PDF documentation
-  exampleFiles/        Example financial-data files
-  gui/                 Tkinter user interface
-  plots/               Charts and plot-data helpers
-  reports/             HTML and CSV report generation
-  sim/                 Simulation pipeline, runners, and engines
-  utils/               Shared constants and utilities
-tests/                 Deterministic, feature, invariant, and module tests
-warpsimlab-org/        Project website source and published-download assets
-README.md              Project README
-LICENSE.txt            MIT License
+```bash
+sudo apt update
+sudo apt install python3 python3-venv python3-pip python3-tk
 ```
 
-## Limitations
+From the WARPSimLab repository or extracted source directory:
 
-- Simulation results depend on inputs supplied by the user.
-- Results based on historical data do not predict future market behavior.
-- Monte Carlo and historical window outputs describe generated scenarios, not
-  guaranteed personal outcomes.
-- Tax, retirement, and account rules have been simplified or are incomplete.
-- The repository does not currently document supported Python versions, source
-  dependency installation, or a reproducible build command.
-- TODO: Document supported operating systems after they have been verified. The
-  repository provides evidence of a Windows packaged release but does not establish
-  support for other platforms.
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r requirements.txt
+python3 WARPSimLab.py
+```
 
-## Disclaimer
+To run it again, activate the same virtual environment and run `python3 WARPSimLab.py`. Depending on the Ubuntu release, additional system packages for NumPy or Matplotlib may be needed.
 
-WARPSimLab is provided for exploratory and educational use only. It does not provide
-financial, legal, tax, investment, or retirement advice. Do not rely on its output as
-the sole basis for decisions. Consider consulting qualified professionals who can
-evaluate your circumstances and verify relevant laws, rules, and assumptions.
+### macOS (run from source)
+
+If you prefer source execution, install Python 3.13 and open Terminal in the repository or extracted source directory:
+
+```bash
+python3.13 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r requirements.txt
+python3 -m pip install pyobjc-framework-Cocoa
+python3 WARPSimLab.py
+```
+
+The packaged DMG is the simpler option for users who do not need a Python development environment.
+
+## Privacy and data
+
+WARPSimLab is designed to process entered financial information locally. It does not intentionally transmit personal financial scenario data to external services. Review the official website for current documentation and disclosures.
+
+## Reports and analysis
+
+WARPSimLab can produce graphical and tabular outputs, including an executive summary, year-by-year results, tax analysis, and risk reports for Historical Windows and Monte Carlo simulations. Its calculations depend on the assumptions, historical data, rules, and methods selected in the application.
+
+Historical outcomes do not predict future investment returns. Monte Carlo scenarios are simulated possibilities, not probabilities of particular personal outcomes guaranteed by the software.
+
+## Development and testing
+
+WARPSimLab is a Python application using Tkinter and Matplotlib. The root-level `WARPSimLab.py` file launches the application.
+
+After installing dependencies from `requirements.txt`, run the automated tests with:
+
+```bash
+python -m pytest
+```
+
+The repository contains platform-specific PyInstaller specifications and GitHub Actions workflows used to package release builds. Build and release instructions are in `BUILDING.md`.
+
+Bug reports, contributions, and source browsing are available at:
+
+https://github.com/hialanne/WARPSimLab
+
+## Limitations and disclaimer
+
+WARPSimLab is an educational simulator, not a financial planning, accounting, or tax-preparation service. Its financial and tax models are simplified and may not reflect all current laws, circumstances, or market behavior. Results are not guaranteed and should not be used as the sole basis for financial decisions.
+
+WARPSimLab does not provide financial, tax, legal, or investment advice.
 
 ## License
 
-WARPSimLab is licensed under the MIT License. See `LICENSE.txt` for the full terms.
+WARPSimLab is free and open source under the MIT License. See `LICENSE.txt` for the complete license.
