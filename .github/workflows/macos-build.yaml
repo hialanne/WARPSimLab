@@ -49,6 +49,7 @@ jobs:
           rm -rf dmg
           mkdir -p dmg
           cp -R dist/WARPSimLab.app dmg/
+          cp README-First.txt dmg/
           ln -s /Applications dmg/Applications
           name="WARPSimLab-v${VERSION}-macOS-arm64"
           hdiutil create -volname "WARPSimLab" -srcfolder dmg -ov -format UDZO "${name}.dmg"

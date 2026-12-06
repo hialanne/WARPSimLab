@@ -6,6 +6,10 @@ Release Windows (x86_64 ZIP) and macOS (Apple Silicon ARM64 DMG) from GitHub Act
 https://github.com/
 https://github.com/hialanne/WARPSimLab
 
+## Tools
+Tool to get WARPSimLab.app to run.
+xattr -dr com.apple.quarantine /Applications/WARPSimLab.app
+
 ## 1. Prepare the Release
 
 - Update the version in `gui_init.py`.
