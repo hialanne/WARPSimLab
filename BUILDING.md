@@ -69,24 +69,22 @@ Use this checklist for source regression and for the final Windows and macOS pac
 ## 3. Tag and Build
 
 Commit the release changes and push the annotated tag (replace `X.Y.Z` with the release version):
+Note we are already on the branch of interest.  Thus, we don't need explicit push commands.
 
 ```bash
-git push origin main
+git push 
 git tag -a vX.Y.Z -m "WARPSimLab vX.Y.Z"
 git push origin vX.Y.Z
 ```
 
 ```bash
-git push origin main
+git push 
 git tag -a v4.6.1 -m "WARPSimLab v4.6.1"
 git push origin v4.6.1
 ```
 
-In GitHub Actions, run **Build Windows Release** and the macOS release workflow for the release tag. Download the resulting 
+In GitHub Actions, run **Build Windows Release** and then **Build macOS Release** for the release tag. Download the resulting 
   artifacts and extract the outer GitHub Actions ZIP; distribute the release ZIP and DMG inside it, not the outer artifact container.
-
-**Pending for 4.6.1:** macOS workflow name, runner, signing/notarization and Windows signing integration. Document their 
-  actual configuration here once implemented. The local macOS build procedure below is already tested.
 
 Expected release assets:
 

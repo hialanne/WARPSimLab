@@ -4,8 +4,80 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>WARPSimLab Release Notes - Financial Simulator Updates</title>
-    <meta name="description" content="Version history and updates for WARPSimLab, an educational personal finance and retirement simulation tool.">
+    <meta name="description" content="Release history and PDF release notes for WARPSimLab, a free educational personal finance and retirement simulator.">
     <link rel="stylesheet" href="style.css">
+    <style>
+        .release-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 1.25rem;
+        }
+
+        .release-group {
+            padding: 1.5rem;
+            border: 1px solid #dfe4ea;
+            border-radius: 10px;
+            background: #fff;
+        }
+
+        .release-group-current {
+            grid-column: 1 / -1;
+            border-color: #b8d1e9;
+            background: #f8fbff;
+        }
+
+        .release-group h2 {
+            margin: 0 0 0.5rem;
+            font-size: 1.35rem;
+        }
+
+        .release-group-intro {
+            margin: 0 0 0.75rem;
+            color: #475569;
+        }
+
+        .release-entry {
+            padding: 0.9rem 0;
+            border-top: 1px solid #e2e8f0;
+        }
+
+        .release-entry-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 0.25rem 1rem;
+            margin-bottom: 0.35rem;
+        }
+
+        .release-entry h3 {
+            margin: 0;
+            font-size: 1.05rem;
+        }
+
+        .release-date {
+            color: #64748b;
+            font-size: 0.9rem;
+        }
+
+        .release-entry p {
+            margin: 0 0 0.5rem;
+        }
+
+        .release-entry a {
+            font-weight: 600;
+        }
+
+        @media (max-width: 750px) {
+            .release-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .release-group-current {
+                grid-column: auto;
+            }
+        }
+    </style>
 </head>
 <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -31,129 +103,166 @@
                 <a href="index.html#screens">Interface Views</a>
                 <a href="research-articles.html">Articles &amp; Research</a>
                 <a href="faq.html">FAQ</a>
-                <a href="release-notes.html">Release Notes</a>
+                <a href="release-notes.html" aria-current="page">Release Notes</a>
                 <a href="legal.html">Legal</a>
             </div>
         </nav>
     </header>
-
 
     <main id="main-content">
         <section class="hero" id="top">
             <div class="container hero-grid">
                 <div class="hero-copy">
                     <h1>Release Notes</h1>
+                    <p class="hero-text">WARPSimLab release history, grouped by version.</p>
                 </div>
             </div>
         </section>
 
         <section class="section section-white">
             <div class="container">
-                <div class="download-grid">
+                <div class="release-grid">
 
-                    <article class="download-card active">
-                        <h3>Version 4.6.0</h3>
-                        <p class="download-status">November 23, 2026</p>
-                        <p>IRMAA, QCD, longevity and Graphical User Interface improvements</p>
-                        <a class="button button-primary button-full" href="docs/WARPSimLab_Release_Notes_v4.6.0.pdf">
-                            Download Release Notes PDF
-                        </a>
+                    <article class="release-group release-group-current">
+                        <h2>Version 4.6</h2>
+                        <p class="release-group-intro">Current release series</p>
+
+                        <div class="release-entry">
+                            <div class="release-entry-header">
+                                <h3>4.6.1</h3>
+                                <span class="release-date">December 5, 2026</span>
+                            </div>
+                            <p>Cross-platform interface improvements, Apple Silicon macOS DMG, and digitally signed Windows builds.</p>
+                            <a href="docs/WARPSimLab_Release_Notes_v4.6.1.pdf" aria-label="Release notes for version 4.6.1 (PDF)">Release Notes (PDF)</a>
+                        </div>
+
+                        <div class="release-entry">
+                            <div class="release-entry-header">
+                                <h3>4.6.0</h3>
+                                <span class="release-date">November 23, 2026</span>
+                            </div>
+                            <p>Medicare IRMAA, QCDs, longevity modeling, and GUI improvements.</p>
+                            <a href="docs/WARPSimLab_Release_Notes_v4.6.0.pdf" aria-label="Release notes for version 4.6.0 (PDF)">Release Notes (PDF)</a>
+                        </div>
                     </article>
 
-                    <article class="download-card active">
-                        <h3>Version 4.5.1</h3>
-                        <p class="download-status">October 28, 2026</p>
-                        <p>Correcting scalable fonts</p>
-                        <a class="button button-primary button-full" href="docs/WARPSimLab_Release_Notes_v4.5.1.pdf">
-                            Download Release Notes PDF
-                        </a>
+                    <article class="release-group">
+                        <h2>Version 4.5</h2>
+
+                        <div class="release-entry">
+                            <div class="release-entry-header">
+                                <h3>4.5</h3>
+                                <span class="release-date">October 24, 2026</span>
+                            </div>
+                            <p>Scalable fonts.</p>
+                            <a href="docs/WARPSimLab_Release_Notes_v4.5.pdf" aria-label="Release notes for version 4.5 (PDF)">Release Notes (PDF)</a>
+                        </div>
                     </article>
 
-                    <article class="download-card active">
-                        <h3>Version 4.5</h3>
-                        <p class="download-status">October 24, 2026</p>
-                        <p>Scalable fonts</p>
-                        <a class="button button-primary button-full" href="docs/WARPSimLab_Release_Notes_v4.5.pdf">
-                            Download Release Notes PDF
-                        </a>
+                    <article class="release-group">
+                        <h2>Version 4.4</h2>
+
+                        <div class="release-entry">
+                            <div class="release-entry-header">
+                                <h3>4.4</h3>
+                                <span class="release-date">September 17, 2026</span>
+                            </div>
+                            <p>New Scenario Explorer.</p>
+                            <a href="docs/WARPSimLab_Release_Notes_v4.4.pdf" aria-label="Release notes for version 4.4 (PDF)">Release Notes (PDF)</a>
+                        </div>
                     </article>
 
-                    <article class="download-card active">
-                        <h3>Version 4.4</h3>
-                        <p class="download-status">September 17, 2026</p>
-                        <p>New Scenario Explorer</p>
-                        <a class="button button-primary button-full" href="docs/WARPSimLab_Release_Notes_v4.4.pdf">
-                            Download Release Notes PDF
-                        </a>
+                    <article class="release-group">
+                        <h2>Version 4.3</h2>
+
+                        <div class="release-entry">
+                            <div class="release-entry-header">
+                                <h3>4.3</h3>
+                                <span class="release-date">September 3, 2026</span>
+                            </div>
+                            <p>Input validation.</p>
+                            <a href="docs/WARPSimLab_Release_Notes_v4.3.pdf" aria-label="Release notes for version 4.3 (PDF)">Release Notes (PDF)</a>
+                        </div>
                     </article>
 
-                    <article class="download-card active">
-                        <h3>Version 4.3</h3>
-                        <p class="download-status">September 3, 2026</p>
-                        <p>Input validation</p>
-                        <a class="button button-primary button-full" href="docs/WARPSimLab_Release_Notes_v4.3.pdf">
-                            Download Release Notes PDF
-                        </a>
+                    <article class="release-group">
+                        <h2>Version 4.2</h2>
+
+                        <div class="release-entry">
+                            <div class="release-entry-header">
+                                <h3>4.2</h3>
+                                <span class="release-date">August 22, 2026</span>
+                            </div>
+                            <p>New comparison reports.</p>
+                            <a href="docs/WARPSimLab_Release_Notes_v4.2.pdf" aria-label="Release notes for version 4.2 (PDF)">Release Notes (PDF)</a>
+                        </div>
                     </article>
 
-                    <article class="download-card active">
-                        <h3>Version 4.2</h3>
-                        <p class="download-status">August 22, 2026</p>
-                        <p>New comparison reports</p>
-                        <a class="button button-primary button-full" href="docs/WARPSimLab_Release_Notes_v4.2.pdf">
-                            Download Release Notes PDF
-                        </a>
+                    <article class="release-group">
+                        <h2>Version 4.1</h2>
+
+                        <div class="release-entry">
+                            <div class="release-entry-header">
+                                <h3>4.1</h3>
+                                <span class="release-date">August 10, 2026</span>
+                            </div>
+                            <p>Ubuntu support and reporting improvements.</p>
+                            <a href="docs/WARPSimLab_Release_Notes_v4.1.pdf" aria-label="Release notes for version 4.1 (PDF)">Release Notes (PDF)</a>
+                        </div>
                     </article>
 
-                    <article class="download-card active">
-                        <h3>Version 4.1</h3>
-                        <p class="download-status">August 10, 2026</p>
-                        <p>Implemented Ubuntu support.  Substantially updated reports</p>
-                        <a class="button button-primary button-full" href="docs/WARPSimLab_Release_Notes_v4.1.pdf">
-                            Download Release Notes PDF
-                        </a>
+                    <article class="release-group">
+                        <h2>Version 4.0</h2>
+
+                        <div class="release-entry">
+                            <div class="release-entry-header">
+                                <h3>4.0</h3>
+                                <span class="release-date">July 20, 2026</span>
+                            </div>
+                            <p>Reports and interactive tutorials.</p>
+                            <a href="docs/WARPSimLab_Release_Notes_v4.0.pdf" aria-label="Release notes for version 4.0 (PDF)">Release Notes (PDF)</a>
+                        </div>
                     </article>
 
-                    <article class="download-card active">
-                        <h3>Version 4.0</h3>
-                        <p class="download-status">July 20, 2026</p>
-                        <p>Reports added. New interactive tutorials..</p>
-                        <a class="button button-primary button-full" href="docs/WARPSimLab_Release_Notes_v4.0.pdf">
-                            Download Release Notes PDF
-                        </a>
+                    <article class="release-group">
+                        <h2>Version 3.0</h2>
+
+                        <div class="release-entry">
+                            <div class="release-entry-header">
+                                <h3>3.0</h3>
+                                <span class="release-date">June 14, 2026</span>
+                            </div>
+                            <p>Executive Summary report and enhanced tax modeling.</p>
+                            <a href="docs/WARPSimLab_Release_Notes_v3.0.pdf" aria-label="Release notes for version 3.0 (PDF)">Release Notes (PDF)</a>
+                        </div>
                     </article>
 
-                    <article class="download-card active">
-                        <h3>Version 3.0</h3>
-                        <p class="download-status">June 14, 2026</p>
-                        <p>Executive Summery report added and enhanced tax modeling.</p>
-                        <a class="button button-primary button-full" href="docs/WARPSimLab_Release_Notes_v3.0.pdf">
-                            Download Release Notes PDF
-                        </a>
+                    <article class="release-group">
+                        <h2>Version 2.0</h2>
+
+                        <div class="release-entry">
+                            <div class="release-entry-header">
+                                <h3>2.0</h3>
+                                <span class="release-date">April 19, 2026</span>
+                            </div>
+                            <p>Performance improvements, Historical Window simulations, and retirement risk modeling.</p>
+                            <a href="docs/WARPSimLab_Release_Notes_v2.0.pdf" aria-label="Release notes for version 2.0 (PDF)">Release Notes (PDF)</a>
+                        </div>
                     </article>
 
-                    <article class="download-card active">
-                        <h3>Version 2.0</h3>
-                        <p class="download-status">April 19, 2026</p>
-                        <p>Performance improvements, historical window simulations, and enhanced retirement risk modeling.</p>
-                        <a class="button button-primary button-full" href="docs/WARPSimLab_Release_Notes_v2.0.pdf">
-                            Download Release Notes PDF
-                        </a>
+                    <article class="release-group">
+                        <h2>Version 1.0</h2>
+
+                        <div class="release-entry">
+                            <div class="release-entry-header">
+                                <h3>1.0</h3>
+                                <span class="release-date">April 1, 2026</span>
+                            </div>
+                            <p>Initial public release of WARPSimLab.</p>
+                            <a href="docs/WARPSimLab_Release_Notes_v1.0.pdf" aria-label="Release notes for version 1.0 (PDF)">Release Notes (PDF)</a>
+                        </div>
                     </article>
 
-                    <article class="download-card">
-                        <h3>Version 1.0</h3>
-                        <p class="download-status">April 1, 2026</p>
-                        <p>Initial public release of WARPSimLab.</p>
-                        <a class="button button-primary button-full" href="docs/WARPSimLab_Release_Notes_v1.0.pdf">
-                            Download Release Notes PDF
-                        </a>
-                    </article>
-
-                </div>
-
-                <div class="download-note">
-                    <p><strong>Documentation note:</strong> Release notes are versioned so that each published release retains its own historical record.</p>
                 </div>
             </div>
         </section>
@@ -169,4 +278,3 @@
     </footer>
 </body>
 </html>
-

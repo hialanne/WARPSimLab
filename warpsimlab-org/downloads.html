@@ -4,8 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Download Free Retirement Simulator Software | WARPSimLab</title>
-    <meta name="description" content="Download WARPSimLab, a free educational personal finance simulator for Windows. Explore retirement, portfolio, cash flow, Historical Window, and Monte Carlo simulations locally on your computer.">
-    <link rel="stylesheet" href="style.css">
+    <meta name="description" content="Download WARPSimLab 4.6.1, free educational retirement and personal finance simulation software for Windows, macOS, and Linux. Explore deterministic, Historical Window, and Monte Carlo simulations.">    <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -58,29 +57,35 @@
                         WARPSimLab runs locally on your computer and does not send your data to external services or websites.
                     </p>
 
-                    <p><strong>Ready to try it?</strong> Download the current Windows release below.</p>
+                    <p><strong>Ready to try it?</strong> Download WARPSimLab 4.6.1 for your platform.</p>
+
                     <div class="button-group" style="margin-top: 1.25rem;">
                         <a class="button button-primary"
-                           href="https://github.com/hialanne/warpsimlab/releases/download/v4.6.0/WARPSimLab-v4.6.0-Win-x86_64.zip">
+                           href="https://github.com/hialanne/warpsimlab/releases/download/v4.6.1/WARPSimLab-v4.6.1-Win-x86_64.zip">
                             Download Windows ZIP
                         </a>
 
-                        <a class="button button-secondary"
-                           href="https://github.com/hialanne/warpsimlab/archive/refs/tags/v4.6.0.tar.gz">
-                            Download Source (.tar.gz)
+                        <a class="button button-primary"
+                           href="https://github.com/hialanne/warpsimlab/releases/download/v4.6.1/WARPSimLab-v4.6.1-macOS-arm64.dmg">
+                            Download macOS DMG
                         </a>
 
+                        <a class="button button-secondary"
+                           href="https://github.com/hialanne/warpsimlab/archive/refs/tags/v4.6.1.tar.gz">
+                            Download Source (.tar.gz)
+                        </a>
                     </div>
+
                     <div class="instruction-box"
                          style="background: #f8f9fa; padding: 15px; border-radius: 8px; margin-top: 18px; border-left: 4px solid #007bff;">
                         <p style="margin: 0;">
                             <strong>Windows security notice:</strong>
-                            WARPSimLab is not currently code-signed, so Windows may display a
-                            <strong>"Windows protected your PC"</strong> or
-                            <strong>"Unknown publisher"</strong> warning when you first run it.
-                            This is expected for unsigned software. Click <strong>More info</strong>,
-                            then <strong>Run anyway</strong> to continue.
-                            Detailed installation instructions are provided below.
+                            WARPSimLab 4.6.1 is digitally signed to identify its publisher
+                            and protect the integrity of the executable. Microsoft Defender
+                            may scan the application when downloaded or first executed.
+                            Windows SmartScreen may still display a warning for newly
+                            released software that has not established sufficient reputation.
+                            Installation instructions are provided below.
                         </p>
                     </div>
                 </div>
@@ -108,7 +113,7 @@
 
                     <article class="feature-card">
                         <h3>Current Version</h3>
-                        <p>Version 4.6.0 (Windows)</p>
+                        <p>Version 4.6.1 (Windows, macOS, Linux source)</p>
                     </article>
 
                     <article class="feature-card">
@@ -123,12 +128,15 @@
 
                     <article class="feature-card">
                         <h3>Distribution</h3>
-                        <p>Available as a Windows ZIP package and a GitHub source-code archive.</p>
+                        <p>
+                            Signed Windows ZIP, macOS Apple Silicon DMG,
+                            and Python source-code archive.
+                        </p>
                     </article>
 
                     <article class="feature-card">
                         <h3>File Size</h3>
-                        <p>Approximately 40 MB</p>
+                        <p>Varies by platform and distribution format.</p>
                     </article>
 
                     <article class="feature-card">
@@ -145,11 +153,14 @@
                 <div class="section-heading">
                     <h2>What You Get</h2>
                     <p>
-                        Downloads are available as either a packaged Windows application or a
-                        source-code archive. Ubuntu and macOS users can run WARPSimLab directly
-                        from the Python source by following the instructions below. The source
-                        archive is also suitable for developers, educators, and users who wish to
-                        inspect or modify the software.
+                        WARPSimLab is available as a packaged Windows application,
+                        a packaged macOS application for Apple Silicon, and a Python
+                        source-code archive. Windows and macOS users can install
+                        WARPSimLab without separately installing Python.
+                        Ubuntu and other Linux users can run the application directly
+                        from source using the instructions below.
+                        The source archive is also available for developers, educators,
+                        and users who wish to inspect or modify the software.
                     </p>
                 </div>
 
@@ -189,40 +200,171 @@
 
         <section class="section section-white">
             <div class="container">
-                <div class="instruction-box" style="background: #f8f9fa; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #007bff;">
+                <div class="instruction-box"
+                     style="background: #f8f9fa; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #007bff;">
+
                     <h2 style="margin-top: 0;">How to Install and Run on Windows</h2>
 
-                    <p><strong>Important:</strong> WARPSimLab is distributed as a ZIP file. You must extract it before running.</p>
+                    <p>
+                        WARPSimLab is distributed as a ZIP archive containing the
+                        application and its supporting files. No separate Python
+                        installation is required.
+                    </p>
+
                     <ol>
                         <li>
-                            <strong>Download the ZIP file:</strong> Use the download button below to download WARPSimLab.
+                            <strong>Download:</strong>
+                            Download the Windows ZIP file from this page.
                         </li>
                         <li>
-                            <strong>Extract the ZIP file:</strong> Right-click the downloaded ZIP file and select <strong>Extract All...</strong>.
-                            <br>
-                            <small><em>This step is required. The program may not run correctly if you try to launch it directly from inside the ZIP file.</em></small>
+                            <strong>Extract:</strong>
+                            Right-click the downloaded ZIP file and select
+                            <strong>Extract All...</strong>.
+                            Do not run the program directly from inside the ZIP archive.
                         </li>
                         <li>
-                            <strong>Open the extracted folder:</strong> Open the newly created folder, not the compressed ZIP archive.
+                            <strong>Open the folder:</strong>
+                            Open the extracted WARPSimLab folder.
                         </li>
                         <li>
-                            <strong>Launch the program:</strong> Double-click <strong>WARPSimLab.exe</strong>.
+                            <strong>Launch:</strong>
+                            Double-click <strong>WARPSimLab.exe</strong>.
                         </li>
                     </ol>
 
                     <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #dee2e6;">
-                        <p style="margin-bottom: 10px;">
-                            <strong>Windows security note:</strong> WARPSimLab is independent freeware and is not currently code-signed.
-                            Because of that, Windows may display a <strong>"Windows protected your PC"</strong> warning.
-                            This is expected behavior for unsigned software.
+                        <p>
+                            <strong>Windows security information:</strong>
+                            WARPSimLab 4.6.1 is digitally signed. Windows can verify
+                            the publisher and detect modifications to the signed executable.
                         </p>
 
-                        <p style="margin-bottom: 10px;"><strong>To continue running the program:</strong></p>
-                        <ul style="list-style-type: disc; margin-left: 20px;">
-                            <li>Click <strong>More info</strong></li>
-                            <li>Click <strong>Run anyway</strong></li>
-                        </ul>
+                        <p>
+                            Microsoft Defender may scan WARPSimLab during download
+                            or when it is first executed. SmartScreen may also display
+                            a warning if the application has not yet established
+                            sufficient download reputation.
+                        </p>
+
+                        <p>
+                            You can inspect the digital signature by right-clicking
+                            <strong>WARPSimLab.exe</strong>, selecting
+                            <strong>Properties</strong>, and opening the
+                            <strong>Digital Signatures</strong> tab.
+                        </p>
                     </div>
+
+                </div>
+
+                <div class="instruction-box"
+                     style="background: #f8f9fa; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #d97706;">
+
+                    <h2 style="margin-top: 0;">How to Install and Run on macOS</h2>
+
+                    <p>
+                        WARPSimLab 4.6.1 is available as a standalone application
+                        for Apple Silicon Macs (M-series processors).
+                        No separate Python installation is required.
+                    </p>
+
+                    <h3>Installation</h3>
+
+                    <ol>
+                        <li>
+                            Download the macOS DMG file from this page.
+                        </li>
+                        <li>
+                            Double-click the downloaded DMG file to open it.
+                        </li>
+                        <li>
+                            Drag <strong>WARPSimLab.app</strong> to the
+                            <strong>Applications</strong> folder.
+                        </li>
+                        <li>
+                            Open WARPSimLab from Applications.
+                        </li>
+                    </ol>
+
+                    <h3>macOS Security Notice</h3>
+
+                    <p>
+                        This release has not yet been digitally signed or notarized
+                        by Apple. Consequently, macOS may prevent WARPSimLab from
+                        opening because it cannot verify the developer.
+                    </p>
+
+                    <p>
+                        This warning does not necessarily indicate that malware
+                        was detected. It means Apple has not verified the application.
+                        If you trust the download, either of the following methods
+                        will allow you to run WARPSimLab.
+                    </p>
+
+                    <h3>Method 1 - System Settings</h3>
+
+                    <ol>
+                        <li>
+                            Attempt to open WARPSimLab from Applications.
+                        </li>
+                        <li>
+                            If macOS blocks it, click <strong>Done</strong>
+                            or <strong>Cancel</strong>.
+                        </li>
+                        <li>
+                            Open <strong>System Settings &gt; Privacy &amp; Security</strong>.
+                        </li>
+                        <li>
+                            Scroll to the Security section and click
+                            <strong>Open Anyway</strong> for WARPSimLab.
+                        </li>
+                        <li>
+                            Authenticate if requested, then click <strong>Open</strong>.
+                        </li>
+                    </ol>
+
+                    <p>
+                        This exception normally needs to be granted only once.
+                    </p>
+
+                    <h3>Method 2 - Terminal</h3>
+
+                    <p>
+                        Alternatively, after copying WARPSimLab to Applications,
+                        open Terminal and execute:
+                    </p>
+
+                    <pre><code>xattr -dr com.apple.quarantine /Applications/WARPSimLab.app</code></pre>
+
+                    <p>
+                        If a permission error occurs, use:
+                    </p>
+
+                    <pre><code>sudo xattr -dr com.apple.quarantine /Applications/WARPSimLab.app</code></pre>
+
+                    <p>
+                        This command removes the macOS quarantine attribute
+                        from WARPSimLab, bypassing that Gatekeeper check.
+                        It does not digitally sign or independently verify
+                        the application.
+                    </p>
+
+                    <p>
+                        Both methods are intended for users who obtained
+                        WARPSimLab from the official website and trust the software.
+                    </p>
+
+                    <p>
+                        Additional installation instructions are included in
+                        <strong>README-First.txt</strong> inside the DMG.
+                    </p>
+
+                    <p>
+                        Apple's documentation:
+                        <a href="https://support.apple.com/en-us/102445">
+                            Safely open apps on your Mac
+                        </a>.
+                    </p>
+
                 </div>
 
                 <div class="instruction-box"
@@ -234,7 +376,7 @@
                         WARPSimLab can be run directly from Python source code on Ubuntu.
                         These instructions download the source release, install the required
                         Ubuntu components, and create an isolated Python virtual environment.  
-                        The commands below are for version 4.6.0.
+                        The commands below are for version 4.6.1.
                     </p>
 
                     <h3>1. Download and extract WARPSimLab</h3>
@@ -247,23 +389,23 @@
                     <pre><code>mkdir -p ~/WARPSimLab</code></pre>
                     <pre><code>cd ~/WARPSimLab</code></pre>
 
-                    <pre><code>wget https://github.com/hialanne/warpsimlab/archive/refs/tags/v4.6.0.tar.gz -O WARPSimLab-4.6.0.tar.gz</code></pre>
+                    <pre><code>wget https://github.com/hialanne/warpsimlab/archive/refs/tags/v4.6.1.tar.gz -O WARPSimLab-4.6.1.tar.gz</code></pre>
 
                     <p>
                         Alternatively, download the
-                        <a href="https://github.com/hialanne/warpsimlab/archive/refs/tags/v4.6.0.tar.gz">
-                            WARPSimLab 4.6.0 source archive
+                        <a href="https://github.com/hialanne/warpsimlab/archive/refs/tags/v4.6.1.tar.gz">
+                            WARPSimLab 4.6.1 source archive
                         </a>
                         using a web browser. The file will normally be saved in your
                         <code>Downloads</code> directory. Move it into the WARPSimLab directory:
                     </p>
 
-                    <pre><code>mv ~/Downloads/4.6.0.tar.gz ~/WARPSimLab/WARPSimLab-4.6.0.tar.gz</code></pre>
+                    <pre><code>mv ~/Downloads/4.6.1.tar.gz ~/WARPSimLab/WARPSimLab-4.6.1.tar.gz</code></pre>
 
                     <p>Extract the archive and enter the WARPSimLab source directory:</p>
 
-                    <pre><code>tar -xzf WARPSimLab-4.6.0.tar.gz
-cd WARPSimLab-4.6.0</code></pre>
+                    <pre><code>tar -xzf WARPSimLab-4.6.1.tar.gz
+cd WARPSimLab-4.6.1</code></pre>
 
                     <h3>2. Install the Ubuntu prerequisites</h3>
 
@@ -298,107 +440,13 @@ python3 -m pip install -r requirements.txt</code></pre>
                         normally need to be installed only once. To run WARPSimLab again:
                     </p>
 
-                    <pre><code>cd ~/WARPSimLab/warpsimlab-4.6.0
+                    <pre><code>cd ~/WARPSimLab/warpsimlab-4.6.1
 source .venv/bin/activate
 python WARPSimLab.py</code></pre>
 
                     <p>
                         Change the directory in the first command if you installed WARPSimLab
                         somewhere other than <code>~/WARPSimLab</code>.
-                    </p>
-
-                    <p>When finished, you can leave the virtual environment by running:</p>
-
-                    <pre><code>deactivate</code></pre>
-
-                    <p>
-                        WARPSimLab source code is released under the MIT License.
-                    </p>
-
-                </div>
-                <div class="instruction-box"
-                     style="background: #f8f9fa; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #d97706;">
-
-                    <h2 style="margin-top: 0;">Running the Source Code on macOS</h2>
-
-                    <p>
-                        WARPSimLab can be run directly from Python source code on macOS.
-                        These instructions download the source release, verify that a suitable
-                        version of Python is installed, and create an isolated Python virtual
-                        environment. The commands below are for version 4.6.0.
-
-                    </p>
-
-                    <h3>1. Check the installed Python version</h3>
-
-                    <p>Open Terminal and run:</p>
-
-                    <pre><code>python3 --version</code></pre>
-
-                    <p>
-                        WARPSimLab requires Python 3.10 or newer. If Python is not installed,
-                        or the installed version is older than Python 3.10, download and install
-                        a current Python 3 release from
-                        <a href="https://www.python.org/downloads/macos/">python.org</a>.
-                    </p>
-
-                    <p>
-                        After installing Python, close the Terminal.
-                    </p>
-
-                    <h3>2. Download and extract WARPSimLab</h3>
-
-                    <p>
-                        Download the current WARPSimLab source release:
-                    </p>
-
-                    <p>
-                        <a href="https://github.com/hialanne/warpsimlab/archive/refs/tags/v4.6.0.tar.gz">
-                            WARPSimLab 4.6.0 source archive
-                        </a>
-                    </p>
-
-                    <p>
-                        The file will normally be saved in your <code>Downloads</code>
-                        directory. Extract the archive, then open the Terminal again and change to the
-                        extracted WARPSimLab directory. For example:
-                    </p>
-
-                    <pre><code>cd ~/Downloads/warpsimlab-4.6.0</code></pre>
-
-                    <h3>3. Create and activate a virtual environment</h3>
-
-                    <pre><code>python3 -m venv .venv
-source .venv/bin/activate</code></pre>
-
-                    <p>
-                        After activation, the Terminal prompt will normally begin with
-                        <code>(.venv)</code>.
-                    </p>
-
-                    <h3>4. Install the Python dependencies</h3>
-
-                    <pre><code>python3 -m pip install --upgrade pip
-python3 -m pip install -r requirements.txt</code></pre>
-
-                    <h3>5. Run WARPSimLab</h3>
-
-                    <pre><code>python3 WARPSimLab.py</code></pre>
-
-                    <h3>Running WARPSimLab again later</h3>
-
-                    <p>
-                        Python, the virtual environment, and the Python dependencies normally
-                        need to be installed only once. To run WARPSimLab again:
-                    </p>
-
-                    <pre><code>cd ~/Downloads/warpsimlab-4.6.0
-source .venv/bin/activate
-python3 WARPSimLab.py</code></pre>
-
-                    <p>
-                        Change the directory in the first command if you installed WARPSimLab
-                        somewhere other than your <code>Downloads</code> directory.
                     </p>
 
                     <p>When finished, you can leave the virtual environment by running:</p>
@@ -419,9 +467,11 @@ python3 WARPSimLab.py</code></pre>
                 <div class="section-heading">
                     <h2>Download WARPSimLab</h2>
                     <p>
-                        WARPSimLab currently provides a packaged Windows build.
-                        Ubuntu and macOS users can run the Python source release by following
-                        the instructions above; packaged builds may be added later.
+                        WARPSimLab 4.6.1 is available as a signed Windows application,
+                        a standalone macOS application for Apple Silicon, and a Python
+                        source-code archive. Ubuntu and other Linux users can run
+                        WARPSimLab from source using the instructions above.
+                        All distributions are free and open source.
                     </p>
                 </div>
 
@@ -430,49 +480,73 @@ python3 WARPSimLab.py</code></pre>
                     <article class="download-card active">
                         <h3>Windows</h3>
                         <p class="download-status">Available now</p>
-                        <p>Standalone packaged release for Windows.</p>
+                        <p>Standalone, digitally signed application for Windows.</p>
 
                         <div class="download-meta" style="margin: 1rem 0;">
-                            <p><strong>Version:</strong> 4.6.0</p>
-                            <p><strong>Release date:</strong> November 23, 2026</p>
-                            <p><strong>Author:</strong> Alan Scott</p>
-                            <p><strong>Checksum:</strong> SHA-256: <code>3467F6CED8B09474707B663CE683A215D6350205FD57984012862FE60410BD34</code></p>
+                            <p><strong>Version:</strong> 4.6.1</p>
+                            <p><strong>Platform:</strong> Windows x86-64</p>
+                            <p><strong>Code signing:</strong> Digitally signed</p>
+                            <p><strong>Checksum:</strong> SHA-256 available with the release</p>
                         </div>
 
                         <a class="button button-primary button-full"
-                           href="https://github.com/hialanne/warpsimlab/releases/download/v4.6.0/WARPSimLab-v4.6.0-Win-x86_64.zip">
+                           href="https://github.com/hialanne/warpsimlab/releases/download/v4.6.1/WARPSimLab-v4.6.1-Win-x86_64.zip">
                             Download Windows Build
+                        </a>
+                    </article>
+
+                    <article class="download-card active">
+                        <h3>macOS</h3>
+                        <p class="download-status">Available now</p>
+                        <p>
+                            Standalone application for Apple Silicon Macs,
+                            distributed as a DMG disk image.
+                        </p>
+
+                        <div class="download-meta" style="margin: 1rem 0;">
+                            <p><strong>Version:</strong> 4.6.1</p>
+                            <p><strong>Platform:</strong> Apple Silicon (ARM64)</p>
+                            <p><strong>Code signing:</strong> Not yet signed or notarized</p>
+                            <p><strong>Installation:</strong> Instructions included in DMG</p>
+                        </div>
+
+                        <a class="button button-primary button-full"
+                           href="https://github.com/hialanne/warpsimlab/releases/download/v4.6.1/WARPSimLab-v4.6.1-macOS-arm64.dmg">
+                            Download macOS Build
                         </a>
                     </article>
 
                     <article class="download-card active">
                         <h3>Source Code</h3>
                         <p class="download-status">Available now</p>
-                        <p>Python source release generated from the GitHub v4.6.0 tag.</p>
+                        <p>Python source release generated from the GitHub v4.6.1 tag.</p>
 
                         <div class="download-meta" style="margin: 1rem 0;">
-                            <p><strong>Version:</strong> 4.6.0</p>
+                            <p><strong>Version:</strong> 4.6.1</p>
                             <p><strong>Format:</strong> .tar.gz</p>
                             <p><strong>License:</strong> MIT License</p>
                             <p><strong>Author:</strong> W. Alan Scott</p>
                         </div>
 
                         <a class="button button-primary button-full"
-                           href="https://github.com/hialanne/warpsimlab/archive/refs/tags/v4.6.0.tar.gz">
+                           href="https://github.com/hialanne/warpsimlab/archive/refs/tags/v4.6.1.tar.gz">
                             Download Source Archive
                         </a>
                     </article>
+
                     <article class="download-card active">
                         <h3>Release Notes</h3>
                         <p class="download-status">Available now</p>
                         <p>Review changes, fixes, and new features in the current release.</p>
 
-                        <a class="button button-primary button-full" href="release-notes.html">
+                        <a class="button button-primary button-full"
+                           href="release-notes.html">
                             View Release Notes
                         </a>
                     </article>
 
                 </div>
+            </div>
         </section>
 
 
