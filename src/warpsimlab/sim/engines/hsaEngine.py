@@ -1,6 +1,6 @@
-from src.warpsimlab.sim.simulationObject import PathContext
-
 # hsaEngine.py
+
+from src.warpsimlab.sim.simulationObject import PathContext
 
 from . import portfolioEngine, diagnosticEngine
 

@@ -1,6 +1,6 @@
-from src.warpsimlab.sim.simulationObject import RunContext
-
 # portfolioEngine.py
+
+from src.warpsimlab.sim.simulationObject import RunContext
 
 import math
 

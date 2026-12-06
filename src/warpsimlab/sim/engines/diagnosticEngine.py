@@ -1,3 +1,5 @@
+# diagnosticEngine.py
+
 import platform
 import sys
 import traceback

@@ -4,6 +4,8 @@ import os
 import sys
 import json
 import numpy as np
+from functools import cache
+from math import inf
 
 from src.warpsimlab.dataClasses.person import Person
 
@@ -46,6 +48,81 @@ def get_data_file_path(filename):
         )
 
     return os.path.join(base_path, "dataFiles", filename)
+
+
+def _load_bundled_json(filename):
+    """Load trusted bundled financial data."""
+    file_path = get_data_file_path(filename)
+
+    with open(file_path, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _convert_tax_brackets(brackets):
+    """Convert JSON brackets to Python threshold-rate pairs."""
+    result = []
+
+    for upper, rate in brackets:
+        if upper is None:
+            upper = inf
+
+        result.append((upper, rate))
+
+    return result
+
+
+@cache
+def load_federal_tax_data():
+    """Load and cache bundled federal tax, payroll and QCD data."""
+    dataset = _load_bundled_json("us_federal_tax.json")
+
+    for rules in dataset["ordinary_income"].values():
+        rules["brackets"] = tuple(
+            _convert_tax_brackets(rules["brackets"])
+        )
+
+    for rules in dataset["qualified_dividends_ltcg"].values():
+        rules["brackets"] = tuple(
+            _convert_tax_brackets(rules["brackets"])
+        )
+
+    return dataset
+
+
+@cache
+def load_state_tax_data():
+    """Load and cache bundled state income tax data."""
+    dataset = _load_bundled_json("us_state_tax.json")
+
+    for rules in dataset["state_tax_rules"].values():
+        if rules["type"] == "progressive":
+            for filing_status, brackets in rules["brackets"].items():
+                rules["brackets"][filing_status] = (
+                    _convert_tax_brackets(brackets)
+                )
+
+    return dataset
+
+
+@cache
+def load_medicare_data():
+    """Load and cache bundled Medicare and IRMAA data."""
+    dataset = _load_bundled_json("us_medicare.json")
+
+    thresholds = dataset["irmaa_thresholds"]
+
+    for filing_status, values in thresholds.items():
+        thresholds[filing_status] = tuple(values)
+
+    dataset["part_b_irmaa_multipliers"] = tuple(
+        dataset["part_b_irmaa_multipliers"]
+    )
+
+    dataset["part_d_irmaa_monthly"] = tuple(
+        dataset["part_d_irmaa_monthly"]
+    )
+
+    return dataset
 
 
 def _load_historical_json(filename):

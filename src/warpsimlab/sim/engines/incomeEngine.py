@@ -1,6 +1,6 @@
-from src.warpsimlab.sim.simulationObject import RunContext, PathContext
-
 # incomeEngine.py
+
+from src.warpsimlab.sim.simulationObject import RunContext, PathContext
 
 from . import diagnosticEngine
 

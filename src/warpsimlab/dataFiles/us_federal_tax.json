@@ -1,0 +1,96 @@
+{
+  "metadata": {
+    "title": "WARPSimLab US Federal Tax Data",
+    "description": "Federal ordinary income tax, qualified dividend and long-term capital gains tax, employee payroll tax, and qualified charitable distribution parameters used by WARPSimLab.",
+    "schema_version": 1,
+    "dataset_version": "1.0",
+    "last_updated": "2026-12-06",
+    "target_warpsimlab_version": "4.7.0",
+    "country": "United States",
+    "tax_year": 2026,
+    "units": {
+      "monetary_amounts": "US dollars",
+      "tax_rates": "decimal fractions",
+      "brackets": "[upper_threshold, marginal_rate]; null upper threshold means unbounded"
+    },
+    "sources": [
+      {
+        "filename": "sim/engines/taxEngine.py",
+        "description": "Legacy federal ordinary and qualified dividend tables, payroll parameters and federal base year."
+      },
+      {
+        "filename": "sim/engines/withdrawalEngine.py",
+        "description": "Legacy QCD annual limit and base year."
+      }
+    ],
+    "provenance": "Migrated directly from existing WARPSimLab production Python definitions for Block A. Original external sources have not been independently established or verified during this migration.",
+    "limitations": [
+      "Legacy planning-grade values and approximations are preserved, including any existing inaccuracies.",
+      "The 2026 base year reflects the legacy model anchor, not independent verification of all values against 2026 law.",
+      "Other is the existing non-Single filing-status category. Qualified dividend brackets use the ordinary income standard deduction.",
+      "Payroll parameters cover employee-side taxes only."
+    ],
+    "revision_history": [
+      {
+        "dataset_version": "1.0",
+        "date": "2026-12-06",
+        "description": "Initial externalization of legacy production data without intended numerical changes."
+      }
+    ]
+  },
+  "ordinary_income": {
+    "Single": {
+      "standard_deduction": 16100,
+      "brackets": [
+        [12400, 0.1],
+        [50400, 0.12],
+        [105700, 0.22],
+        [201775, 0.24],
+        [256225, 0.32],
+        [640600, 0.35],
+        [null, 0.37]
+      ]
+    },
+    "Other": {
+      "standard_deduction": 32200,
+      "brackets": [
+        [24800, 0.1],
+        [100800, 0.12],
+        [211400, 0.22],
+        [403550, 0.24],
+        [512450, 0.32],
+        [768700, 0.35],
+        [null, 0.37]
+      ]
+    }
+  },
+  "qualified_dividends_ltcg": {
+    "Single": {
+      "brackets": [
+        [48350, 0.0],
+        [533400, 0.15],
+        [null, 0.2]
+      ]
+    },
+    "Other": {
+      "brackets": [
+        [96700, 0.0],
+        [600050, 0.15],
+        [null, 0.2]
+      ]
+    }
+  },
+  "payroll": {
+    "social_security_employee_rate": 0.062,
+    "social_security_wage_base": 184500.0,
+    "medicare_employee_rate": 0.0145,
+    "additional_medicare_rate": 0.009,
+    "additional_medicare_thresholds": {
+      "Single": 200000.0,
+      "Other": 250000.0
+    }
+  },
+  "qcd": {
+    "annual_limit": 111000.0
+  }
+}

@@ -1,6 +1,6 @@
-from src.warpsimlab.sim.simulationObject import RunContext, PathContext
-
 # expenseEngine.py
+
+from src.warpsimlab.sim.simulationObject import RunContext, PathContext
 
 # ----------------------------
 # Expense Functions

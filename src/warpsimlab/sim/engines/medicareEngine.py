@@ -1,26 +1,26 @@
-from src.warpsimlab.sim.simulationObject import RunContext, PathContext
-
 # medicareEngine.py
+
+from src.warpsimlab.sim.simulationObject import RunContext, PathContext
+from src.warpsimlab.utils.io_utils import load_medicare_data
 
 from . import diagnosticEngine
 
-IRMAA_THRESHOLDS_2026 = {
-    "Single": (109000.0, 137000.0, 171000.0, 205000.0, 500000.0),
-    "Other": (218000.0, 274000.0, 342000.0, 410000.0, 750000.0),
-}
+_medicare_data = load_medicare_data()
 
-PART_B_STANDARD_MONTHLY_2026 = 202.90
-PART_B_IRMAA_MULTIPLIERS = (0.0, 0.4, 1.0, 1.6, 2.2, 2.4)
-PART_D_IRMAA_MONTHLY_2026 = (0.0, 14.50, 37.50, 60.40, 83.30, 91.00)
+IRMAA_THRESHOLDS = _medicare_data["irmaa_thresholds"]
 
-IRMAA_BASE_YEAR = 2026
-IRMAA_TOP_THRESHOLD_FROZEN_THROUGH_YEAR = 2027
+PART_B_STANDARD_MONTHLY = _medicare_data["part_b_standard_monthly"]
+PART_B_IRMAA_MULTIPLIERS = _medicare_data["part_b_irmaa_multipliers"]
+PART_D_IRMAA_MONTHLY = _medicare_data["part_d_irmaa_monthly"]
+
+IRMAA_BASE_YEAR = _medicare_data["metadata"]["tax_year"]
+IRMAA_TOP_THRESHOLD_FROZEN_THROUGH_YEAR = _medicare_data["irmaa_top_threshold_frozen_through_year"]
 
 def prepare_medicare_run_context(sim_config, run_context):
     """Prepare the configured start-year anchor independently of path inflation."""
     base_multiplier = 1.0 + run_context.constant_inflation_rate
     years_from_base = sim_config.start_year - IRMAA_BASE_YEAR
-    run_context.medicare_2026_anchor_factor = base_multiplier ** years_from_base
+    run_context.medicare_base_year_anchor_factor = base_multiplier ** years_from_base
     return run_context
 
 
@@ -31,9 +31,9 @@ def initialize_medicare_engine_for_simulation(sim_config, run_context=None, path
     Medicare annual costs are year-0-dollar inputs and follow the same
     inflation path as ordinary household expenses.
 
-    Published Medicare and IRMAA constants are anchored to calendar year 2026.
+    Published Medicare and IRMAA constants are anchored to the dataset base year.
     """
-    if run_context.medicare_2026_anchor_factor is None:
+    if run_context.medicare_base_year_anchor_factor is None:
         prepare_medicare_run_context(sim_config, run_context)
     if path_context.expense_inflation_factors is None:
         diagnosticEngine.raise_internal_error('Expense engine not initialized before Medicare engine.', sim_config, run_context=run_context, path_context=path_context)
@@ -87,10 +87,10 @@ def calculate_household_medicare_cost(
     }
 
 
-def _get_2026_constant_factor(year, sim_config, run_context=None, path_context=None):
-    if run_context.medicare_2026_anchor_factor is None:
+def _get_base_year_constant_factor(year, sim_config, run_context=None, path_context=None):
+    if run_context.medicare_base_year_anchor_factor is None:
         prepare_medicare_run_context(sim_config, run_context)
-    return run_context.medicare_2026_anchor_factor * path_context.medicare_inflation_factors[year]
+    return run_context.medicare_base_year_anchor_factor * path_context.medicare_inflation_factors[year]
 
 
 def _get_top_threshold_factor(year, sim_config, run_context, path_context=None):
@@ -195,14 +195,14 @@ def _round_irmaa_threshold(value):
 
 
 def _get_irmaa_thresholds(year, filing_status_single, sim_config, run_context=None, path_context=None):
-    if run_context.medicare_2026_anchor_factor is None:
+    if run_context.medicare_base_year_anchor_factor is None:
         prepare_medicare_run_context(sim_config, run_context)
     filing_key = "Other"
     if filing_status_single:
         filing_key = "Single"
 
-    threshold_factor = _get_2026_constant_factor(year, sim_config, run_context=run_context, path_context=path_context)
-    base_thresholds = IRMAA_THRESHOLDS_2026[filing_key]
+    threshold_factor = _get_base_year_constant_factor(year, sim_config, run_context=run_context, path_context=path_context)
+    base_thresholds = IRMAA_THRESHOLDS[filing_key]
     thresholds = []
 
     for index, base_threshold in enumerate(base_thresholds):
@@ -225,7 +225,7 @@ def _get_irmaa_level_from_thresholds(magi, thresholds):
 
 
 def get_irmaa_level(magi, year, filing_status_single, sim_config, run_context=None, path_context=None):
-    if run_context.medicare_2026_anchor_factor is None:
+    if run_context.medicare_base_year_anchor_factor is None:
         prepare_medicare_run_context(sim_config, run_context)
     thresholds = _get_irmaa_thresholds(year, filing_status_single, sim_config, run_context=run_context, path_context=path_context)
 
@@ -233,13 +233,13 @@ def get_irmaa_level(magi, year, filing_status_single, sim_config, run_context=No
 
 
 def calculate_person_irmaa(person, current_age, level, year, sim_config, run_context=None, path_context=None):
-    if run_context.medicare_2026_anchor_factor is None:
+    if run_context.medicare_base_year_anchor_factor is None:
         prepare_medicare_run_context(sim_config, run_context)
     if current_age < person.medicare_start_age:
         return 0.0
 
-    inflation_factor = _get_2026_constant_factor(year, sim_config, run_context=run_context, path_context=path_context)
-    part_b_standard = PART_B_STANDARD_MONTHLY_2026 * inflation_factor
+    inflation_factor = _get_base_year_constant_factor(year, sim_config, run_context=run_context, path_context=path_context)
+    part_b_standard = PART_B_STANDARD_MONTHLY * inflation_factor
     part_b_irmaa = part_b_standard * PART_B_IRMAA_MULTIPLIERS[level]
     part_d_irmaa = PART_D_IRMAA_MONTHLY_2026[level] * inflation_factor
 
@@ -250,7 +250,7 @@ def calculate_household_irmaa(
         husband, wife, curr_h_age, curr_w_age, year, second_person_enabled, husband_alive, wife_alive,
         lookback_magi, lookback_available, lookback_filing_status_single, sim_config, run_context=None, path_context=None):
 
-    if run_context.medicare_2026_anchor_factor is None:
+    if run_context.medicare_base_year_anchor_factor is None:
         prepare_medicare_run_context(sim_config, run_context)
     irmaa_husband = 0.0
     irmaa_wife = 0.0

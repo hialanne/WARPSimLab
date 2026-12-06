@@ -1,3 +1,5 @@
+# simulationObject.py
+
 from copy import deepcopy
 from dataclasses import dataclass, field
 
@@ -176,13 +178,13 @@ class RunContext:
     post_tax_equity_dividend_yield_normalized: float | None = None
 
     # Path-independent tax and Medicare preparation.
-    tax_2026_anchor_factor: float | None = None
+    tax_base_year_anchor_factor: float | None = None
     constant_tax_inflation_factors: list | None = None
     constant_tax_year_cache: list | None = None
     state_tax_enabled: bool | None = None
     state_tax_type: str | None = None
     state_tax_rate: float | None = None
-    medicare_2026_anchor_factor: float | None = None
+    medicare_base_year_anchor_factor: float | None = None
 
     # Path-independent RMD starting ages.
     husband_rmd_start_age: int | None = None

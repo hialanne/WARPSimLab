@@ -1,13 +1,17 @@
+# withdrawalEngine.py
+
 from src.warpsimlab.sim.simulationObject import RunContext, PathContext
 
-# withdrawalEngine.py
 from . import diagnosticEngine
 
 from src.warpsimlab.dataClasses.portfolioState import *
 from src.warpsimlab.utils.rmd import calculate_rmd
+from src.warpsimlab.utils.io_utils import load_federal_tax_data
 
-QCD_LIMIT_2026 = 111_000.0
-QCD_BASE_YEAR = 2026
+_federal_tax_data = load_federal_tax_data()
+
+QCD_ANNUAL_LIMIT = _federal_tax_data["qcd"]["annual_limit"]
+QCD_BASE_YEAR = _federal_tax_data["metadata"]["tax_year"]
 
 
 def _get_withdrawal_inflation_factor(year, sim_config, run_context=None, path_context=None):
@@ -66,7 +70,7 @@ def calculate_qcd(sim_portfolio, owner, age, alive, required_rmd, year, sim_conf
         requested = required_rmd * settings["percent"] / 100.0
 
     base_factor = 1.0 + run_context.constant_inflation_rate
-    limit = QCD_LIMIT_2026 * base_factor ** (sim_config.start_year - QCD_BASE_YEAR) * inflation_factor
+    limit = QCD_ANNUAL_LIMIT * base_factor ** (sim_config.start_year - QCD_BASE_YEAR) * inflation_factor
 
     available = sim_portfolio.total_value_pre
 

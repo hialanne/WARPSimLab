@@ -1,6 +1,6 @@
-from src.warpsimlab.sim.simulationObject import RunContext, PathContext
-
 # rothEngine.py
+
+from src.warpsimlab.sim.simulationObject import RunContext, PathContext
 
 from . import portfolioEngine, diagnosticEngine
 

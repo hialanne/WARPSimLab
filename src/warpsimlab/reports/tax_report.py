@@ -295,6 +295,7 @@ def _render_irmaa_analysis(report_data):
     milestones = report_data.irmaa_milestones or {}
     rows = report_data.irmaa_yearly_rows or []
     reference_rows = report_data.irmaa_reference_rows or []
+    reference_year = report_data.report_metadata["IRMAA Reference Year"]
     cards = []
 
     for title in ["First Medicare Year", "First IRMAA Year"]:
@@ -413,9 +414,9 @@ def _render_irmaa_analysis(report_data):
     <br>
     <br>
 
-    <h3>2026 IRMAA Threshold and Cost Reference</h3>
+    <h3>{reference_year} IRMAA Threshold and Cost Reference</h3>
     <p class="section-intro">
-        These are the 2026 base MAGI ranges and annual IRMAA surcharges used by WARPSimLab.
+        These are the {reference_year} base MAGI ranges and annual IRMAA surcharges used by WARPSimLab.
         Annual IRMAA / Person shows the additional annual Part B and Part D surcharge for one
         Medicare-covered person. Increase / Person shows the additional annual cost of moving
         from the preceding tier into that tier. The simulator adjusts applicable thresholds and

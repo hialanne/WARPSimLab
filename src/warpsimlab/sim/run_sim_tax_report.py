@@ -182,8 +182,8 @@ def _format_irmaa_range(thresholds, level):
 
 
 def _build_irmaa_reference_rows():
-    single = medicareEngine.IRMAA_THRESHOLDS_2026["Single"]
-    married = medicareEngine.IRMAA_THRESHOLDS_2026["Other"]
+    single = medicareEngine.IRMAA_THRESHOLDS["Single"]
+    married = medicareEngine.IRMAA_THRESHOLDS["Other"]
     rows = []
     previous_annual_irmaa = 0.0
 
@@ -192,11 +192,8 @@ def _build_irmaa_reference_rows():
         if level > 0:
             tier = f"Tier {level}"
 
-        part_b_monthly = (
-            medicareEngine.PART_B_STANDARD_MONTHLY_2026
-            * medicareEngine.PART_B_IRMAA_MULTIPLIERS[level]
-        )
-        part_d_monthly = medicareEngine.PART_D_IRMAA_MONTHLY_2026[level]
+        part_b_monthly = medicareEngine.PART_B_STANDARD_MONTHLY * medicareEngine.PART_B_IRMAA_MULTIPLIERS[level]
+        part_d_monthly = medicareEngine.PART_D_IRMAA_MONTHLY[level]
         annual_irmaa = 12.0 * (part_b_monthly + part_d_monthly)
         increase_from_prior = annual_irmaa - previous_annual_irmaa
 
@@ -498,6 +495,7 @@ def build_tax_report_data_from_pipeline(
             "Generated Timestamp": visible_report_id,
             "Report ID": visible_report_id,
             "Report Type": "tax_report",
+            "IRMAA Reference Year": medicareEngine.IRMAA_BASE_YEAR,
             "Projection Period": projection_period,
             "Report Basis": (
                 "Real Dollars (Inflation Adjusted)"

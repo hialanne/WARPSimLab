@@ -1,0 +1,47 @@
+{
+  "metadata": {
+    "title": "WARPSimLab US Medicare and IRMAA Data",
+    "description": "Medicare Part B premium and income-related monthly adjustment amount (IRMAA) parameters used by WARPSimLab.",
+    "schema_version": 1,
+    "dataset_version": "1.0",
+    "last_updated": "2026-12-06",
+    "target_warpsimlab_version": "4.7.0",
+    "country": "United States",
+    "tax_year": 2026,
+    "units": {
+      "monetary_amounts": "US dollars",
+      "irmaa_thresholds": "annual MAGI in US dollars",
+      "premiums_and_surcharges": "US dollars per month per person",
+      "part_b_irmaa_multipliers": "dimensionless surcharge fractions of the standard Part B premium",
+      "freeze_year": "calendar year, inclusive"
+    },
+    "sources": [
+      {
+        "filename": "sim/engines/medicareEngine.py",
+        "description": "Legacy IRMAA thresholds, Part B premium, Part B surcharge multipliers, Part D surcharges, base year and top-threshold freeze year."
+      }
+    ],
+    "provenance": "Migrated directly from existing WARPSimLab production Python definitions for Block A. Original external sources have not been independently established or verified during this migration.",
+    "limitations": [
+      "Existing model values and approximations are preserved without independent verification against published Medicare data.",
+      "Other is the existing non-Single filing-status category.",
+      "Five ordered thresholds define six IRMAA levels; surcharge arrays follow the same level order, starting at zero.",
+      "The Part B standard premium is used to compute IRMAA surcharges, not to replace user-entered baseline Medicare expenses."
+    ],
+    "revision_history": [
+      {
+        "dataset_version": "1.0",
+        "date": "2026-12-06",
+        "description": "Initial externalization of legacy production data without intended numerical changes."
+      }
+    ]
+  },
+  "part_b_standard_monthly": 202.9,
+  "irmaa_thresholds": {
+    "Single": [109000.0, 137000.0, 171000.0, 205000.0, 500000.0],
+    "Other": [218000.0, 274000.0, 342000.0, 410000.0, 750000.0]
+  },
+  "part_b_irmaa_multipliers": [0.0, 0.4, 1.0, 1.6, 2.2, 2.4],
+  "part_d_irmaa_monthly": [0.0, 14.5, 37.5, 60.4, 83.3, 91.0],
+  "irmaa_top_threshold_frozen_through_year": 2027
+}
