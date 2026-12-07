@@ -217,6 +217,9 @@ def _get_irmaa_thresholds(year, filing_status_single, sim_config, run_context=No
 
 
 def _get_irmaa_level_from_thresholds(magi, thresholds):
+    if magi >= thresholds[4]:
+        return 5
+
     for level, upper_limit in enumerate(thresholds):
         if magi <= upper_limit:
             return level

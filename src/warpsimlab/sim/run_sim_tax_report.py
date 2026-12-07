@@ -176,7 +176,10 @@ def _format_irmaa_range(thresholds, level):
         return f"Up to ${thresholds[0]:,.0f}"
 
     if level == 5:
-        return f"Over ${thresholds[4]:,.0f}"
+        return f"${thresholds[4]:,.0f} or more"
+
+    if level == 4:
+        return f"Over ${thresholds[3]:,.0f} and under ${thresholds[4]:,.0f}"
 
     return f"Over ${thresholds[level - 1]:,.0f} to ${thresholds[level]:,.0f}"
 
