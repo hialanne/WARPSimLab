@@ -6,14 +6,15 @@ from tests.architectural_helpers import make_market_period_selection, make_simul
 
 @pytest.mark.parametrize("expense_mode", [True, False], ids=["expenses", "retirement"])
 @pytest.mark.parametrize("requested,converted,remaining_pre,federal,state", [
-    (25_000, 25_000, 500, 990, 1_144),
-    (30_000, 25_500, 0, 1_040, 1_166),
+    (25_000, 25_000, 500, 940, 1_144),
+    (30_000, 25_500, 0, 990, 1_166),
 ])
 def test_rmd_reserved_before_conversion_and_taxes_paid_from_cash(
     run_financial_case, expense_mode, requested, converted, remaining_pre, federal, state,
 ):
     # At age 73, 26,500 / 26.5 = 1,000 RMD. Conversions cannot consume it.
     # Ordinary income is RMD + actual conversion; conversion itself supplies no cash.
+    # Federal: (ordinary - 16,600 2027 Single deduction) * 10%, at 0% inflation.
     result = run_financial_case(
         husband=dict(age=72, retire_age=65),
         h_assets=dict(cash_pre=26_500, cash_post=10_000), include_rmd=True,
@@ -66,7 +67,7 @@ def test_qualified_hsa_then_all_account_types_reconcile_tax_and_unfunded_tax(run
     # 20k, Roth 30k, then taxable HSA 30k. Ordinary income = 50k; no payroll.
     # The documented one-pass expense model reports the extra tax as uncovered
     # when post-tax assets are empty, even with remaining real estate.
-    federal = 1_240 + (50_000 - 16_100 - 12_400) * .12
+    federal = 1_280 + (50_000 - 16_600 - 12_800) * .12
     state = 50_000 * .044
     assert result["hsa_qualified_withdrawals"][0, 1] == 10_000
     assert result["hsa_taxable_withdrawals"][0, 1] == 30_000

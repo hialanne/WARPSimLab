@@ -6,7 +6,7 @@ from tests.architectural_helpers import make_market_period_selection
 
 
 @pytest.mark.parametrize("qualified,taxable,irmaa", [
-    (11_000, 109_000, 0), (10_999.99, 109_000.01, 1_147.92),
+    (8_000, 112_000, 0), (7_999.99, 112_000.01, 1_189.92),
 ])
 def test_hsa_qualified_split_controls_tax_and_two_year_irmaa_cliff(
     run_financial_case, qualified, taxable, irmaa,
@@ -18,9 +18,10 @@ def test_hsa_qualified_split_controls_tax_and_two_year_irmaa_cliff(
         expenses=[dict(start_year=2027, end_year=2027, cost=qualified, is_hsa_eligible=True),
                   dict(start_year=2027, end_year=2027, cost=120_000 - qualified)],
     )
-    # Qualified spending is excluded from MAGI. The rest uses taxable HSA cash.
-    # 2026 model: taxable ordinary income = MAGI - 16,100, in the 22% band.
-    federal = 1_240 + 4_560 + (taxable - 16_100 - 50_400) * .22
+    # Qualified spending is excluded from MAGI. The rest uses taxable HSA cash. The 2027 Single tier 1 IRMAA
+    # threshold is 112,000 (0% inflation leaves it unadjusted); tier 1 is 12 * (209.40 * 0.4 + 15.40).
+    # 2027 model: taxable ordinary income = MAGI - 16,600, in the 22% band above 52,025.
+    federal = 1_280 + (52_025 - 12_800) * .12 + (taxable - 16_600 - 52_025) * .22
     # No taxable cash remains to pay the one-pass additional tax in year 1.
     assert result["hsa_qualified_withdrawals"][0] == pytest.approx([0, qualified, 0, 0], rel=0, abs=1e-7)
     assert result["hsa_taxable_withdrawals"][0] == pytest.approx([0, taxable, 0, irmaa], rel=0, abs=1e-7)
@@ -72,8 +73,8 @@ def test_terminal_year_freezes_all_buckets_before_returns_fees_and_scheduled_flo
 
 
 @pytest.mark.parametrize("premium,remaining_roth,roth_spent,gap", [
-    (3_000, 49_832.08, 167.92, 0),
-    (70_000, 0, 50_000, 17_167.92),
+    (3_000, 49_858.08, 141.92, 0),
+    (70_000, 0, 50_000, 17_141.92),
 ])
 def test_retirement_conversion_tax_funding_competes_with_medicare_and_irmaa(
     run_financial_case, premium, remaining_roth, roth_spent, gap,
@@ -83,20 +84,22 @@ def test_retirement_conversion_tax_funding_competes_with_medicare_and_irmaa(
         h_assets=dict(cash_pre=50_000, cash_post=10_000),
         always_use_expense_mode=False, retirement_withdraw_mode="Off",
         calculate_income_taxes=True, calculate_state_taxes=True, state_of_residence="CO",
-        irmaa_enabled=True, historical_magi=dict(two_years_prior=110_000, one_year_prior=0),
+        irmaa_enabled=True, historical_magi=dict(two_years_prior=120_000, one_year_prior=0),
         roth_flows=[dict(name="Conversion with health costs", owner="husband", enabled=True,
                          type="roth_conversion", amount=50_000, start_age=66, end_age=66,
                          inflation_adjustment_pct=0)],
     )
-    # Conversion: 50k - 16,100 deduction; federal 1,240 + 21,500*.12 = 3,820,
+    # 2027 values, 0% inflation. The 120,000 lookback is Single tier 1 (over 112,000):
+    # IRMAA 12 * (209.40 * 0.4 + 15.40) = 1,189.92.
+    # Conversion: 50k - 16,600 deduction; federal 1,280 + 20,600*.12 = 3,752,
     # state 50k*.044 = 2,200. Neither Roth nor taxable cash withdrawals add MAGI.
-    # Health costs draw first. In the affordable case, 5,852.08 taxable cash
-    # remains for 6,020 tax; the remaining 167.92 tax comes from Roth.
-    # At 70k premium all 60k assets deplete, leaving 11,147.92 health costs
-    # plus the 6,020 tax unpaid.
+    # Health costs draw first. In the affordable case, 5,810.08 taxable cash
+    # remains for 5,952 tax; the remaining 141.92 tax comes from Roth.
+    # At 70k premium all 60k assets deplete, leaving 11,189.92 health costs
+    # plus the 5,952 tax unpaid.
     assert result["medicare_cost"][0, 1] == premium
-    assert result["irmaa"][0, 1] == pytest.approx(1_147.92, rel=0, abs=1e-7)
-    assert result["federal_ordinary_tax"][0, 1] == 3_820
+    assert result["irmaa"][0, 1] == pytest.approx(1_189.92, rel=0, abs=1e-7)
+    assert result["federal_ordinary_tax"][0, 1] == pytest.approx(3_752, rel=0, abs=1e-9)
     assert result["state_income_tax"][0, 1] == 2_200
     assert result["magi"][0, 1] == 50_000
     assert result["roth_withdrawals"][0, 1] == pytest.approx(roth_spent, rel=0, abs=1e-7)

@@ -1,0 +1,58 @@
+"""Legacy 2026 federal, QCD and Medicare parameters in force when the numerical references were approved.
+
+The values are transcribed from the hardcoded pre-Block-A engine constants (taxEngine, withdrawalEngine and
+medicareEngine before externalization), which the Block A dataset version 1.0 reproduced without intended numerical
+changes. Pinning them in the engines' module attributes lets the approved references verify that the externalized
+data path and renamed run-context fields (Block A) preserve the approved numerical behavior, separately from the
+deliberate 2027 data update (Block B). These values are historical test inputs, not current tax law.
+"""
+
+from contextlib import ExitStack
+from math import inf
+from unittest.mock import patch
+
+from src.warpsimlab.sim.engines import medicareEngine, taxEngine, withdrawalEngine
+
+
+LEGACY_TAX_BASE_YEAR = 2026
+
+LEGACY_FEDERAL_ORDINARY_TAX_TABLES = {
+    "Single": (16100, ((12400, 0.10), (50400, 0.12), (105700, 0.22), (201775, 0.24), (256225, 0.32), (640600, 0.35), (inf, 0.37))),
+    "Other": (32200, ((24800, 0.10), (100800, 0.12), (211400, 0.22), (403550, 0.24), (512450, 0.32), (768700, 0.35), (inf, 0.37))),
+}
+
+# The legacy preferential thresholds were stale (published 2025 values); Block B corrected them with the 2027 update.
+LEGACY_FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES = {
+    "Single": (16100, ((48350, 0.00), (533400, 0.15), (inf, 0.20))),
+    "Other": (32200, ((96700, 0.00), (600050, 0.15), (inf, 0.20))),
+}
+
+LEGACY_SOCIAL_SECURITY_WAGE_BASE = 184_500.0
+LEGACY_QCD_ANNUAL_LIMIT = 111_000.0
+
+LEGACY_IRMAA_BASE_YEAR = 2026
+LEGACY_IRMAA_THRESHOLDS = {
+    "Single": (109000.0, 137000.0, 171000.0, 205000.0, 500000.0),
+    "Other": (218000.0, 274000.0, 342000.0, 410000.0, 750000.0),
+}
+LEGACY_PART_B_STANDARD_MONTHLY = 202.90
+LEGACY_PART_D_IRMAA_MONTHLY = (0.0, 14.50, 37.50, 60.40, 83.30, 91.00)
+# Unchanged by Block B; pinned so the legacy context is complete.
+LEGACY_PART_B_IRMAA_MULTIPLIERS = (0.0, 0.4, 1.0, 1.6, 2.2, 2.4)
+LEGACY_IRMAA_TOP_THRESHOLD_FROZEN_THROUGH_YEAR = 2027
+
+
+def legacy_2026_financial_data():
+    """Context manager that pins every Block B-updated engine parameter to its approved 2026 value."""
+    stack = ExitStack()
+    stack.enter_context(patch.multiple(
+        taxEngine, TAX_BASE_YEAR=LEGACY_TAX_BASE_YEAR, SOCIAL_SECURITY_WAGE_BASE=LEGACY_SOCIAL_SECURITY_WAGE_BASE,
+        FEDERAL_ORDINARY_TAX_TABLES=LEGACY_FEDERAL_ORDINARY_TAX_TABLES,
+        FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES=LEGACY_FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES))
+    stack.enter_context(patch.multiple(withdrawalEngine, QCD_ANNUAL_LIMIT=LEGACY_QCD_ANNUAL_LIMIT, QCD_BASE_YEAR=LEGACY_TAX_BASE_YEAR))
+    stack.enter_context(patch.multiple(
+        medicareEngine, IRMAA_BASE_YEAR=LEGACY_IRMAA_BASE_YEAR, IRMAA_THRESHOLDS=LEGACY_IRMAA_THRESHOLDS,
+        PART_B_STANDARD_MONTHLY=LEGACY_PART_B_STANDARD_MONTHLY, PART_D_IRMAA_MONTHLY=LEGACY_PART_D_IRMAA_MONTHLY,
+        PART_B_IRMAA_MULTIPLIERS=LEGACY_PART_B_IRMAA_MULTIPLIERS,
+        IRMAA_TOP_THRESHOLD_FROZEN_THROUGH_YEAR=LEGACY_IRMAA_TOP_THRESHOLD_FROZEN_THROUGH_YEAR))
+    return stack

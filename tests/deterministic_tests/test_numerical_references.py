@@ -1,4 +1,9 @@
-"""Accepted financial outputs, including independently checked allocation changes."""
+"""Accepted financial outputs, including independently checked allocation changes.
+
+The approved references were captured with the legacy 2026 federal, QCD and Medicare parameters. They are compared
+with those parameters pinned (tests/legacy_financial_data.py), which verifies Block A externalization and renaming
+without regenerating any reference. The deliberate Block B change to 2027 data is verified separately below.
+"""
 
 import copy
 from functools import lru_cache
@@ -9,6 +14,7 @@ import pytest
 
 from src.warpsimlab.sim import run_sim_core
 from src.warpsimlab.utils.rmd import determine_rmd_start_age
+from tests.legacy_financial_data import legacy_2026_financial_data
 from tests.numerical_reference_helpers import (
     ATOL, RTOL, compare_core, load_reference, read_json,
 )
@@ -146,9 +152,21 @@ def manifest():
     return document
 
 
+def _run_case_with_approved_financial_data(name):
+    """Run a case under the current RMD rule with the 2026 financial data in force when the references were approved."""
+    with legacy_2026_financial_data():
+        return run_case(name)
+
+
 @pytest.fixture(scope="module")
 def current_results():
     # A broken withdrawal case must not prevent expense cases from being compared.
+    return lru_cache(maxsize=None)(_run_case_with_approved_financial_data)
+
+
+@pytest.fixture(scope="module")
+def current_data_results():
+    """Current RMD rule with the bundled (2027) financial data, as production runs."""
     return lru_cache(maxsize=None)(run_case)
 
 
@@ -160,7 +178,7 @@ def _run_case_with_approved_rmd_start_age(name):
         calls.append((start_year, initial_age))
         return APPROVED_REFERENCE_RMD_START_AGE
 
-    with patch.object(run_sim_core, "determine_rmd_start_age", approved_start_age):
+    with patch.object(run_sim_core, "determine_rmd_start_age", approved_start_age), legacy_2026_financial_data():
         result = run_case(name)
     assert calls, f"{name}: the core no longer determines RMD starting ages through run_sim_core"
     return result
@@ -337,3 +355,54 @@ def test_pinned_reference_cases_are_exactly_those_affected_by_the_cohort_rule(ma
         except AssertionError:
             affected.append(name)
     assert tuple(affected) == UNIVERSAL_73_REFERENCE_CASES
+
+
+# Results that do not depend on federal tax, payroll, QCD or Medicare parameters in the model: mortality and filing
+# status, scheduled income and contributions, configured expenses, and the user-entered baseline Medicare cost.
+FINANCIAL_DATA_INDEPENDENT_FIELDS = ("year", "terminal_year", "effective_end_index", "husband_alive", "wife_alive",
+    "husband_death_event", "wife_death_event", "survivor_state", "survivor_expense_factor", "filing_status_single",
+    "breakdown_by_class.work", "breakdown_by_class.ss", "breakdown_by_class.pension", "breakdown_by_class.annuity",
+    "breakdown_by_class.special_income", "employee_401k_contributions", "hsa_employee_contributions",
+    "hsa_employer_contributions", "roth_ira_contributions", "roth_workplace_contributions", "expense_amt",
+    "medicare_cost", "medicare_cost_husband", "medicare_cost_wife")
+
+
+def _field(core, field):
+    value = core
+    for key in field.split("."):
+        value = value[key]
+    return value
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_2027_financial_data_changes_taxes_and_irmaa_but_not_independent_results(name, current_results,
+                                                                                 current_data_results):
+    """Block B: the 2027 data changes only results that depend on the updated parameters."""
+    legacy, legacy_inputs = current_results(name)
+    current, current_inputs = current_data_results(name)
+    assert current_inputs == legacy_inputs, name
+    # The update neither activates nor deactivates any financial mechanism exercised by the reference.
+    assert activation_checks(name, current) == activation_checks(name, legacy), name
+    for field in FINANCIAL_DATA_INDEPENDENT_FIELDS:
+        np.testing.assert_array_equal(_field(current, field), _field(legacy, field), err_msg=f"{name}.{field}",
+                                      strict=True)
+    # Every case taxes income, so the updated federal parameters must reach its results.
+    assert not np.array_equal(current["taxes"], legacy["taxes"]), name
+    if np.any(legacy["irmaa"] > 0):
+        assert not np.array_equal(current["irmaa"], legacy["irmaa"]), name
+
+
+@pytest.mark.parametrize("name,discount", [("s2_married_nominal", 1.0), ("s2_married_raw", 1.0),
+    ("s2_married_real", 1.025), ("s4_correlated", 1.0), ("s4_uncorrelated", 1.0)])
+def test_first_simulated_year_irmaa_uses_published_2027_surcharges(name, discount, current_data_results):
+    """Calendar year 2027 is the dataset base year: back-projection to the 2026 start and one year of 2.5% inflation
+    cancel, so the modeled surcharge is the published 2027 amount."""
+    current, inputs = current_data_results(name)
+    assert inputs["sim_config"]["start_year"] == 2026
+    assert inputs["sim_config"]["historical_magi"]["two_years_prior"] == 300_000
+    assert np.all(current["year"][:, 1] == 2027)
+    assert np.all(current["husband_alive"][:, 1]) and np.all(current["wife_alive"][:, 1])
+    # A 300,000 joint lookback is 2027 tier 2 (over 282,000 through 354,000): Part B 209.40 * 1.0 + Part D 39.70.
+    assert np.all(current["irmaa_level"][:, 1] == 2)
+    expected = 2 * 12 * (209.40 * 1.0 + 39.70) / discount
+    np.testing.assert_allclose(current["irmaa"][:, 1], expected, rtol=0, atol=1e-9)

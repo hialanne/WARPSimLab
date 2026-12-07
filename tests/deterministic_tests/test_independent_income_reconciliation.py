@@ -15,9 +15,9 @@ def test_non_cash_conversion_does_not_inflate_sum_of_spouse_net_incomes(run_fina
                          type="roth_conversion", amount=10_000, start_age=66, end_age=66,
                          inflation_adjustment_pct=0)],
     )
-    # 70k taxable ordinary receipts, 32,200 deduction: 24,800 at 10%,
-    # remaining 13,000 at 12%. Cash is the 60k pensions, excluding conversion.
-    federal = 2_480 + 13_000 * .12
+    # 70k taxable ordinary receipts, 2027 joint deduction 33,200 (0% inflation): 25,600 at 10%,
+    # remaining 11,200 at 12%. Cash is the 60k pensions, excluding conversion.
+    federal = 2_560 + 11_200 * .12
     assert result["federal_ordinary_tax"][0, 1] == pytest.approx(federal, rel=0, abs=1e-7)
     assert result["gross_income"][0, 1] == 60_000
     assert result["net_income"][0, 1] == pytest.approx(60_000 - federal, rel=0, abs=1e-7)

@@ -114,19 +114,17 @@ def test_federal_ordinary_income_tax_is_calculated_and_deducted(
         calculate_payroll_taxes=False,
     )
 
-    standard_deduction = 16_100.0
+    # Published 2027 Single values (Rev. Proc. 2026-35); 0% inflation leaves them unadjusted.
+    standard_deduction = 16_600.0
     taxable_income = 50_000.0 - standard_deduction
 
-    expected_federal_tax = (
-        12_400.0 * 0.10
-        + (taxable_income - 12_400.0) * 0.12
-    )
+    expected_federal_tax = 12_800.0 * 0.10 + (taxable_income - 12_800.0) * 0.12
 
     expected_net_income = 50_000.0 - expected_federal_tax
 
-    assert taxable_income == pytest.approx(33_900.0)
-    assert expected_federal_tax == pytest.approx(3_820.0)
-    assert expected_net_income == pytest.approx(46_180.0)
+    assert taxable_income == pytest.approx(33_400.0)
+    assert expected_federal_tax == pytest.approx(3_752.0)
+    assert expected_net_income == pytest.approx(46_248.0)
 
     assert results["gross_income"][0, 1] == pytest.approx(
         50_000.0
@@ -312,7 +310,8 @@ def test_additional_medicare_tax_applies_above_single_threshold(
         tax_filing_status="Single",
     )
 
-    expected_social_security_tax = 184_500.0 * 0.062
+    # 2027 Social Security wage base (SSA 2027 fact sheet); 0% inflation leaves it unadjusted.
+    expected_social_security_tax = 192_300.0 * 0.062
     expected_medicare_tax = 250_000.0 * 0.0145
     expected_additional_medicare_tax = (
         250_000.0 - 200_000.0

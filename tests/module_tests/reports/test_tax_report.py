@@ -27,6 +27,7 @@ def make_report_data(**overrides):
             "Projection Period": "2026-2031 (5 Years)",
             "Report Basis": "Raw Dollars",
             "Report ID": "test-report",
+            "IRMAA Reference Year": 2027,
         },
         tax_settings={
             "Calculate Income Taxes": True,
@@ -215,6 +216,21 @@ def test_render_medicare_summary_contains_outlays():
     assert "$3,000" in html
     assert "Lifetime Medicare and IRMAA Outlays" in html
     assert "$15,000" in html
+
+
+@pytest.mark.parametrize("reference_year", [2027, 2031])
+def test_irmaa_reference_heading_uses_report_metadata_year(reference_year):
+    # 2031 is not a dataset year, so only a heading that reads the metadata can produce it.
+    metadata = dict(make_report_data().report_metadata)
+    metadata["IRMAA Reference Year"] = reference_year
+    html = mod._render_irmaa_analysis(make_report_data(report_metadata=metadata))
+
+    assert f"<h3>{reference_year} IRMAA Threshold and Cost Reference</h3>" in html
+    assert f"These are the {reference_year} base MAGI ranges" in html
+    for stale_year in (2026, 2027, 2031):
+        if stale_year != reference_year:
+            assert f"{stale_year} IRMAA" not in html
+            assert f"These are the {stale_year} base" not in html
 
 
 def test_render_tax_settings_escapes_values():

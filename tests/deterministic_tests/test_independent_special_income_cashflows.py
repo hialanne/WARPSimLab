@@ -32,8 +32,14 @@ def test_delayed_special_income_escalation_and_tax_cashflow(
     gross = pension + special
     # Every paid year stays in the 12% ordinary bracket. Deduction and first
     # bracket inflate fully; fixed pension and stream escalation remain separate.
+    # The 2027 Single tables (deduction 16,600, 10% band 12,800) are back-projected to the 2026 start by one
+    # year of modeled inflation, so simulation year y applies factor 1.1**(y - 1) to the published values.
+    tax_factors = factors / 1.1
     federal = np.zeros(5)
-    federal[1:] = 1_240 * factors[1:] + (ordinary[1:] - 28_500 * factors[1:]) * .12
+    federal[1:] = 1_280 * tax_factors[1:] + (ordinary[1:] - 29_400 * tax_factors[1:]) * .12
+    # Guard the single-bracket premise above with the inflated 12% band ceiling (16,600 + 52,025).
+    assert np.all(ordinary[1:] > 29_400 * tax_factors[1:])
+    assert np.all(ordinary[1:] <= 68_625 * tax_factors[1:])
     state = ordinary * .044
     discount = factors if dollar_mode == "real" else np.ones(5)
     assert result["breakdown_by_class"]["special_income"][0] == pytest.approx(special / discount, rel=0, abs=1e-7)

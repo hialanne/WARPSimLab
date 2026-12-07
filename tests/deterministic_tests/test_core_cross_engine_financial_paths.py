@@ -429,7 +429,8 @@ def test_couple_payroll_taxes_apply_wage_thresholds_per_person(monkeypatch):
         config=config,
     )
 
-    expected_social_security = (184_500.0 + 100_000.0) * 0.062
+    # 2027 wage base 192,300 caps each person's wages separately; 0% inflation leaves it unadjusted.
+    expected_social_security = (192_300.0 + 100_000.0) * 0.062
     expected_medicare = 300_000.0 * 0.0145
     expected_additional_medicare = 50_000.0 * 0.009
     expected_payroll = (
@@ -461,13 +462,15 @@ def test_emergency_pre_tax_tax_delta_reconciles_income_tax_and_remaining_assets(
     husband = make_person(income=40_000.0)
     portfolio = make_portfolio(pre_tax=100_000.0, post_tax=20_000.0)
 
-    # Independent 2026 single-filer arithmetic: 40k - 16,100 deduction,
-    # first 12,400 at 10%, then 11,500 at 12% = 2,620.
-    baseline_tax = 1_240.0 + 11_500.0 * 0.12
+    # Independent 2027 single-filer arithmetic: 40k - 16,600 deduction,
+    # first 12,800 at 10%, then 10,600 at 12% = 2,552.
+    baseline_tax = 1_280.0 + 10_600.0 * 0.12
     expected_emergency = 100_000.0 - 40_000.0 + baseline_tax - 20_000.0
-    # After the 42,620 emergency draw, ordinary income is 82,620;
-    # taxable income 66,520 spans 10%, 12% and 22% bands.
-    final_tax = 1_240.0 + 4_560.0 + 16_120.0 * 0.22
+    # After the 42,552 emergency draw, ordinary income is 82,552; taxable income 65,952 spans
+    # 10% (12,800), 12% (39,225 to 52,025) and 22% (13,927) bands.
+    assert expected_emergency == pytest.approx(42_552.0)
+    final_tax = 1_280.0 + 39_225.0 * 0.12 + 13_927.0 * 0.22
+    assert final_tax == pytest.approx(9_050.94)
     expected_delta = final_tax - baseline_tax
 
     results = run_one_year(

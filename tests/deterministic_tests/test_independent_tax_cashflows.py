@@ -9,14 +9,16 @@ import pytest
 from tests.architectural_helpers import make_market_period_selection
 
 
+# 2027 Single values (Rev. Proc. 2026-35) at 0% inflation: deduction 16,600, ordinary bands 12,800 / 52,025 /
+# 109,125 / 208,325 / 264,550 / 661,375, qualified dividend 0% band to 51,050 and 15% band to 563,200.
 @pytest.mark.parametrize("pension,dividend,federal,qualified", [
     # Unused ordinary deduction shelters dividends before the 0% band.
-    (0, 70_000, 0, (70_000 - 16_100 - 48_350) * .15),
-    # Ordinary taxable income 43,900 leaves 4,450 of the 0% dividend band.
-    (60_000, 10_000, 1_240 + 31_500 * .12, (10_000 - 4_450) * .15),
-    # Ordinary taxable income is above the top qualified-dividend threshold.
+    (0, 70_000, 0, (70_000 - 16_600 - 51_050) * .15),
+    # Ordinary taxable income 43,400 leaves 7,650 of the 0% dividend band.
+    (60_000, 10_000, 1_280 + 30_600 * .12, (10_000 - 7_650) * .15),
+    # Ordinary taxable income 583,400 is above the top qualified-dividend threshold.
     (600_000, 20_000,
-     1_240 + 4_560 + 12_166 + 23_058 + 17_424 + 327_675 * .35, 20_000 * .20),
+     1_280 + 4_707 + 12_562 + 23_808 + 17_992 + 318_850 * .35, 20_000 * .20),
 ])
 def test_dividend_stacking_state_tax_and_cash_deposit_have_independent_dollar_oracles(
     run_financial_case, pension, dividend, federal, qualified,
@@ -42,16 +44,16 @@ def test_dividend_stacking_state_tax_and_cash_deposit_have_independent_dollar_or
     assert result["payroll_tax"][0, 1] == 0
 
 
-# Tax due exactly at each upper taxable-income boundary, independently summed.
+# Tax due exactly at each upper taxable-income boundary of the published 2027 schedules, independently summed.
 @pytest.mark.parametrize("status,deduction,boundary,tax_at_boundary,rate_below,rate_above", [
-    ("Single", 16_100, 105_700, 17_966, .22, .24),
-    ("Single", 16_100, 201_775, 41_024, .24, .32),
-    ("Single", 16_100, 256_225, 58_448, .32, .35),
-    ("Single", 16_100, 640_600, 192_979.25, .35, .37),
-    ("Married filing jointly", 32_200, 211_400, 35_932, .22, .24),
-    ("Married filing jointly", 32_200, 403_550, 82_048, .24, .32),
-    ("Married filing jointly", 32_200, 512_450, 116_896, .32, .35),
-    ("Married filing jointly", 32_200, 768_700, 206_583.5, .35, .37),
+    ("Single", 16_600, 109_125, 18_549, .22, .24),
+    ("Single", 16_600, 208_325, 42_357, .24, .32),
+    ("Single", 16_600, 264_550, 60_349, .32, .35),
+    ("Single", 16_600, 661_375, 199_237.75, .35, .37),
+    ("Married filing jointly", 33_200, 218_250, 37_098, .22, .24),
+    ("Married filing jointly", 33_200, 416_650, 84_714, .24, .32),
+    ("Married filing jointly", 33_200, 529_100, 120_698, .32, .35),
+    ("Married filing jointly", 33_200, 793_650, 213_290.5, .35, .37),
 ])
 @pytest.mark.parametrize("offset", [0, .01], ids=["at-boundary", "one-cent-over"])
 def test_conversion_crosses_high_federal_brackets_without_creating_spendable_cash(
@@ -111,11 +113,11 @@ def test_survivor_additional_medicare_threshold_uses_hsa_adjusted_wages(run_fina
         second_person_enabled=True, tax_filing_status="Married filing jointly",
         calculate_payroll_taxes=True, years_to_simulate=3,
     )
-    # HSA salary reduction gives 220,000 payroll wages. The 184,500 wage
+    # HSA salary reduction gives 220,000 payroll wages. The 2027 192,300 wage
     # base is per worker; Additional Medicare switches from 250k to 200k.
-    payroll = np.array([0, 184_500 * .062 + 220_000 * .0145,
-                        184_500 * .062 + 220_000 * .0145,
-                        184_500 * .062 + 220_000 * .0145 + 20_000 * .009])
+    payroll = np.array([0, 192_300 * .062 + 220_000 * .0145,
+                        192_300 * .062 + 220_000 * .0145,
+                        192_300 * .062 + 220_000 * .0145 + 20_000 * .009])
     assert result["additional_medicare_tax"][0] == pytest.approx([0, 0, 0, 180], rel=0, abs=1e-7)
     assert result["payroll_tax"][0] == pytest.approx(payroll, rel=0, abs=1e-7)
     assert result["hsa_assets"][0] == pytest.approx([0, 5_000, 10_000, 15_000], rel=0, abs=1e-7)

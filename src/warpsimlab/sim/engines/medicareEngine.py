@@ -241,7 +241,7 @@ def calculate_person_irmaa(person, current_age, level, year, sim_config, run_con
     inflation_factor = _get_base_year_constant_factor(year, sim_config, run_context=run_context, path_context=path_context)
     part_b_standard = PART_B_STANDARD_MONTHLY * inflation_factor
     part_b_irmaa = part_b_standard * PART_B_IRMAA_MULTIPLIERS[level]
-    part_d_irmaa = PART_D_IRMAA_MONTHLY_2026[level] * inflation_factor
+    part_d_irmaa = PART_D_IRMAA_MONTHLY[level] * inflation_factor
 
     return 12.0 * (part_b_irmaa + part_d_irmaa)
 

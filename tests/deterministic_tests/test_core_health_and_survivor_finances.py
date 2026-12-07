@@ -65,21 +65,22 @@ def test_medicare_age_activation_and_inflation_reduce_assets_once(run_health_cas
 
 
 @pytest.mark.parametrize("expense_mode", [True, False])
-@pytest.mark.parametrize("assets,gap", [(10_000, 0), (1_000, 3_147.92)])
+@pytest.mark.parametrize("assets,gap", [(10_000, 0), (1_000, 3_189.92)])
 def test_medicare_and_irmaa_are_funded_in_both_cash_flow_modes(
     run_health_case, expense_mode, assets, gap,
 ):
-    # Level 1: 12 * (202.90 * 0.4 + 14.50) = 1,147.92 surcharge.
+    # 2027 Single tier 1 is MAGI over 112,000 through 141,000 (0% inflation leaves it unadjusted).
+    # Level 1: 12 * (209.40 * 0.4 + 15.40) = 1,189.92 surcharge.
     result = run_health_case(
         husband=dict(age=65, medicare_annual_cost=3_000),
         h_assets=dict(cash_post=assets), years_to_simulate=1,
         always_use_expense_mode=expense_mode, irmaa_enabled=True,
-        historical_magi=dict(two_years_prior=110_000, one_year_prior=0),
+        historical_magi=dict(two_years_prior=120_000, one_year_prior=0),
     )
     assert result["medicare_cost"][0, 1] == 3_000
-    assert result["irmaa"][0, 1] == pytest.approx(1_147.92)
+    assert result["irmaa"][0, 1] == pytest.approx(1_189.92)
     assert result["irmaa_level"][0, 1] == 1
-    assert result["total_assets"][0, 1] == pytest.approx(max(0, assets - 4_147.92))
+    assert result["total_assets"][0, 1] == pytest.approx(max(0, assets - 4_189.92))
     assert result["funding_gap"][0, 1] == pytest.approx(gap)
 
 
@@ -100,7 +101,8 @@ def test_roth_conversion_changes_irmaa_only_two_years_later(run_health_case, ena
     assert result["irmaa_lookback_available"][0].tolist() == [False, False, False, True, True]
     assert np.isnan(result["irmaa_lookback_magi"][0, 1:3]).all()
     assert result["irmaa_lookback_magi"][0, 3:] == pytest.approx([120_000, 0])
-    assert result["irmaa"][0] == pytest.approx([0, 0, 0, 1_147.92 if enabled else 0, 0])
+    # The 120,000 lookback is 2027 Single tier 1: 12 * (209.40 * 0.4 + 15.40) = 1,189.92.
+    assert result["irmaa"][0] == pytest.approx([0, 0, 0, 1_189.92 if enabled else 0, 0])
 
 
 def test_survivor_irmaa_uses_historical_filing_status_until_two_year_lag_expires(run_health_case):
@@ -114,7 +116,9 @@ def test_survivor_irmaa_uses_historical_filing_status_until_two_year_lag_expires
     assert result["filing_status_single"][0].tolist() == [False, False, True, True, True]
     assert result["irmaa_level"][0].tolist() == [-1, 0, 0, 0, 2]
     assert result["irmaa_husband"][0] == pytest.approx(np.zeros(5))
-    assert result["irmaa_wife"][0] == pytest.approx([0, 0, 0, 0, 2_884.80])
+    # 150,000 is below the 2027 joint tier 1 floor (224,000) but in Single tier 2 (141,000 to 177,000):
+    # 12 * (209.40 * 1.0 + 39.70) = 2,989.20.
+    assert result["irmaa_wife"][0] == pytest.approx([0, 0, 0, 0, 2_989.20])
 
 
 @pytest.mark.parametrize("deceased", ["husband", "wife"])
@@ -201,9 +205,9 @@ def test_hsa_contributions_reduce_income_and_payroll_tax_but_employer_adds_asset
                      annual_hsa_employer_contribution=1_000),
         years_to_simulate=1, calculate_income_taxes=True, calculate_payroll_taxes=True,
     )
-    # 2027 nominal model uses the 2026 tables without inflation: 42,000 ordinary
-    # income - 16,100 deduction; 12,400 at 10%, remaining 13,500 at 12%.
-    income_tax = 1_240 + 13_500 * 0.12
+    # 2027 Single tables with 0% inflation: 42,000 ordinary income - 16,600 deduction;
+    # 12,800 at 10%, remaining 12,600 at 12%.
+    income_tax = 1_280 + 12_600 * 0.12
     payroll = 47_000 * (0.062 + 0.0145)
     assert result["hsa_employee_contributions"][0, 1] == 3_000
     assert result["hsa_employer_contributions"][0, 1] == 1_000
@@ -281,11 +285,11 @@ def test_survivor_tax_uses_joint_deduction_in_death_year_then_single(run_health_
         calculate_income_taxes=True, years_to_simulate=3,
     )
     assert result["filing_status_single"][0].tolist() == [False, False, False, True]
-    # Joint: (50,000 - 32,200) * 10%; single: 12,400 * 10% + 21,500 * 12%.
-    tax = np.array([0, 1_780, 1_780, 3_820])
+    # 2027 joint: (50,000 - 33,200) * 10%; single: 12,800 * 10% + (50,000 - 16,600 - 12,800) * 12%.
+    tax = np.array([0, 1_680, 1_680, 3_752])
     assert result["federal_ordinary_tax"][0] == pytest.approx(tax)
     assert result["taxes"][0] == pytest.approx(tax)
-    assert result["total_assets"][0] == pytest.approx(np.cumsum([0, 48_220, 48_220, 46_180]))
+    assert result["total_assets"][0] == pytest.approx(np.cumsum([0, 48_320, 48_320, 46_248]))
     assert result[f"net_income_{deceased}"][0, 2:] == pytest.approx([0, 0])
 
 
