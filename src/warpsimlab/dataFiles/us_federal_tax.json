@@ -3,11 +3,11 @@
     "title": "WARPSimLab US Federal Tax Data",
     "description": "Federal ordinary income tax, qualified dividend and long-term capital gains tax, employee payroll tax, and qualified charitable distribution parameters used by WARPSimLab.",
     "schema_version": 1,
-    "dataset_version": "1.0",
+    "dataset_version": "1.1",
     "last_updated": "2026-12-06",
     "target_warpsimlab_version": "4.7.0",
     "country": "United States",
-    "tax_year": 2026,
+    "tax_year": 2027,
     "units": {
       "monetary_amounts": "US dollars",
       "tax_rates": "decimal fractions",
@@ -15,51 +15,75 @@
     },
     "sources": [
       {
-        "filename": "sim/engines/taxEngine.py",
-        "description": "Legacy federal ordinary and qualified dividend tables, payroll parameters and federal base year."
+        "title": "IRS Revenue Procedure 2026-35",
+        "url": "https://www.irs.gov/irb/2026-48_irb",
+        "description": "Sections 3.01, 3.03 and 3.15: 2027 ordinary income tax rates and brackets, preferential capital gains thresholds and basic standard deductions."
       },
       {
-        "filename": "sim/engines/withdrawalEngine.py",
-        "description": "Legacy QCD annual limit and base year."
+        "title": "SSA 2027 Cost-of-Living Adjustment Fact Sheet",
+        "url": "https://www.ssa.gov/cola/factsheets/2027.html",
+        "description": "2027 Social Security taxable wage base and employee payroll tax rates and thresholds."
+      },
+      {
+        "title": "IRS Topic No. 751, Social Security and Medicare withholding rates",
+        "url": "https://www.irs.gov/taxtopics/tc751",
+        "description": "Employee Social Security and Medicare tax rates."
+      },
+      {
+        "title": "IRS Topic No. 560, Additional Medicare tax",
+        "url": "https://www.irs.gov/taxtopics/tc560",
+        "description": "Additional Medicare tax rate and filing-status thresholds."
+      },
+      {
+        "title": "IRS Notice 2026-66",
+        "url": "https://www.irs.gov/irb/2026-48_irb",
+        "description": "2027 annual qualified charitable distribution exclusion limit under section 408(d)(8)(A)."
       }
     ],
-    "provenance": "Migrated directly from existing WARPSimLab production Python definitions for Block A. Original external sources have not been independently established or verified during this migration.",
+    "provenance": "2027 modeled financial parameters verified against the cited IRS and SSA publications on 2026-12-06. Existing WARPSimLab calculation methodology and runtime schema are unchanged.",
     "limitations": [
-      "Legacy planning-grade values and approximations are preserved, including any existing inaccuracies.",
-      "The 2026 base year reflects the legacy model anchor, not independent verification of all values against 2026 law.",
-      "Other is the existing non-Single filing-status category. Qualified dividend brackets use the ordinary income standard deduction.",
-      "Payroll parameters cover employee-side taxes only."
+      "Planning-grade tax model, not tax preparation software. The tables do not implement all deductions, credits, exemptions or other provisions of federal tax law.",
+      "Single uses the single-filer schedule; Other retains the existing non-Single category and uses the married-filing-jointly schedule.",
+      "Only the basic standard deduction is modeled. Qualified dividend and long-term capital gains brackets use the ordinary income standard deduction. Additional aged or blind deductions and other specialized deductions are not added by this update.",
+      "Payroll parameters cover employee-side taxes only. Additional Medicare tax thresholds remain fixed under the existing model.",
+      "The dataset is anchored to 2027. Values for other years are projected using existing model inflation rules where applicable; they do not reconstruct historical tax law or future statutory changes.",
+      "The QCD limit is per eligible individual per year. Existing modeled eligibility, funding and inflation treatment are unchanged."
     ],
     "revision_history": [
       {
         "dataset_version": "1.0",
         "date": "2026-12-06",
         "description": "Initial externalization of legacy production data without intended numerical changes."
+      },
+      {
+        "dataset_version": "1.1",
+        "date": "2026-12-06",
+        "description": "Updated federal ordinary income, qualified dividend and LTCG thresholds, Social Security wage base and QCD annual limit to published 2027 values. Verified unchanged payroll rates and thresholds. Corrected legacy preferential bracket thresholds through the 2027 update; no calculation methodology changes."
       }
     ]
   },
   "ordinary_income": {
     "Single": {
-      "standard_deduction": 16100,
+      "standard_deduction": 16600,
       "brackets": [
-        [12400, 0.1],
-        [50400, 0.12],
-        [105700, 0.22],
-        [201775, 0.24],
-        [256225, 0.32],
-        [640600, 0.35],
+        [12800, 0.1],
+        [52025, 0.12],
+        [109125, 0.22],
+        [208325, 0.24],
+        [264550, 0.32],
+        [661375, 0.35],
         [null, 0.37]
       ]
     },
     "Other": {
-      "standard_deduction": 32200,
+      "standard_deduction": 33200,
       "brackets": [
-        [24800, 0.1],
-        [100800, 0.12],
-        [211400, 0.22],
-        [403550, 0.24],
-        [512450, 0.32],
-        [768700, 0.35],
+        [25600, 0.1],
+        [104050, 0.12],
+        [218250, 0.22],
+        [416650, 0.24],
+        [529100, 0.32],
+        [793650, 0.35],
         [null, 0.37]
       ]
     }
@@ -67,22 +91,22 @@
   "qualified_dividends_ltcg": {
     "Single": {
       "brackets": [
-        [48350, 0.0],
-        [533400, 0.15],
+        [51050, 0.0],
+        [563200, 0.15],
         [null, 0.2]
       ]
     },
     "Other": {
       "brackets": [
-        [96700, 0.0],
-        [600050, 0.15],
+        [102100, 0.0],
+        [633600, 0.15],
         [null, 0.2]
       ]
     }
   },
   "payroll": {
     "social_security_employee_rate": 0.062,
-    "social_security_wage_base": 184500.0,
+    "social_security_wage_base": 192300.0,
     "medicare_employee_rate": 0.0145,
     "additional_medicare_rate": 0.009,
     "additional_medicare_thresholds": {
@@ -91,6 +115,6 @@
     }
   },
   "qcd": {
-    "annual_limit": 111000.0
+    "annual_limit": 114000.0
   }
 }

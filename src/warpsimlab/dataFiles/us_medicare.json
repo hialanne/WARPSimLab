@@ -3,11 +3,11 @@
     "title": "WARPSimLab US Medicare and IRMAA Data",
     "description": "Medicare Part B premium and income-related monthly adjustment amount (IRMAA) parameters used by WARPSimLab.",
     "schema_version": 1,
-    "dataset_version": "1.0",
+    "dataset_version": "1.1",
     "last_updated": "2026-12-06",
     "target_warpsimlab_version": "4.7.0",
     "country": "United States",
-    "tax_year": 2026,
+    "tax_year": 2027,
     "units": {
       "monetary_amounts": "US dollars",
       "irmaa_thresholds": "annual MAGI in US dollars",
@@ -17,31 +17,45 @@
     },
     "sources": [
       {
-        "filename": "sim/engines/medicareEngine.py",
-        "description": "Legacy IRMAA thresholds, Part B premium, Part B surcharge multipliers, Part D surcharges, base year and top-threshold freeze year."
+        "title": "CMS 2027 Medicare Parts A & B Premiums and Deductibles",
+        "url": "https://www.cms.gov/newsroom/fact-sheets/2027-medicare-parts-b-premiums-deductibles",
+        "description": "November 17, 2026 publication: standard Part B premium, full Part B coverage IRMAA thresholds and surcharge amounts, and Part D IRMAA surcharge amounts."
+      },
+      {
+        "title": "42 U.S.C. 1395r(i)(5)",
+        "url": "https://uscode.house.gov/us/usc/119-136/t42/s1395r/",
+        "description": "Statutory inflation adjustment and rounding of IRMAA thresholds, including resumption of top-threshold indexing in 2028."
       }
     ],
-    "provenance": "Migrated directly from existing WARPSimLab production Python definitions for Block A. Original external sources have not been independently established or verified during this migration.",
+    "provenance": "2027 Medicare premium, IRMAA thresholds and Part D surcharges verified against CMS publication on 2026-12-06. Existing Part B surcharge multipliers and top-threshold freeze year retained and checked against published premiums and statutory rules. Existing runtime schema and calculation methodology are unchanged.",
     "limitations": [
-      "Existing model values and approximations are preserved without independent verification against published Medicare data.",
-      "Other is the existing non-Single filing-status category.",
+      "Single uses the individual tax return thresholds; Other retains the existing non-Single category and uses married-filing-jointly thresholds. Separate-return and other specialized Medicare schedules are not modeled.",
       "Five ordered thresholds define six IRMAA levels; surcharge arrays follow the same level order, starting at zero.",
-      "The Part B standard premium is used to compute IRMAA surcharges, not to replace user-entered baseline Medicare expenses."
+      "The Part B standard premium is used to compute IRMAA surcharges, not to replace user-entered baseline Medicare expenses.",
+      "Part B surcharges are modeled using the existing multipliers rather than exact published rounded surcharges. The maximum absolute difference at 2027 base values is $0.16 per month ($1.92 per year) per person.",
+      "The existing engine treats the highest threshold as an inclusive upper bound of the preceding tier, whereas CMS applies the highest tier at or above that threshold.",
+      "The highest IRMAA threshold is frozen through 2027. The existing annual inflation model approximates the statutory CPI adjustment beginning in 2028.",
+      "The dataset is anchored to 2027. Values for other years are modeled using existing inflation rules, not historical Medicare schedules."
     ],
     "revision_history": [
       {
         "dataset_version": "1.0",
         "date": "2026-12-06",
         "description": "Initial externalization of legacy production data without intended numerical changes."
+      },
+      {
+        "dataset_version": "1.1",
+        "date": "2026-12-06",
+        "description": "Updated standard Part B premium, IRMAA thresholds and Part D surcharges to published 2027 values. Retained existing Part B multipliers and highest-threshold freeze through 2027. No calculation methodology changes."
       }
     ]
   },
-  "part_b_standard_monthly": 202.9,
+  "part_b_standard_monthly": 209.4,
   "irmaa_thresholds": {
-    "Single": [109000.0, 137000.0, 171000.0, 205000.0, 500000.0],
-    "Other": [218000.0, 274000.0, 342000.0, 410000.0, 750000.0]
+    "Single": [112000.0, 141000.0, 177000.0, 212000.0, 500000.0],
+    "Other": [224000.0, 282000.0, 354000.0, 424000.0, 750000.0]
   },
   "part_b_irmaa_multipliers": [0.0, 0.4, 1.0, 1.6, 2.2, 2.4],
-  "part_d_irmaa_monthly": [0.0, 14.5, 37.5, 60.4, 83.3, 91.0],
+  "part_d_irmaa_monthly": [0.0, 15.4, 39.7, 64.0, 88.3, 96.4],
   "irmaa_top_threshold_frozen_through_year": 2027
 }
