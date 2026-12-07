@@ -1,0 +1,95 @@
+"""The legacy 2026 financial data pin used by the numerical references reaches the calculations that consume it.
+
+A successful patch only proves that an attribute was replaced. These tests verify the pinned values through the prepared
+tax year cache, the combined tax and payroll calculations the core calls, the QCD limit and the IRMAA tiers and
+surcharges, and that the bundled 2027 data is restored afterwards.
+"""
+
+from types import SimpleNamespace
+
+import pytest
+
+from src.warpsimlab.sim.engines import expenseEngine, medicareEngine, monteCarloEngine, taxEngine, withdrawalEngine
+from src.warpsimlab.sim.simulationObject import PathContext, RunContext
+from tests.architectural_helpers import make_market_period_selection
+from tests.legacy_financial_data import legacy_2026_financial_data
+
+
+def make_config(**overrides):
+    # Start in 2026 at 3% constant inflation: the legacy 2026 base year applies no anchor; the 2027 base year one year.
+    values = dict(start_year=2026, years_to_simulate=3, market_period_selection=make_market_period_selection(inflation=3.0),
+                  inflation_delta=0.0, results_mode="baseline", sim_type="portfolio_sim", calculate_income_taxes=True,
+                  calculate_state_taxes=False, tax_filing_status="Single", state_of_residence=None)
+    values.update(overrides)
+    return SimpleNamespace(**values)
+
+
+def prepared_run(config):
+    run_context, path_context = RunContext(), PathContext()
+    monteCarloEngine.prepare_market_path_sampling(config, run_context=run_context)
+    return run_context, path_context
+
+
+def tax_year_cache(config):
+    run_context, path_context = prepared_run(config)
+    taxEngine.initialize_tax_engine_for_simulation(config, run_context=run_context, path_context=path_context)
+    return run_context, taxEngine.prepare_tax_year_cache(0, config, run_context=run_context, path_context=path_context)
+
+
+def test_pin_reaches_the_federal_year_cache_and_the_tax_calculations_called_by_the_core():
+    config = make_config()
+    with legacy_2026_financial_data():
+        run_context, year_cache = tax_year_cache(config)
+        assert run_context.tax_base_year_anchor_factor == 1.0
+        assert year_cache["ordinary_standard_deduction"] == 16_100
+        assert year_cache["ordinary_brackets"][:2] == ((12_400, 0.10), (50_400, 0.12))
+        assert year_cache["qd_brackets"][:2] == ((48_350, 0.0), (533_400, 0.15))
+        assert year_cache["social_security_wage_base"] == 184_500.0
+        split = taxEngine.calculate_total_income_tax_split(16_100.0 + 12_400.0 + 1_000.0, 0.0, year_cache, config, run_context=run_context)
+        assert split[0] == pytest.approx(12_400.0 * 0.10 + 1_000.0 * 0.12)
+        assert taxEngine.calculate_employee_payroll_tax_split(300_000.0, 0.0, year_cache, config)[0] == pytest.approx(184_500.0 * 0.062)
+        bracket_context = taxEngine.get_federal_ordinary_bracket_context(16_100.0 + 20_000.0, year_cache, config)
+        assert (bracket_context["lower_threshold"], bracket_context["upper_threshold"]) == (12_400, 50_400)
+    # Outside the pin the bundled 2027 values apply, back-projected one year to the 2026 start.
+    run_context, year_cache = tax_year_cache(config)
+    assert run_context.tax_base_year_anchor_factor == pytest.approx(1.0 / 1.03)
+    assert year_cache["ordinary_standard_deduction"] == pytest.approx(16_600.0 / 1.03)
+    assert year_cache["social_security_wage_base"] == pytest.approx(192_300.0 / 1.03)
+
+
+def test_pin_reaches_the_qcd_limit():
+    config = make_config(qcd_settings={"husband": dict(enabled=True, mode="Fixed Amount", amount=500_000.0, percent=0.0, start_age=70.5, end_age=None)})
+    portfolio = SimpleNamespace(total_value_pre=1_000_000.0)
+
+    def qcd():
+        run_context, path_context = prepared_run(config)
+        return withdrawalEngine.calculate_qcd(portfolio, "husband", 75, True, 0.0, 0, config, run_context=run_context, path_context=path_context)["qcd"]
+
+    with legacy_2026_financial_data():
+        assert qcd() == pytest.approx(111_000.0)
+    assert qcd() == pytest.approx(114_000.0 / 1.03)
+
+
+def test_pin_reaches_irmaa_tiers_and_surcharges():
+    # At 0% inflation neither base year changes the thresholds, so the legacy and bundled tiers are directly distinct.
+    config = make_config(market_period_selection=make_market_period_selection(inflation=0.0))
+    person = SimpleNamespace(medicare_start_age=65)
+
+    def medicare():
+        run_context, path_context = prepared_run(config)
+        expenseEngine.initialize_expense_engine_for_simulation(config, run_context=run_context, path_context=path_context)
+        medicareEngine.initialize_medicare_engine_for_simulation(config, run_context=run_context, path_context=path_context)
+        levels = []
+        for magi in (109_000.0, 109_000.01, 218_000.01):
+            levels.append(medicareEngine.get_irmaa_level(magi, 0, True, config, run_context=run_context, path_context=path_context))
+        surcharge = medicareEngine.calculate_person_irmaa(person, 70, 2, 0, config, run_context=run_context, path_context=path_context)
+        return levels, surcharge
+
+    with legacy_2026_financial_data():
+        levels, surcharge = medicare()
+        assert levels == [0, 1, 4]
+        assert surcharge == pytest.approx(12.0 * (202.90 * 1.0 + 37.50))
+    # The bundled 2027 Single thresholds (112,000 and 212,000) and tier-2 surcharges apply outside the pin.
+    levels, surcharge = medicare()
+    assert levels == [0, 0, 4]
+    assert surcharge == pytest.approx(12.0 * (209.40 * 1.0 + 39.70))

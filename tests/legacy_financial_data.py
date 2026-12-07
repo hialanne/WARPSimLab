@@ -5,13 +5,19 @@ medicareEngine before externalization), which the Block A dataset version 1.0 re
 changes. Pinning them in the engines' module attributes lets the approved references verify that the externalized
 data path and renamed run-context fields (Block A) preserve the approved numerical behavior, separately from the
 deliberate 2027 data update (Block B). These values are historical test inputs, not current tax law.
+
+Each parameter is pinned in the module that owns it and from which production reads it at call time: federal tax and
+payroll data in taxFedEngine (taxEngine reads them as taxFedEngine attributes), QCD data in withdrawalEngine and Medicare
+data in medicareEngine. State tax data was not changed by Block B and is not pinned. Pinning a copy held by another
+module would succeed silently without reaching the calculation, so test_legacy_financial_data.py verifies the pin through
+the prepared year caches and calculations rather than through the patched attributes.
 """
 
 from contextlib import ExitStack
 from math import inf
 from unittest.mock import patch
 
-from src.warpsimlab.sim.engines import medicareEngine, taxEngine, withdrawalEngine
+from src.warpsimlab.sim.engines import medicareEngine, taxFedEngine, withdrawalEngine
 
 
 LEGACY_TAX_BASE_YEAR = 2026
@@ -46,7 +52,7 @@ def legacy_2026_financial_data():
     """Context manager that pins every Block B-updated engine parameter to its approved 2026 value."""
     stack = ExitStack()
     stack.enter_context(patch.multiple(
-        taxEngine, TAX_BASE_YEAR=LEGACY_TAX_BASE_YEAR, SOCIAL_SECURITY_WAGE_BASE=LEGACY_SOCIAL_SECURITY_WAGE_BASE,
+        taxFedEngine, TAX_BASE_YEAR=LEGACY_TAX_BASE_YEAR, SOCIAL_SECURITY_WAGE_BASE=LEGACY_SOCIAL_SECURITY_WAGE_BASE,
         FEDERAL_ORDINARY_TAX_TABLES=LEGACY_FEDERAL_ORDINARY_TAX_TABLES,
         FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES=LEGACY_FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES))
     stack.enter_context(patch.multiple(withdrawalEngine, QCD_ANNUAL_LIMIT=LEGACY_QCD_ANNUAL_LIMIT, QCD_BASE_YEAR=LEGACY_TAX_BASE_YEAR))

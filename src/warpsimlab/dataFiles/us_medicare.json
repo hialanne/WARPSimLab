@@ -33,7 +33,6 @@
       "Five ordered thresholds define six IRMAA levels; surcharge arrays follow the same level order, starting at zero.",
       "The Part B standard premium is used to compute IRMAA surcharges, not to replace user-entered baseline Medicare expenses.",
       "Part B surcharges are modeled using the existing multipliers rather than exact published rounded surcharges. The maximum absolute difference at 2027 base values is $0.16 per month ($1.92 per year) per person.",
-      "The existing engine treats the highest threshold as an inclusive upper bound of the preceding tier, whereas CMS applies the highest tier at or above that threshold.",
       "The highest IRMAA threshold is frozen through 2027. The existing annual inflation model approximates the statutory CPI adjustment beginning in 2028.",
       "The dataset is anchored to 2027. Values for other years are modeled using existing inflation rules, not historical Medicare schedules."
     ],

@@ -13,10 +13,7 @@ from tests.architectural_helpers import make_market_period_selection, make_simul
 # pytest.skip("Skipping test_06_emergency_pre_tax_draw_with_taxes_enabled tests for now", allow_module_level=True)
 
 
-try:
-    from src.warpsimlab.sim.engines import taxEngine
-except ImportError:
-    from src.warpsimlab.sim.engine import taxEngine
+from src.warpsimlab.sim.engines import taxEngine
 
 
 class FlatExpenses:

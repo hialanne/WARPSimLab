@@ -83,14 +83,15 @@ def test_inflation_rounds_lower_thresholds_but_freezes_top_through_2027(
     for year, threshold in ((0, threshold_2026), (1, threshold_2027), (2, threshold_2028)):
         assert level(threshold, year) == 0
         assert level(threshold + 0.01, year) == 1
-    # The top threshold is frozen at its published value through 2027, before and in the base year.
+    # The top threshold is frozen at its published value through 2027, before and in the base year. The highest tier
+    # applies at or above it.
     for year in (0, 1):
-        assert level(top, year) == 4
-        assert level(top + 0.01, year) == 5
+        assert level(top - 0.01, year) == 4
+        assert level(top, year) == 5
     # After the freeze, only one year's growth applies to the top threshold.
     top_2028 = round(top * 1.10)
-    assert level(top_2028, 2) == 4
-    assert level(top_2028 + 0.01, 2) == 5
+    assert level(top_2028 - 0.01, 2) == 4
+    assert level(top_2028, 2) == 5
 
 
 @pytest.mark.parametrize("historical,available,expected", [
@@ -143,8 +144,8 @@ def test_later_simulation_start_anchors_surcharges_to_base_year_constants():
     # 2027 tier 1: 12 * (209.40 * 0.4 + 15.40) = 1,189.92, grown 2027 -> 2029 (start anchor and one simulated year).
     assert medicareEngine.calculate_person_irmaa(person, 65, 1, 1, config, run_context=run_context, path_context=path_context) == pytest.approx(1189.92 * 1.1 ** 2)
     # Top threshold grows from the end of its 2027 freeze: 500,000 * 1.1 ** 2 = 605,000 in 2029.
-    assert medicareEngine.get_irmaa_level(605_000, 1, True, config, run_context=run_context, path_context=path_context) == 4
-    assert medicareEngine.get_irmaa_level(605_000.01, 1, True, config, run_context=run_context, path_context=path_context) == 5
+    assert medicareEngine.get_irmaa_level(604_999.99, 1, True, config, run_context=run_context, path_context=path_context) == 4
+    assert medicareEngine.get_irmaa_level(605_000, 1, True, config, run_context=run_context, path_context=path_context) == 5
 
 
 @pytest.mark.parametrize("single,top", [(True, 500_000), (False, 750_000)])
@@ -156,8 +157,7 @@ def test_highest_irmaa_tier_applies_above_top_threshold(single, top):
     assert medicareEngine.get_irmaa_level(top + 0.01, 0, single, config, run_context=run_context, path_context=path_context) == 5
 
 
-@pytest.mark.xfail(strict=True, reason="Known approximation: the engine treats the highest threshold as the inclusive upper "
-                                       "bound of level 4, whereas CMS applies the highest tier at or above it.")
+# CMS applies the highest tier at or above the top threshold, unlike the lower tiers, which include their upper bound.
 @pytest.mark.parametrize("single,top", [(True, 500_000), (False, 750_000)])
 def test_statutory_highest_irmaa_tier_includes_top_threshold(single, top):
     path_context = PathContext()

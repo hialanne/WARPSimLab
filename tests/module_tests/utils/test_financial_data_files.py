@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from src.warpsimlab.sim.engines import medicareEngine, taxEngine, withdrawalEngine
+from src.warpsimlab.sim.engines import medicareEngine, taxEngine, taxFedEngine, taxStateEngine, withdrawalEngine
 from src.warpsimlab.sim.simulation import run_pipeline
 from src.warpsimlab.utils import io_utils
 from tests.architectural_helpers import make_execution_case
@@ -277,30 +277,68 @@ def test_cached_loaders_parse_each_file_once_and_reuse_one_dataset(loader):
 
 def test_engines_share_the_cached_datasets():
     federal = io_utils.load_federal_tax_data()
-    # Tax and withdrawal engines read one federal dataset, so tax year and QCD limit cannot diverge.
-    assert taxEngine._federal_tax_data is federal
+    # Federal tax and withdrawal engines read one federal dataset, so tax year and QCD limit cannot diverge.
+    assert taxFedEngine._federal_tax_data is federal
     assert withdrawalEngine._federal_tax_data is federal
     assert medicareEngine._medicare_data is io_utils.load_medicare_data()
-    assert taxEngine.STATE_TAX_RULES is io_utils.load_state_tax_data()["state_tax_rules"]
+    assert taxStateEngine.STATE_TAX_RULES is io_utils.load_state_tax_data()["state_tax_rules"]
+
+
+# Federal and state tax parameters, each owned by exactly one tax module.
+FEDERAL_TAX_PARAMETERS = ("_federal_tax_data", "TAX_BASE_YEAR", "SOCIAL_SECURITY_EMPLOYEE_RATE", "SOCIAL_SECURITY_WAGE_BASE",
+                          "MEDICARE_EMPLOYEE_RATE", "ADDITIONAL_MEDICARE_RATE", "ADDITIONAL_MEDICARE_SINGLE_THRESHOLD",
+                          "ADDITIONAL_MEDICARE_MFJ_THRESHOLD", "FEDERAL_ORDINARY_TAX_TABLES", "FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES")
+
+
+def test_each_tax_parameter_has_a_single_owning_module():
+    # A copy held by another tax module could diverge from the owner when parameters are replaced (for example by the
+    # legacy reference pin), so the coordinator reads federal and state data only through the owning modules.
+    for name in FEDERAL_TAX_PARAMETERS:
+        assert hasattr(taxFedEngine, name), name
+        assert not hasattr(taxEngine, name), name
+        assert not hasattr(taxStateEngine, name), name
+    assert not hasattr(taxEngine, "STATE_TAX_RULES")
+    assert not hasattr(taxFedEngine, "STATE_TAX_RULES")
+
+
+def raw_brackets(pairs):
+    """Raw [upper, rate] pairs as engine (upper, rate) tuples, with a null upper bound as unbounded."""
+    brackets = []
+    for upper, rate in pairs:
+        if upper is None:
+            upper = inf
+        brackets.append((upper, rate))
+    return brackets
 
 
 def test_engine_parameters_match_the_raw_datasets():
     federal = read_raw("us_federal_tax.json")
     payroll = federal["payroll"]
-    assert taxEngine.TAX_BASE_YEAR == withdrawalEngine.QCD_BASE_YEAR == federal["metadata"]["tax_year"] == 2027
-    assert taxEngine.SOCIAL_SECURITY_WAGE_BASE == payroll["social_security_wage_base"]
-    assert taxEngine.SOCIAL_SECURITY_EMPLOYEE_RATE == payroll["social_security_employee_rate"]
-    assert taxEngine.MEDICARE_EMPLOYEE_RATE == payroll["medicare_employee_rate"]
-    assert taxEngine.ADDITIONAL_MEDICARE_RATE == payroll["additional_medicare_rate"]
-    assert taxEngine.ADDITIONAL_MEDICARE_SINGLE_THRESHOLD == payroll["additional_medicare_thresholds"]["Single"]
-    assert taxEngine.ADDITIONAL_MEDICARE_MFJ_THRESHOLD == payroll["additional_medicare_thresholds"]["Other"]
-    assert set(taxEngine.FEDERAL_ORDINARY_TAX_TABLES) == set(taxEngine.FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES) == FILING_STATUSES
+    assert taxFedEngine.TAX_BASE_YEAR == withdrawalEngine.QCD_BASE_YEAR == federal["metadata"]["tax_year"] == 2027
+    assert taxFedEngine.SOCIAL_SECURITY_WAGE_BASE == payroll["social_security_wage_base"]
+    assert taxFedEngine.SOCIAL_SECURITY_EMPLOYEE_RATE == payroll["social_security_employee_rate"]
+    assert taxFedEngine.MEDICARE_EMPLOYEE_RATE == payroll["medicare_employee_rate"]
+    assert taxFedEngine.ADDITIONAL_MEDICARE_RATE == payroll["additional_medicare_rate"]
+    assert taxFedEngine.ADDITIONAL_MEDICARE_SINGLE_THRESHOLD == payroll["additional_medicare_thresholds"]["Single"]
+    assert taxFedEngine.ADDITIONAL_MEDICARE_MFJ_THRESHOLD == payroll["additional_medicare_thresholds"]["Other"]
+    assert set(taxFedEngine.FEDERAL_ORDINARY_TAX_TABLES) == set(taxFedEngine.FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES) == FILING_STATUSES
     for status in FILING_STATUSES:
         deduction = federal["ordinary_income"][status]["standard_deduction"]
-        assert taxEngine.FEDERAL_ORDINARY_TAX_TABLES[status][0] == deduction
+        assert taxFedEngine.FEDERAL_ORDINARY_TAX_TABLES[status][0] == deduction
         # Qualified dividend stacking uses the ordinary standard deduction.
-        assert taxEngine.FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES[status][0] == deduction
-        assert taxEngine.FEDERAL_ORDINARY_TAX_TABLES[status][1][-1] == (inf, 0.37)
+        assert taxFedEngine.FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES[status][0] == deduction
+        assert taxFedEngine.FEDERAL_ORDINARY_TAX_TABLES[status][1][-1] == (inf, 0.37)
+        assert list(taxFedEngine.FEDERAL_ORDINARY_TAX_TABLES[status][1]) == raw_brackets(federal["ordinary_income"][status]["brackets"])
+        assert list(taxFedEngine.FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES[status][1]) == raw_brackets(federal["qualified_dividends_ltcg"][status]["brackets"])
+    state = read_raw("us_state_tax.json")["state_tax_rules"]
+    assert taxStateEngine.STATE_TAX_RULES.keys() == state.keys()
+    for code, rules in state.items():
+        assert taxStateEngine.STATE_TAX_RULES[code]["type"] == rules["type"], code
+        if rules["type"] == "flat":
+            assert taxStateEngine.STATE_TAX_RULES[code]["rate"] == rules["rate"], code
+        if rules["type"] == "progressive":
+            for status in FILING_STATUSES:
+                assert taxStateEngine.STATE_TAX_RULES[code]["brackets"][status] == raw_brackets(rules["brackets"][status]), (code, status)
     assert withdrawalEngine.QCD_ANNUAL_LIMIT == federal["qcd"]["annual_limit"]
     medicare = read_raw("us_medicare.json")
     assert medicareEngine.IRMAA_BASE_YEAR == medicare["metadata"]["tax_year"] == 2027

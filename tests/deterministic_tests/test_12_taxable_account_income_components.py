@@ -6,14 +6,9 @@ import numpy as np
 import pytest
 from types import SimpleNamespace
 
-from src.warpsimlab.sim.engines import monteCarloEngine
+from src.warpsimlab.sim.engines import monteCarloEngine, taxEngine
 from src.warpsimlab.sim.run_sim_core import simulate_yearly_portfolios
 from tests.architectural_helpers import make_market_period_selection, make_simulation
-
-try:
-    from src.warpsimlab.sim.engine import taxEngine
-except ImportError:
-    from src.warpsimlab.sim.engines import taxEngine
 
 
 class FlatExpenses:

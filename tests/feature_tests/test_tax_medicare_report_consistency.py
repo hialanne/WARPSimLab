@@ -14,14 +14,15 @@ from src.warpsimlab.sim.simulation import run_pipeline
 from tests.architectural_helpers import make_person, make_portfolio, make_simulation
 
 
-# Annual surcharge per person: 12 * (209.40 * Part B multiplier + Part D amount).
+# Annual surcharge per person: 12 * (209.40 * Part B multiplier + Part D amount). As published by CMS, the highest tier
+# starts at the top threshold, so tier 4 ends below it.
 PUBLISHED_2027_REFERENCE = [
     ("No IRMAA", "Up to $112,000", "Up to $224,000", 0.0),
     ("Tier 1", "Over $112,000 to $141,000", "Over $224,000 to $282,000", 1_189.92),
     ("Tier 2", "Over $141,000 to $177,000", "Over $282,000 to $354,000", 2_989.20),
     ("Tier 3", "Over $177,000 to $212,000", "Over $354,000 to $424,000", 4_788.48),
-    ("Tier 4", "Over $212,000 to $500,000", "Over $424,000 to $750,000", 6_587.76),
-    ("Tier 5", "Over $500,000", "Over $750,000", 7_187.52),
+    ("Tier 4", "Over $212,000 and under $500,000", "Over $424,000 and under $750,000", 6_587.76),
+    ("Tier 5", "$500,000 or more", "$750,000 or more", 7_187.52),
 ]
 
 
