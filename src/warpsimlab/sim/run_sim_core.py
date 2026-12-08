@@ -951,6 +951,7 @@ def simulate_yearly_portfolios(
 
         stats = pstats.Stats(profiler)
         stats.sort_stats("cumulative").print_stats(40)
+        #stats.print_callees("apply_net_income_couple")
 
         #stats.print_callers("builtins.max")
         #stats.print_callers("'get' of 'dict' objects")

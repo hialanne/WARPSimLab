@@ -144,25 +144,32 @@ def test_emergency_pre_tax_draw_with_taxes_enabled_nominal():
 
     results = run_sim(cfg, husband, wife, expenses, husband_portfolio, wife_portfolio)
 
-    _, _, _, baseline_tax, _ = taxEngine.calculate_total_income_tax_split(40000.0, 0.0, year_cache, cfg, run_context=run_context)
+    def total_tax(ordinary_income):
+        return taxEngine.calculate_total_income_tax_split(ordinary_income, 0.0, year_cache, cfg, run_context=run_context)[3]
 
-    expected_emergency_pre_tax_used = 100_000.0 - 40_000.0 + baseline_tax - 20_000.0
+    baseline_tax = total_tax(40_000.0)
+    expense_draw = 100_000.0 - 40_000.0 + baseline_tax - 20_000.0
 
-    _, _, _, final_total_tax, _ = taxEngine.calculate_total_income_tax_split(
-        40_000.0 + expected_emergency_pre_tax_used,
-        0.0,
-        year_cache,
-        cfg, run_context=run_context)
+    # CF-01: the additional draw X funds the incremental tax on the whole emergency draw, including its own:
+    # X = T(40,000 + expense_draw + X) - T(40,000). Iterate the fixed point to well below a cent.
+    closure = 0.0
+    for _ in range(200):
+        closure = total_tax(40_000.0 + expense_draw + closure) - baseline_tax
+    assert closure == pytest.approx(total_tax(40_000.0 + expense_draw + closure) - baseline_tax, rel=0, abs=1e-6)
 
-    expected_delta = final_total_tax - baseline_tax
+    assert expense_draw > 0.0
+    assert closure > total_tax(40_000.0 + expense_draw) - baseline_tax
 
-    assert expected_emergency_pre_tax_used > 0.0
-    assert expected_delta > 0.0
-
-    assert row(results, "emergency_pre_tax_used") == pytest.approx(
-        [0.0, expected_emergency_pre_tax_used]
-    )
-    assert row(results, "final_tax_delta") == pytest.approx([0.0, expected_delta])
+    emergency = row(results, "emergency_pre_tax_used")[1]
+    # The solver closes within its 1.00 tolerance; the marginal rate here is below 50%, bounding the draw error by 2.00.
+    assert row(results, "emergency_pre_tax_used") == pytest.approx([0.0, expense_draw + closure], rel=0, abs=2.0)
+    # Taxes are reported on the actual draw, and the closure withdrawal pays them within the tolerance.
+    assert row(results, "final_tax_delta") == pytest.approx([0.0, total_tax(40_000.0 + emergency) - baseline_tax], rel=0, abs=1e-7)
+    assert row(results, "final_tax_delta")[1] == pytest.approx(emergency - expense_draw, rel=0, abs=1.0)
+    assert row(results, "final_tax_delta_deducted") == pytest.approx(row(results, "final_tax_delta"), rel=0, abs=1e-9)
+    assert row(results, "final_tax_delta_uncovered") == pytest.approx([0.0, 0.0], rel=0, abs=0.0)
+    assert row(results, "funding_gap") == pytest.approx([0.0, 0.0], rel=0, abs=0.0)
+    assert row(results, "pre_tax_assets")[1] == pytest.approx(100_000.0 - emergency, rel=0, abs=1e-7)
 
 
 def test_emergency_pre_tax_draw_with_taxes_enabled_real_mode_deflates_correctly():

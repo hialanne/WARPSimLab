@@ -465,13 +465,16 @@ def test_emergency_pre_tax_tax_delta_reconciles_income_tax_and_remaining_assets(
     # Independent 2027 single-filer arithmetic: 40k - 16,600 deduction,
     # first 12,800 at 10%, then 10,600 at 12% = 2,552.
     baseline_tax = 1_280.0 + 10_600.0 * 0.12
-    expected_emergency = 100_000.0 - 40_000.0 + baseline_tax - 20_000.0
-    # After the 42,552 emergency draw, ordinary income is 82,552; taxable income 65,952 spans
-    # 10% (12,800), 12% (39,225 to 52,025) and 22% (13,927) bands.
-    assert expected_emergency == pytest.approx(42_552.0)
-    final_tax = 1_280.0 + 39_225.0 * 0.12 + 13_927.0 * 0.22
-    assert final_tax == pytest.approx(9_050.94)
+    expense_draw = 100_000.0 - 40_000.0 + baseline_tax - 20_000.0
+    assert expense_draw == pytest.approx(42_552.0)
+    # CF-01 closure X funds the incremental tax including its own: X = T(82,552 + X) - 2,552. Ordinary income
+    # stays in the 22% band (68,625 to 125,725 before the deduction), where T(o) = 5,987 + 0.22 * (o - 68,625).
+    closure = (1_280.0 + 39_225.0 * 0.12 + (40_000.0 + expense_draw - 68_625.0) * 0.22 - baseline_tax) / (1.0 - 0.22)
+    assert closure == pytest.approx(8_331.97, abs=0.01)
+    emergency = expense_draw + closure
+    final_tax = 1_280.0 + 39_225.0 * 0.12 + (40_000.0 + emergency - 68_625.0) * 0.22
     expected_delta = final_tax - baseline_tax
+    assert expected_delta == pytest.approx(closure)
 
     results = run_one_year(
         monkeypatch,
@@ -481,15 +484,16 @@ def test_emergency_pre_tax_tax_delta_reconciles_income_tax_and_remaining_assets(
         config=config,
     )
 
-    assert results["emergency_pre_tax_used"][0, 1] == pytest.approx(expected_emergency)
-    assert results["final_tax_delta"][0, 1] == pytest.approx(expected_delta)
-    assert results["final_tax_delta_deducted"][0, 1] == pytest.approx(0.0)
-    assert results["final_tax_delta_uncovered"][0, 1] == pytest.approx(expected_delta)
-    assert results["taxes"][0, 1] == pytest.approx(final_tax)
-    assert results["pre_tax_assets"][0, 1] == pytest.approx(
-        100_000.0 - expected_emergency
-    )
-    assert results["post_tax_assets"][0, 1] == pytest.approx(0.0)
+    # A constant marginal rate is solved exactly by the geometric extrapolation.
+    assert results["emergency_pre_tax_used"][0, 1] == pytest.approx(emergency, rel=0, abs=1e-6)
+    assert results["final_tax_delta"][0, 1] == pytest.approx(expected_delta, rel=0, abs=1e-6)
+    assert results["final_tax_delta_deducted"][0, 1] == pytest.approx(expected_delta, rel=0, abs=1e-6)
+    assert results["final_tax_delta_uncovered"][0, 1] == 0.0
+    assert results["funding_gap"][0, 1] == 0.0
+    assert results["taxes"][0, 1] == pytest.approx(final_tax, rel=0, abs=1e-6)
+    assert results["cash_flow_shortfall"][0, 1] == pytest.approx(20_000.0 + emergency, rel=0, abs=1e-6)
+    assert results["pre_tax_assets"][0, 1] == pytest.approx(100_000.0 - emergency, rel=0, abs=1e-6)
+    assert results["post_tax_assets"][0, 1] == pytest.approx(0.0, rel=0, abs=1e-6)
     assert results["final_tax_delta"][0, 1] == pytest.approx(
         results["final_tax_delta_deducted"][0, 1]
         + results["final_tax_delta_uncovered"][0, 1]

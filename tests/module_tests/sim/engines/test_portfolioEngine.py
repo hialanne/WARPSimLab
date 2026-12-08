@@ -816,3 +816,146 @@ def test_apply_pre_tax_contribution_nonpositive_amount_no_change():
     assert ps.eq_pre == pytest.approx(60.0)
     assert ps.bd_pre == pytest.approx(30.0)
     assert ps.cs_pre == pytest.approx(10.0)
+
+
+# -------------------------
+# Household net income (4.7.0 simplified apply_net_income_couple)
+# -------------------------
+
+COMPONENTS = ("eq_post", "bd_post", "cs_post", "eq_pre", "bd_pre", "cs_pre", "eq_roth", "bd_roth", "cs_roth",
+              "hsa_eq", "hsa_bd", "hsa_cs", "re_post")
+USED_KEYS = ("post_tax_used", "pre_tax_used", "roth_used", "hsa_used", "real_estate_used")
+
+
+def household_pair():
+    # Household classes: post 40, pre 20, Roth 40, HSA 40, real estate 150 (the wife holds the larger property).
+    h = DummyPortfolioState(eq_pre=12, bd_pre=6, cs_pre=2, eq_post=6, bd_post=3, cs_post=1, eq_roth=15, bd_roth=9, cs_roth=6,
+                            hsa_eq=20, hsa_bd=12, hsa_cs=8, re_post=50)
+    w = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=10, bd_post=0, cs_post=20, eq_roth=0, bd_roth=0, cs_roth=10,
+                            re_post=100)
+    return h, w
+
+
+def components(port):
+    values = []
+    for name in COMPONENTS:
+        values.append(getattr(port, name))
+    return values
+
+
+def test_apply_net_income_couple_withdraws_one_household_ratio_from_every_component():
+    h = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=60, bd_post=30, cs_post=10)
+    w = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=100, bd_post=200, cs_post=0)
+
+    result = pe.apply_net_income_couple(h, w, net_cash=-200)
+
+    # 200 / 400 of household post-tax: each person gives up half, in proportion to their unequal balances.
+    assert result["post_tax_used"] == pytest.approx(200.0)
+    assert (h.eq_post, h.bd_post, h.cs_post) == pytest.approx((30.0, 15.0, 5.0))
+    assert (w.eq_post, w.bd_post, w.cs_post) == pytest.approx((50.0, 100.0, 0.0))
+    assert h.total_value_post == pytest.approx(50.0)
+    assert w.total_value_post == pytest.approx(150.0)
+
+
+def test_apply_net_income_couple_leaves_an_empty_individual_account_empty():
+    h = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=0, bd_post=0, cs_post=0)
+    w = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=40, bd_post=60, cs_post=0)
+
+    result = pe.apply_net_income_couple(h, w, net_cash=-25)
+
+    assert result["post_tax_used"] == pytest.approx(25.0)
+    assert components(h) == [0.0] * len(COMPONENTS)
+    assert (w.eq_post, w.bd_post) == pytest.approx((30.0, 45.0))
+
+
+@pytest.mark.parametrize("deficit,used,uncovered", [
+    (25, (25, 0, 0, 0, 0), 0),
+    (40, (40, 0, 0, 0, 0), 0),
+    (50, (40, 10, 0, 0, 0), 0),
+    (60, (40, 20, 0, 0, 0), 0),
+    (100, (40, 20, 40, 0, 0), 0),
+    (130, (40, 20, 40, 30, 0), 0),
+    (200, (40, 20, 40, 40, 60), 0),
+    (290, (40, 20, 40, 40, 150), 0),
+    (300, (40, 20, 40, 40, 150), 10),
+], ids=["post-partial", "post-exact", "into-pre", "pre-exact", "roth-exact", "into-hsa", "into-real-estate",
+        "all-exact", "uncovered"])
+def test_apply_net_income_couple_follows_withdrawal_order_and_conserves_assets(deficit, used, uncovered):
+    h, w = household_pair()
+    before = sum(components(h)) + sum(components(w))
+
+    result = pe.apply_net_income_couple(h, w, net_cash=-deficit)
+
+    actual_used = []
+    for key in USED_KEYS:
+        actual_used.append(result[key])
+    assert actual_used == pytest.approx(list(used), rel=0, abs=1e-12)
+    assert result["uncovered"] == pytest.approx(uncovered, rel=0, abs=1e-12)
+    # Withdrawn plus uncovered is the deficit, and assets fall by exactly the withdrawn amount.
+    assert sum(actual_used) + result["uncovered"] == pytest.approx(deficit, rel=0, abs=1e-12)
+    assert sum(components(h)) + sum(components(w)) == pytest.approx(before - sum(actual_used), rel=0, abs=1e-12)
+    for value in components(h) + components(w):
+        assert value >= 0.0
+
+
+def test_apply_net_income_couple_exhausts_a_whole_class_exactly_and_touches_no_later_class():
+    h, w = household_pair()
+
+    pe.apply_net_income_couple(h, w, net_cash=-60)
+
+    # Post-tax and pre-tax are exactly zero, not floating residue; Roth, HSA and real estate are untouched.
+    assert (h.eq_post, h.bd_post, h.cs_post, w.eq_post, w.cs_post) == (0.0, 0.0, 0.0, 0.0, 0.0)
+    assert (h.eq_pre, h.bd_pre, h.cs_pre) == (0.0, 0.0, 0.0)
+    assert (h.total_value_roth, w.total_value_roth, h.total_value_hsa) == (30.0, 10.0, 40.0)
+    assert (h.re_post, w.re_post) == (50.0, 100.0)
+
+
+@pytest.mark.parametrize("deficit,h_estate,w_estate", [(200, 50, 40), (270, 20, 0), (290, 0, 0)])
+def test_apply_net_income_couple_draws_the_larger_real_estate_balance_first(deficit, h_estate, w_estate):
+    h, w = household_pair()
+
+    result = pe.apply_net_income_couple(h, w, net_cash=-deficit)
+
+    assert result["real_estate_used"] == pytest.approx(150 - h_estate - w_estate)
+    assert (h.re_post, w.re_post) == pytest.approx((h_estate, w_estate))
+
+
+def test_apply_net_income_couple_without_real_estate_reports_the_remaining_deficit_as_uncovered():
+    h = DummyPortfolioState(eq_pre=5, bd_pre=0, cs_pre=0, eq_post=5, bd_post=0, cs_post=0)
+    w = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=0, bd_post=0, cs_post=0, hsa_cs=5)
+
+    result = pe.apply_net_income_couple(h, w, net_cash=-40)
+
+    assert (result["post_tax_used"], result["pre_tax_used"], result["hsa_used"]) == pytest.approx((5.0, 5.0, 5.0))
+    assert result["real_estate_used"] == 0.0
+    assert result["uncovered"] == pytest.approx(25.0)
+    assert (h.re_post, w.re_post) == (0.0, 0.0)
+
+
+@pytest.mark.parametrize("net_cash", [0.0, 30.0])
+def test_apply_net_income_couple_splits_deposits_equally_into_each_post_tax_allocation(net_cash):
+    h = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=30, bd_post=10, cs_post=0)
+    w = DummyPortfolioState(eq_pre=7, bd_pre=0, cs_pre=0, eq_post=0, bd_post=0, cs_post=0)
+
+    result = pe.apply_net_income_couple(h, w, net_cash=net_cash)
+
+    for key in USED_KEYS + ("uncovered",):
+        assert result[key] == 0.0
+    # Half each: the husband keeps his 75/25 allocation; the empty wife account receives cash.
+    assert (h.eq_post, h.bd_post, h.cs_post) == pytest.approx((30 + net_cash * 0.375, 10 + net_cash * 0.125, 0.0))
+    assert (w.eq_post, w.bd_post, w.cs_post) == pytest.approx((0.0, 0.0, net_cash * 0.5))
+    assert w.eq_pre == 7
+
+
+@pytest.mark.parametrize("net_cash", [-15.0, -40.0, -95.0, -130.0, -265.0, -400.0])
+def test_apply_net_income_couple_with_an_empty_second_portfolio_matches_single(net_cash):
+    single = household_pair()[0]
+    couple, empty = household_pair()[0], DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=0, bd_post=0, cs_post=0)
+
+    single_result = pe.apply_net_income_single(single, net_cash)
+    couple_result = pe.apply_net_income_couple(couple, empty, net_cash)
+
+    for key in USED_KEYS + ("uncovered",):
+        assert couple_result[key] == pytest.approx(single_result[key], rel=1e-12, abs=1e-12), key
+    assert components(couple) == pytest.approx(components(single), rel=1e-12, abs=1e-12)
+    assert components(empty) == [0.0] * len(COMPONENTS)

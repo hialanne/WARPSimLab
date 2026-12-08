@@ -233,66 +233,184 @@ def test_expense_year_withdraws_each_rmd_once(mod, monkeypatch):
     assert result.rmd_w == pytest.approx(7.0)
 
 
-def test_expense_year_emergency_pre_tax_draw_recomputes_tax_and_is_reported(mod, monkeypatch):
-    path_context = PathContext()
-    _patch_common(monkeypatch, mod)
+def _funding_portfolio(post=0.0, pre=0.0, roth=0.0, hsa=0.0, real_estate=0.0):
+    return SimpleNamespace(total_value_post=post, total_value_pre=pre, total_value_roth=roth, total_value_hsa=hsa,
+                           re_post=real_estate)
 
-    monkeypatch.setattr(
-        mod.expenseEngine,
-        "calculate_expense_breakdown",
-        lambda *a, **k: {"total": 120.0, "hsa_eligible": 0.0, "non_hsa": 120.0},
-    )
-    monkeypatch.setattr(
-        mod.portfolioEngine,
-        "apply_net_income_single",
-        lambda *a, **k: {
-            "post_tax_used": 5.0,
-            "pre_tax_used": 25.0,
-            "roth_used": 0.0,
-            "hsa_used": 0.0,
-            "real_estate_used": 0.0,
-            "uncovered": 0.0,
-        },
-    )
 
+def _patch_closure(monkeypatch, mod, *, pre_available, closure_draw=None, second_person_enabled=False, payroll=0.0):
+    """Expense 120,000 against 100,000 income; the first deficit uses 5,000 post-tax and 25,000 pre-tax.
+
+    Income tax is 10,000 + 20% of ordinary income above 100,000. Later deficits (the CF-01 closure) draw pre-tax
+    up to pre_available, or closure_draw(amount) when given. Returns the recorded tax and net cash calls.
+    """
     tax_calls = []
+    net_cash_calls = []
+    monkeypatch.setattr(mod.incomeEngine, "calculate_income_breakdown", lambda *a, **k: _income(100_000.0, 100_000.0))
+    monkeypatch.setattr(mod.expenseEngine, "calculate_expense_breakdown",
+                        lambda *a, **k: {"total": 120_000.0, "hsa_eligible": 0.0, "non_hsa": 120_000.0})
+    monkeypatch.setattr(mod.taxEngine, "calculate_employee_payroll_tax_split", lambda **k: (0.0, 0.0, 0.0, payroll))
 
     def tax_split(**kwargs):
         tax_calls.append(kwargs["ordinary_income"])
-        if len(tax_calls) == 1:
-            return 10.0, 0.0, 0.0, 10.0, 0.22
-        return 16.0, 0.0, 0.0, 16.0, 0.22
+        tax = 10_000.0 + 0.2 * max(kwargs["ordinary_income"] - 100_000.0, 0.0)
+        return tax, 0.0, 0.0, tax, 0.2
+
+    def net_income(*args):
+        net_cash = args[-1]
+        net_cash_calls.append(net_cash)
+        draw = {"post_tax_used": 0.0, "pre_tax_used": 0.0, "roth_used": 0.0, "hsa_used": 0.0, "real_estate_used": 0.0,
+                "uncovered": 0.0}
+        if len(net_cash_calls) == 1:
+            draw.update(post_tax_used=5_000.0, pre_tax_used=25_000.0)
+        elif net_cash < 0.0 and closure_draw is not None:
+            draw.update(closure_draw(-net_cash))
+        elif net_cash < 0.0:
+            draw["pre_tax_used"] = min(-net_cash, pre_available)
+            draw["uncovered"] = -net_cash - draw["pre_tax_used"]
+        return draw
 
     monkeypatch.setattr(mod.taxEngine, "calculate_total_income_tax_split", tax_split)
-    monkeypatch.setattr(mod.portfolioEngine, "deduct_post_tax_amount", lambda *a, **k: 6.0)
+    if second_person_enabled:
+        monkeypatch.setattr(mod.portfolioEngine, "apply_net_income_couple", net_income)
+        monkeypatch.setattr(mod.portfolioEngine, "apply_net_income_single", None)
+    else:
+        monkeypatch.setattr(mod.portfolioEngine, "apply_net_income_single", net_income)
+        monkeypatch.setattr(mod.portfolioEngine, "apply_net_income_couple", None)
+    return tax_calls, net_cash_calls
 
+
+def _run_expense_year(mod, h_port, w_port=None, second_person_enabled=False):
     result = YearResult()
-    mod.simulate_expense_year(
-        _portfolio(),
-        _portfolio(),
-        SimpleNamespace(),
-        SimpleNamespace(),
-        SimpleNamespace(),
-        _sim_data(_config(), path_context),
-        1,
-        {"year": 1, "payroll_tax_result": None},
-        61,
-        0,
-        {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0},
-        False,
-        True,
-        False,
-        1.0,
-        _zero_irmaa(),
-        result)
+    mod.simulate_expense_year(h_port, w_port if w_port is not None else _funding_portfolio(), SimpleNamespace(), SimpleNamespace(),
+                              SimpleNamespace(), _sim_data(_config(), PathContext()), 1, {"year": 1, "payroll_tax_result": None},
+                              61, 61, {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0}, second_person_enabled, True,
+                              second_person_enabled, 1.0, _zero_irmaa(), result)
+    return result
 
-    assert tax_calls == pytest.approx([100.0, 125.0])
-    assert result.emergency_pre_tax_used == pytest.approx(25.0)
-    assert result.pre_tax_withdrawal == pytest.approx(25.0)
-    assert result.cash_flow_shortfall == pytest.approx(30.0)
-    assert result.final_tax_delta == pytest.approx(6.0)
-    assert result.final_tax_delta_deducted == pytest.approx(6.0)
-    assert result.gross_income == pytest.approx(125.0)
+
+@pytest.mark.parametrize("payroll", [0.0, 500.0])
+def test_expense_year_funds_incremental_tax_with_one_grossed_up_closure_withdrawal(mod, monkeypatch, payroll):
+    # The 25,000 draw adds 5,000 of tax. The closure W = 5,000 + 0.2 * W = 6,250 is found by geometric
+    # extrapolation and withdrawn once. Payroll tax is outside the closure and leaves the delta unchanged.
+    _patch_common(monkeypatch, mod)
+    tax_calls, net_cash_calls = _patch_closure(monkeypatch, mod, pre_available=75_000.0, payroll=payroll)
+    result = _run_expense_year(mod, _funding_portfolio(pre=75_000.0))
+    assert tax_calls == pytest.approx([100_000.0, 125_000.0, 130_000.0, 131_250.0])
+    assert net_cash_calls[1:] == pytest.approx([-6_250.0])
+    assert result.emergency_pre_tax_used == pytest.approx(31_250.0)
+    assert result.pre_tax_withdrawal == pytest.approx(31_250.0)
+    assert result.cash_flow_shortfall == pytest.approx(36_250.0)
+    assert result.total_tax == pytest.approx(16_250.0 + payroll)
+    assert result.final_tax_delta == pytest.approx(6_250.0)
+    assert result.final_tax_delta_deducted == pytest.approx(6_250.0)
+    assert result.final_tax_delta_uncovered == 0.0
+    assert result.funding_gap == 0.0
+    assert result.uncovered_expense == 0.0
+    assert result.gross_income == pytest.approx(131_250.0)
+    assert result.magi == pytest.approx(131_250.0)
+
+
+def test_expense_year_closure_withdraws_from_both_people_through_the_household_policy(mod, monkeypatch):
+    _patch_common(monkeypatch, mod)
+    tax_calls, net_cash_calls = _patch_closure(monkeypatch, mod, pre_available=75_000.0, second_person_enabled=True)
+    # Household balances, not one person's, bound the closure: neither portfolio alone holds 6,250.
+    result = _run_expense_year(mod, _funding_portfolio(pre=3_000.0), _funding_portfolio(pre=4_000.0), True)
+    assert net_cash_calls[1:] == pytest.approx([-6_250.0])
+    assert result.final_tax_delta_deducted == pytest.approx(6_250.0)
+    assert result.final_tax_delta_uncovered == 0.0
+
+
+def test_expense_year_insufficient_assets_report_only_the_unpaid_tax(mod, monkeypatch):
+    # Only 2,000 of pre-tax remains: it adds 400 of tax, so 5,400 - 2,000 = 3,400 stays unpaid.
+    _patch_common(monkeypatch, mod)
+    tax_calls, net_cash_calls = _patch_closure(monkeypatch, mod, pre_available=2_000.0)
+    result = _run_expense_year(mod, _funding_portfolio(pre=2_000.0))
+    assert net_cash_calls[1:] == pytest.approx([-2_000.0])
+    assert result.emergency_pre_tax_used == pytest.approx(27_000.0)
+    assert result.cash_flow_shortfall == pytest.approx(32_000.0)
+    assert result.final_tax_delta == pytest.approx(5_400.0)
+    assert result.final_tax_delta_deducted == pytest.approx(2_000.0)
+    assert result.final_tax_delta_uncovered == pytest.approx(3_400.0)
+    # Counted once: no uncovered expense, so the funding gap is exactly the unpaid tax.
+    assert result.uncovered_expense == 0.0
+    assert result.funding_gap == pytest.approx(3_400.0)
+
+
+def test_expense_year_reports_a_genuine_tax_shortfall_below_the_convergence_tolerance(mod, monkeypatch):
+    # Pre-tax of 6,249.50 is 0.50 short of the 6,250 closure: it adds 1,249.90 of tax, so 0.40 stays unpaid. Genuine
+    # exhaustion is reported even though 0.40 is inside the $1.00 convergence tolerance.
+    _patch_common(monkeypatch, mod)
+    tax_calls, net_cash_calls = _patch_closure(monkeypatch, mod, pre_available=6_249.5)
+    result = _run_expense_year(mod, _funding_portfolio(pre=6_249.5))
+    assert net_cash_calls[1:] == pytest.approx([-6_249.5], rel=0, abs=1e-9)
+    assert result.final_tax_delta == pytest.approx(6_249.9, rel=0, abs=1e-9)
+    assert result.final_tax_delta_deducted == pytest.approx(6_249.5, rel=0, abs=1e-9)
+    assert result.final_tax_delta_uncovered == pytest.approx(0.4, rel=0, abs=1e-9)
+    assert result.uncovered_expense == 0.0
+    assert result.funding_gap == pytest.approx(0.4, rel=0, abs=1e-9)
+
+
+def test_expense_year_completely_depleted_portfolio_leaves_entire_tax_delta_unfunded(mod, monkeypatch):
+    _patch_common(monkeypatch, mod)
+    tax_calls, net_cash_calls = _patch_closure(monkeypatch, mod, pre_available=0.0)
+    result = _run_expense_year(mod, _funding_portfolio())
+    assert net_cash_calls[1:] == []
+    assert tax_calls == pytest.approx([100_000.0, 125_000.0])
+    assert result.final_tax_delta == pytest.approx(5_000.0)
+    assert result.final_tax_delta_deducted == 0.0
+    assert result.final_tax_delta_uncovered == pytest.approx(5_000.0)
+    assert result.funding_gap == pytest.approx(5_000.0)
+    assert result.cash_flow_shortfall == pytest.approx(30_000.0)
+
+
+@pytest.mark.parametrize("pre_available,funded,uncovered", [(2_000.0, 0.0, 2_400.0), (5_875.0, 700.0, 0.0)])
+def test_expense_year_redirects_funded_roth_contributions_to_unpaid_tax(mod, monkeypatch, pre_available, funded, uncovered):
+    # A requested 1,000 contribution was reserved from cash. Unpaid tax of 3,400 consumes all of it; unpaid tax
+    # of 300 (5,000 + 0.2 * 5,875 - 5,875) leaves 700 to deposit.
+    _patch_common(monkeypatch, mod)
+    _patch_closure(monkeypatch, mod, pre_available=pre_available)
+    deposits = []
+    monkeypatch.setattr(mod.rothEngine, "prepare_requested_roth_flows", lambda **k: {"requested_contribution_total": 1_000.0})
+    monkeypatch.setattr(mod.rothEngine, "resolve_contribution_shortfall",
+                        lambda **k: {"funded_contributions": _funded(1_000.0), "remaining_uncovered": 0.0})
+    monkeypatch.setattr(mod.rothEngine, "resolve_funded_contributions", lambda requested_flows, funded_total: _funded(funded_total))
+
+    def deposit(**kwargs):
+        deposits.append(kwargs["funded_contributions"]["total"])
+        return {"total": kwargs["funded_contributions"]["total"]}
+
+    monkeypatch.setattr(mod.rothEngine, "deposit_funded_roth_contributions", deposit)
+    result = _run_expense_year(mod, _funding_portfolio(pre=pre_available))
+    assert result.funded_roth_contributions["total"] == pytest.approx(funded)
+    assert result.final_tax_delta_uncovered == pytest.approx(uncovered)
+    assert result.final_tax_delta_deducted == pytest.approx(result.final_tax_delta - uncovered)
+    assert result.funding_gap == pytest.approx(uncovered)
+    assert deposits == ([pytest.approx(funded)] if funded else [])
+
+
+def test_expense_year_reconciles_tax_with_the_actual_closure_withdrawal_and_returns_excess_cash(mod, monkeypatch):
+    # The portfolio fills the 6,250 request with 250 post-tax and 6,000 pre-tax, unlike the solver's prediction.
+    # Tax is recomputed on 6,000: the delta is 6,200, so 50 of excess cash is returned by a deposit.
+    _patch_common(monkeypatch, mod)
+    tax_calls, net_cash_calls = _patch_closure(monkeypatch, mod, pre_available=75_000.0,
+                                               closure_draw=lambda amount: {"post_tax_used": 250.0, "pre_tax_used": amount - 250.0})
+    result = _run_expense_year(mod, _funding_portfolio(pre=75_000.0))
+    assert tax_calls[-1] == pytest.approx(131_000.0)
+    assert net_cash_calls[1:] == pytest.approx([-6_250.0, 50.0])
+    assert result.final_tax_delta == pytest.approx(6_200.0)
+    assert result.final_tax_delta_deducted == pytest.approx(6_200.0)
+    assert result.final_tax_delta_uncovered == 0.0
+    assert result.emergency_pre_tax_used == pytest.approx(31_000.0)
+    assert result.cash_flow_shortfall == pytest.approx(36_200.0)
+
+
+def test_expense_year_unpaid_tax_despite_predicted_assets_is_an_internal_error(mod, monkeypatch, diagnostic_home):
+    # The solver predicts 75,000 available, but the portfolio supplies only 3,000 without reporting a shortfall.
+    _patch_common(monkeypatch, mod)
+    _patch_closure(monkeypatch, mod, pre_available=75_000.0, closure_draw=lambda amount: {"pre_tax_used": 3_000.0})
+    with pytest.raises(RuntimeError, match="left unpaid taxes despite available assets"):
+        _run_expense_year(mod, _funding_portfolio(pre=75_000.0))
 
 
 def test_expense_year_distinguishes_qualified_and_taxable_hsa_withdrawals(mod, monkeypatch):

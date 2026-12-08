@@ -81,16 +81,6 @@ def _sim_data(cfg, path_context, **run_values):
     return SimData(cfg, run_context, path_context)
 
 
-def _zero_tax_funding():
-    return {
-        "total": 0.0,
-        "pre_tax": 0.0,
-        "roth": 0.0,
-        "hsa": 0.0,
-        "by_person": {"husband": 0.0, "wife": 0.0},
-    }
-
-
 def _zero_irmaa():
     return {
         "husband": 0.0,
@@ -162,11 +152,6 @@ def _patch_common(monkeypatch, mod):
             "lower_threshold": 0.0,
             "upper_threshold": 0.0,
         },
-    )
-    monkeypatch.setattr(
-        mod.withdrawalEngine,
-        "fund_tax_cash_shortfall",
-        lambda *a, **k: _zero_tax_funding(),
     )
     monkeypatch.setattr(
         mod.rothEngine,
@@ -409,18 +394,8 @@ def test_withdrawal_year_redirects_roth_contribution_cash_to_taxes_first(mod, mo
         lambda **k: (10.0, 0.0, 0.0, 10.0, 0.0),
     )
 
-    seen_funding = {}
-
-    def fund_tax(h, w, tax, income, cfg):
-        seen_funding["tax"] = tax
-        seen_funding["income"] = income
-        return _zero_tax_funding()
-
-    monkeypatch.setattr(
-        mod.withdrawalEngine,
-        "fund_tax_cash_shortfall",
-        fund_tax,
-    )
+    closure_calls = []
+    monkeypatch.setattr(mod.withdrawalEngine, "_withdraw_cash_by_order", lambda h, w, amount, cfg: closure_calls.append(amount))
 
     result = YearResult()
     mod.simulate_withdrawal_year(
@@ -443,88 +418,182 @@ def test_withdrawal_year_redirects_roth_contribution_cash_to_taxes_first(mod, mo
     assert resolve_calls == pytest.approx([0.0, 10.0])
     assert result.funded_roth_contributions["total"] == pytest.approx(10.0)
     assert result.income["by_class"]["withdrawal"] == pytest.approx(10.0)
-    assert seen_funding == pytest.approx({"tax": 10.0, "income": 10.0})
+    # The 10.0 released from the contribution exactly pays the 10.0 tax: no CF-01 closure withdrawal is needed.
+    assert closure_calls == []
+    assert (result.final_tax_delta, result.final_tax_delta_uncovered, result.funding_gap) == (0.0, 0.0, 0.0)
 
 
-def test_withdrawal_year_tracks_tax_funding_separately_and_by_source(mod, monkeypatch):
-    path_context = PathContext()
-    _patch_common(monkeypatch, mod)
+def _funding_portfolio(post=0.0, pre=0.0, roth=0.0, hsa=0.0, real_estate=0.0):
+    return SimpleNamespace(total_value_post=post, total_value_pre=pre, total_value_roth=roth, total_value_hsa=hsa,
+                           re_post=real_estate)
 
-    monkeypatch.setattr(
-        mod.incomeEngine,
-        "calculate_income_breakdown",
-        lambda *a, **k: _income(20.0, 20.0),
-    )
 
+def _patch_closure(monkeypatch, mod, *, balances, by_person=None):
+    """20,000 of taxable pension cash against 30,000 + 25% of ordinary income above 20,000 of tax: a 10,000 shortfall.
+
+    The closure draws the household balances (post, pre, Roth, HSA) in order. by_person splits each draw between
+    husband and wife in fixed proportions. Returns the recorded tax and closure calls.
+    """
     tax_calls = []
+    closure_calls = []
+
+    def pension_income(*a, **k):
+        income = _income(20_000.0, 20_000.0)
+        income["by_class"]["pension"] = 20_000.0
+        return income
 
     def tax_split(**kwargs):
         tax_calls.append(kwargs["ordinary_income"])
-        if len(tax_calls) == 1:
-            return 30.0, 0.0, 0.0, 30.0, 0.22
-        return 35.0, 0.0, 0.0, 35.0, 0.22
+        tax = 30_000.0 + 0.25 * max(kwargs["ordinary_income"] - 20_000.0, 0.0)
+        return tax, 0.0, 0.0, tax, 0.25
 
+    def withdraw_by_order(h_port, w_port, amount, sim_config):
+        closure_calls.append(amount)
+        result = {"total": 0.0, "pre_tax": 0.0, "post_tax": 0.0, "roth": 0.0, "hsa": 0.0, "real_estate": 0.0, "uncovered": 0.0}
+        remaining = amount
+        for key, available in zip(("post_tax", "pre_tax", "roth", "hsa"), balances):
+            take = min(remaining, available)
+            result[key] = take
+            result["total"] += take
+            remaining -= take
+        result["uncovered"] = remaining
+        share = 1.0 if by_person is None else by_person
+        result["by_person"] = {"husband": result["total"] * share, "wife": result["total"] * (1.0 - share)}
+        return result
+
+    monkeypatch.setattr(mod.incomeEngine, "calculate_income_breakdown", pension_income)
+    no_contribution_cash = {"household": 0.0, "husband": 0.0, "wife": 0.0}
+    monkeypatch.setattr(mod.rothEngine, "separate_retirement_contribution_funding", lambda **k: no_contribution_cash)
+    monkeypatch.setattr(mod.withdrawalEngine, "calculate_retirement_withdrawal", lambda *a, **k: {
+        "total": 0.0, "rmd": 0.0, "pre_tax": 0.0, "post_tax": 0.0, "roth": 0.0, "hsa": 0.0, "uncovered": 0.0,
+        "by_person": {"husband": 0.0, "wife": 0.0}, "rmd_by_person": {"husband": 0.0, "wife": 0.0}})
     monkeypatch.setattr(mod.taxEngine, "calculate_total_income_tax_split", tax_split)
-    monkeypatch.setattr(
-        mod.rothEngine,
-        "separate_retirement_contribution_funding",
-        lambda **k: {"household": 0.0, "husband": 0.0, "wife": 0.0},
-    )
-    monkeypatch.setattr(
-        mod.withdrawalEngine,
-        "calculate_retirement_withdrawal",
-        lambda *a, **k: {
-            "total": 0.0,
-            "rmd": 0.0,
-            "pre_tax": 0.0,
-            "post_tax": 0.0,
-            "roth": 0.0,
-            "hsa": 0.0,
-            "uncovered": 0.0,
-            "by_person": {"husband": 0.0, "wife": 0.0},
-            "rmd_by_person": {"husband": 0.0, "wife": 0.0},
-        },
-    )
-    monkeypatch.setattr(
-        mod.withdrawalEngine,
-        "fund_tax_cash_shortfall",
-        lambda *a, **k: {
-            "total": 10.0,
-            "pre_tax": 6.0,
-            "roth": 2.0,
-            "hsa": 2.0,
-            "by_person": {"husband": 10.0, "wife": 0.0},
-        },
-    )
+    monkeypatch.setattr(mod.withdrawalEngine, "_withdraw_cash_by_order", withdraw_by_order)
+    return tax_calls, closure_calls
 
+
+def _run_withdrawal_year(mod, h_port, w_port=None, second_person_enabled=False):
     result = YearResult()
-    mod.simulate_withdrawal_year(
-        _portfolio(),
-        _portfolio(),
-        SimpleNamespace(),
-        SimpleNamespace(),
-        _sim_data(_config(), path_context),
-        1,
-        {"year": 1, "payroll_tax_result": None},
-        75,
-        0,
-        {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0},
-        False,
-        True,
-        False,
-        _zero_irmaa(),
-        result)
+    mod.simulate_withdrawal_year(h_port, w_port if w_port is not None else _funding_portfolio(), SimpleNamespace(),
+                                 SimpleNamespace(), _sim_data(_config(), PathContext()), 1, {"year": 1, "payroll_tax_result": None},
+                                 75, 75, {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0}, second_person_enabled, True,
+                                 second_person_enabled, _zero_irmaa(), result)
+    return result
 
-    assert tax_calls == pytest.approx([20.0, 28.0])
-    assert result.income["by_class"]["withdrawal"] == pytest.approx(0.0)
-    assert result.income["by_class"]["tax_funding_withdrawal"] == pytest.approx(10.0)
-    assert result.pre_tax_withdrawal == pytest.approx(6.0)
-    assert result.wd_roth == pytest.approx(2.0)
-    assert result.wd_hsa == pytest.approx(2.0)
-    assert result.taxable_hsa_withdrawal == pytest.approx(2.0)
-    assert result.final_tax_delta == pytest.approx(5.0)
-    assert result.final_tax_delta_deducted == pytest.approx(0.0)
-    assert result.final_tax_delta_uncovered == pytest.approx(5.0)
+
+def test_withdrawal_year_funds_tax_shortfall_from_pre_tax_then_roth_by_source(mod, monkeypatch):
+    # The first 10,000 trial is all pre-tax (2,500 of tax); extrapolating 25% overshoots into tax-free Roth, and
+    # the fixed point closes at 12,500: 10,000 pre-tax and 2,500 Roth.
+    _patch_common(monkeypatch, mod)
+    balances = (0.0, 10_000.0, 100_000.0, 0.0)
+    tax_calls, closure_calls = _patch_closure(monkeypatch, mod, balances=balances)
+    result = _run_withdrawal_year(mod, _funding_portfolio(*balances))
+    assert tax_calls == pytest.approx([20_000.0, 30_000.0])
+    assert closure_calls == pytest.approx([12_500.0])
+    assert result.income["by_class"]["withdrawal"] == 0.0
+    assert result.income["by_class"]["tax_funding_withdrawal"] == pytest.approx(12_500.0)
+    assert result.income["total"] == pytest.approx(32_500.0)
+    assert result.pre_tax_withdrawal == pytest.approx(10_000.0)
+    assert result.wd_roth == pytest.approx(2_500.0)
+    assert result.wd_hsa == 0.0
+    assert result.total_tax == pytest.approx(32_500.0)
+    assert result.final_tax_delta == pytest.approx(2_500.0)
+    assert result.final_tax_delta_deducted == pytest.approx(2_500.0)
+    assert result.final_tax_delta_uncovered == 0.0
+    assert result.funding_gap == 0.0
+    assert result.magi == pytest.approx(30_000.0)
+
+
+def test_withdrawal_year_funds_tax_shortfall_from_taxable_hsa(mod, monkeypatch):
+    # A constant 25% rate: 10,000 / 0.75 = 13,333.33, all taxable HSA.
+    _patch_common(monkeypatch, mod)
+    balances = (0.0, 0.0, 0.0, 100_000.0)
+    tax_calls, closure_calls = _patch_closure(monkeypatch, mod, balances=balances)
+    result = _run_withdrawal_year(mod, _funding_portfolio(*balances))
+    assert closure_calls == pytest.approx([40_000.0 / 3.0])
+    assert result.wd_hsa == pytest.approx(40_000.0 / 3.0)
+    assert result.taxable_hsa_withdrawal == pytest.approx(40_000.0 / 3.0)
+    assert result.final_tax_delta_deducted == pytest.approx(10_000.0 / 3.0)
+    assert result.final_tax_delta_uncovered == 0.0
+    assert result.funding_gap == 0.0
+    assert result.magi == pytest.approx(20_000.0 + 40_000.0 / 3.0)
+
+
+def test_withdrawal_year_insufficient_assets_count_unpaid_tax_once(mod, monkeypatch):
+    # All 4,000 of pre-tax is withdrawn and adds 1,000 of tax: 31,000 - 20,000 - 4,000 = 7,000 stays unpaid.
+    # The incremental tax report is capped at the 1,000 delta; the funding gap carries the full 7,000 once.
+    _patch_common(monkeypatch, mod)
+    balances = (0.0, 4_000.0, 0.0, 0.0)
+    tax_calls, closure_calls = _patch_closure(monkeypatch, mod, balances=balances)
+    result = _run_withdrawal_year(mod, _funding_portfolio(*balances))
+    assert closure_calls == pytest.approx([4_000.0])
+    assert result.income["by_class"]["tax_funding_withdrawal"] == pytest.approx(4_000.0)
+    assert result.final_tax_delta == pytest.approx(1_000.0)
+    assert result.final_tax_delta_uncovered == pytest.approx(1_000.0)
+    assert result.final_tax_delta_deducted == 0.0
+    assert result.uncovered_expense == 0.0
+    assert result.funding_gap == pytest.approx(7_000.0)
+
+
+def test_withdrawal_year_reports_a_genuine_tax_shortfall_below_the_convergence_tolerance(mod, monkeypatch):
+    # Pre-tax of 13,333.00 is 0.33 short of the 13,333.33 closure: its 3,333.25 of tax leaves 0.25 unpaid. Genuine
+    # exhaustion is reported even though 0.25 is inside the $1.00 convergence tolerance.
+    _patch_common(monkeypatch, mod)
+    balances = (0.0, 13_333.0, 0.0, 0.0)
+    tax_calls, closure_calls = _patch_closure(monkeypatch, mod, balances=balances)
+    result = _run_withdrawal_year(mod, _funding_portfolio(*balances))
+    assert closure_calls[-1] == 13_333.0
+    assert result.income["by_class"]["tax_funding_withdrawal"] == 13_333.0
+    assert result.final_tax_delta == pytest.approx(3_333.25, rel=0, abs=1e-9)
+    assert result.final_tax_delta_uncovered == pytest.approx(0.25, rel=0, abs=1e-9)
+    assert result.final_tax_delta_deducted == pytest.approx(3_333.0, rel=0, abs=1e-9)
+    assert result.funding_gap == pytest.approx(0.25, rel=0, abs=1e-9)
+
+
+def test_withdrawal_year_depleted_portfolio_reports_the_whole_tax_shortfall(mod, monkeypatch):
+    _patch_common(monkeypatch, mod)
+    tax_calls, closure_calls = _patch_closure(monkeypatch, mod, balances=(0.0, 0.0, 0.0, 0.0))
+    result = _run_withdrawal_year(mod, _funding_portfolio())
+    assert closure_calls == []
+    assert tax_calls == pytest.approx([20_000.0])
+    assert result.income["by_class"]["tax_funding_withdrawal"] == 0.0
+    assert (result.final_tax_delta, result.final_tax_delta_deducted, result.final_tax_delta_uncovered) == (0.0, 0.0, 0.0)
+    assert result.funding_gap == pytest.approx(10_000.0)
+
+
+def test_withdrawal_year_returns_excess_closure_cash_to_each_person_in_proportion(mod, monkeypatch):
+    # The solver predicts all-pre-tax funding of 13,333.33, but 1,000 of it comes from post-tax. Tax on the
+    # actual 12,333.33 pre-tax is 3,083.33, so 250 of excess cash returns 75% / 25% to husband and wife.
+    _patch_common(monkeypatch, mod)
+    tax_calls, closure_calls = _patch_closure(monkeypatch, mod, balances=(1_000.0, 100_000.0, 0.0, 0.0), by_person=0.75)
+    deposits = []
+    monkeypatch.setattr(mod.portfolioEngine, "apply_net_income_single", lambda port, amount: deposits.append((port, amount)))
+    h_port = _funding_portfolio(pre=100_000.0)
+    w_port = _funding_portfolio()
+    result = _run_withdrawal_year(mod, h_port, w_port, True)
+    assert closure_calls == pytest.approx([40_000.0 / 3.0])
+    assert tax_calls[-1] == pytest.approx(20_000.0 + 37_000.0 / 3.0)
+    assert [port for port, amount in deposits] == [h_port, w_port]
+    assert [amount for port, amount in deposits] == pytest.approx([187.5, 62.5])
+    assert result.income["by_class"]["tax_funding_withdrawal"] == pytest.approx(40_000.0 / 3.0 - 250.0)
+    assert result.income["by_person"]["husband"] == pytest.approx(20_000.0 + 10_000.0 - 187.5)
+    assert result.income["by_person"]["wife"] == pytest.approx(10_000.0 / 3.0 - 62.5)
+    assert result.final_tax_delta_deducted == pytest.approx(9_250.0 / 3.0)
+    assert result.final_tax_delta_uncovered == 0.0
+    assert result.funding_gap == 0.0
+
+
+def test_withdrawal_year_accepts_a_positive_residual_within_the_convergence_tolerance(mod, monkeypatch, diagnostic_home):
+    # Post 0, pre 6,000, Roth 2,000, then HSA. The first trial's 20% rate underestimates the 25% taxable rate, so
+    # fixed-point iteration approaches 12,666.67 from below and stops with a residual of about +0.49.
+    _patch_common(monkeypatch, mod)
+    balances = (0.0, 6_000.0, 2_000.0, 100_000.0)
+    tax_calls, closure_calls = _patch_closure(monkeypatch, mod, balances=balances)
+    result = _run_withdrawal_year(mod, _funding_portfolio(*balances))
+    assert closure_calls[0] == pytest.approx(38_000.0 / 3.0, rel=0, abs=1.0 / 0.75)
+    assert result.final_tax_delta_uncovered == 0.0
+    assert result.funding_gap == 0.0
+
 
 def test_withdrawal_year_applies_price_return_and_rebalances_both_people(mod, monkeypatch):
     path_context = PathContext()

@@ -115,15 +115,22 @@ def test_total_income_tax_split_materially_negative_inputs_raise_runtime_error(d
         split(ordinary, qualified, cfg)
 
 
-def test_total_income_tax_split_prepares_an_unprepared_run_context():
+def test_tax_preparation_entry_points_prepare_an_unprepared_run_context_for_the_tax_split():
+    # 4.7.0 performance change: calculate_total_income_tax_split no longer prepares the run context on every call.
+    # Run preparation, engine initialization and year-cache preparation each still prepare it, so every core
+    # caller (which obtains its year cache through them) receives a prepared context.
     cfg = make_config(calculate_state_taxes=True, state_of_residence="CO")
     prepared = RunContext()
     year_cache = init_year(cfg, 0, run_context=prepared)
+    assert (prepared.state_tax_enabled, prepared.state_tax_type, prepared.state_tax_rate) == (True, "flat", 0.044)
     fresh = RunContext(constant_inflation_rate=prepared.constant_inflation_rate)
-    result = taxEngine.calculate_total_income_tax_split(50_000.0, 0.0, year_cache, cfg, run_context=fresh)
+    unprepared_path = types.SimpleNamespace(tax_year_cache=[{}], inflation_factors=[1.0])
+    taxEngine.prepare_tax_year_cache(0, cfg, run_context=fresh, path_context=unprepared_path)
     assert fresh.tax_base_year_anchor_factor == prepared.tax_base_year_anchor_factor
     assert (fresh.state_tax_enabled, fresh.state_tax_type, fresh.state_tax_rate) == (True, "flat", 0.044)
+    result = taxEngine.calculate_total_income_tax_split(50_000.0, 0.0, year_cache, cfg, run_context=fresh)
     assert result == taxEngine.calculate_total_income_tax_split(50_000.0, 0.0, year_cache, cfg, run_context=prepared)
+    assert result[2] == pytest.approx(50_000.0 * 0.044)
 
 
 # -------------------------

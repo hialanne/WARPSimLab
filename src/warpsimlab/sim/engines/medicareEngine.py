@@ -123,13 +123,10 @@ def _get_top_threshold_factor(year, sim_config, run_context, path_context=None):
 
     return path_context.medicare_inflation_factors[year] / frozen_factor
 
-def calculate_modeled_agi(income, traditional_withdrawal, taxable_hsa_withdrawal, roth_conversion):
+def calculate_irmaa_magi(income, traditional_withdrawal, taxable_hsa_withdrawal, roth_conversion):
     """
-    Calculate planning-grade federal AGI from income components already modeled
-    by WARPSimLab.
-
-    This intentionally follows the simulator's existing federal tax treatment.
-    The standard deduction is not part of AGI and is not applied here.
+    Calculate modeled federal AGI plus tax-exempt interest.
+    The standard deduction is not applied to AGI.
     """
     by_class = income["by_class"]
 
@@ -149,17 +146,12 @@ def calculate_modeled_agi(income, traditional_withdrawal, taxable_hsa_withdrawal
     )
 
     if modeled_agi < 0.0:
-        return 0.0
+        modeled_agi = 0.0
 
-    return modeled_agi
+    tax_exempt_interest = float(income.get("tax_exempt_interest", 0.0))
+    if tax_exempt_interest < 0.0:
+        tax_exempt_interest = 0.0
 
-
-def calculate_irmaa_magi(income, traditional_withdrawal, taxable_hsa_withdrawal, roth_conversion):
-    modeled_agi = calculate_modeled_agi(
-        income, traditional_withdrawal, taxable_hsa_withdrawal, roth_conversion
-    )
-
-    tax_exempt_interest = max(0.0, float(income.get("tax_exempt_interest", 0.0)))
     return modeled_agi + tax_exempt_interest
 
 def get_irmaa_lookback_magi(year, sim_index, results, sim_config):

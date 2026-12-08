@@ -54,7 +54,7 @@ def test_next_rmd_uses_prior_year_balance_after_returns_and_fees(run_financial_c
     assert result["total_assets"][0, 2] == pytest.approx(pre_second + 2_058.21, rel=0, abs=1e-7)
 
 
-def test_qualified_hsa_then_all_account_types_reconcile_tax_and_unfunded_tax(run_financial_case):
+def test_qualified_hsa_then_all_account_types_then_real_estate_fund_spending_and_tax(run_financial_case):
     result = run_financial_case(
         husband=dict(age=70, retire_age=65),
         h_assets=dict(cash_post=10_000, cash_pre=20_000, cash_roth=30_000,
@@ -65,8 +65,9 @@ def test_qualified_hsa_then_all_account_types_reconcile_tax_and_unfunded_tax(run
     )
     # HSA pays 10k qualified first. Remaining 90k uses taxable 10k, deferred
     # 20k, Roth 30k, then taxable HSA 30k. Ordinary income = 50k; no payroll.
-    # The documented one-pass expense model reports the extra tax as uncovered
-    # when post-tax assets are empty, even with remaining real estate.
+    # CF-01: every financial account is now empty, so the closure funds the
+    # additional tax from real estate, the last withdrawal class. Real estate
+    # withdrawals are not taxable, so the tax does not grow.
     federal = 1_280 + (50_000 - 16_600 - 12_800) * .12
     state = 50_000 * .044
     assert result["hsa_qualified_withdrawals"][0, 1] == 10_000
@@ -79,10 +80,13 @@ def test_qualified_hsa_then_all_account_types_reconcile_tax_and_unfunded_tax(run
     assert result["state_income_tax"][0, 1] == pytest.approx(state, rel=0, abs=1e-7)
     for key in ("post_tax_assets", "pre_tax_assets", "roth_assets", "hsa_assets", "uncovered_expense", "payroll_tax"):
         assert result[key][0, 1] == 0, key
-    assert result["cash_flow_shortfall"][0, 1] == 90_000
-    assert result["funding_gap"][0, 1] == pytest.approx(federal + state, rel=0, abs=1e-7)
-    assert result["final_tax_delta_uncovered"][0, 1] == pytest.approx(federal + state, rel=0, abs=1e-7)
-    assert result["total_assets"][0, 1] == 50_000
+    assert result["cash_flow_shortfall"][0, 1] == pytest.approx(90_000 + federal + state, rel=0, abs=1e-7)
+    assert result["final_tax_delta"][0, 1] == pytest.approx(federal + state, rel=0, abs=1e-7)
+    assert result["final_tax_delta_deducted"][0, 1] == pytest.approx(federal + state, rel=0, abs=1e-7)
+    assert result["final_tax_delta_uncovered"][0, 1] == 0
+    assert result["funding_gap"][0, 1] == 0
+    assert result["real_estate"][0, 1] == pytest.approx(50_000 - federal - state, rel=0, abs=1e-7)
+    assert result["total_assets"][0, 1] == pytest.approx(50_000 - federal - state, rel=0, abs=1e-7)
 
 
 @pytest.mark.parametrize("deceased", ["husband", "wife"])
@@ -123,7 +127,7 @@ def test_inherited_assets_use_survivor_rmd_age_and_only_survivor_conversion_sche
     assert result["filing_status_single"][0].tolist() == [False, False, True]
 
 
-def test_survivor_ledger_reconciles_charity_conversion_spending_and_unfunded_tax(run_financial_case):
+def test_survivor_ledger_reconciles_charity_conversion_spending_and_closure_funded_tax(run_financial_case):
     settings = make_simulation().qcd_settings
     settings["wife"].update(enabled=True, amount=400)
     result = run_financial_case(
@@ -139,19 +143,21 @@ def test_survivor_ledger_reconciles_charity_conversion_spending_and_unfunded_tax
     # Inherit 26,500. The age-73 RMD is 1,000, of which 400 goes to charity.
     # The joint federal deduction covers all income. CO charges 4.4% on 10,600.
     # A 100 cash balance and 600 spendable RMD leave a 766.40 emergency draw.
-    # Its additional state tax is unfunded because the taxable cash is gone.
+    # CF-01: its 4.4% state tax is funded by a further pre-tax draw that pays
+    # its own tax too, so the whole draw is 766.40 / (1 - 0.044).
     first_tax = 10_600 * .044
-    first_draw = 1_000 + first_tax - 600 - 100
-    first_unfunded_tax = first_draw * .044
+    first_draw = (1_000 + first_tax - 600 - 100) / (1 - .044)
+    first_closure_tax = first_draw * .044
     closing_pre = 26_500 - 1_000 - 10_000 - first_draw
 
     # At age 74, use the actual prior year closing balance and divisor 25.5.
     # The survivor spends the remaining pretax funds and part of the Roth.
+    # The tax on that last pre-tax draw is funded tax free from the Roth.
     second_rmd = closing_pre / 25.5
     second_baseline_tax = (second_rmd - 400) * .044
     second_draw = closing_pre - second_rmd
-    second_unfunded_tax = second_draw * .044
-    second_roth_draw = 20_000 + second_baseline_tax - (closing_pre - 400)
+    second_closure_tax = second_draw * .044
+    second_roth_draw = 20_000 + second_baseline_tax - (closing_pre - 400) + second_closure_tax
     closing_roth = 10_000 - second_roth_draw
     expected = {
         "rmd_husband": [0, 0, 0],
@@ -160,15 +166,16 @@ def test_survivor_ledger_reconciles_charity_conversion_spending_and_unfunded_tax
         "roth_conversions": [0, 10_000, 0],
         "emergency_pre_tax_used": [0, first_draw, second_draw],
         "roth_withdrawals": [0, 0, second_roth_draw],
-        "state_income_tax": [0, first_tax + first_unfunded_tax, second_baseline_tax + second_unfunded_tax],
+        "state_income_tax": [0, first_tax + first_closure_tax, second_baseline_tax + second_closure_tax],
         "federal_ordinary_tax": [0, 0, 0],
-        "final_tax_delta_deducted": [0, 0, 0],
-        "final_tax_delta_uncovered": [0, first_unfunded_tax, second_unfunded_tax],
-        "funding_gap": [0, first_unfunded_tax, second_unfunded_tax],
+        "final_tax_delta": [0, first_closure_tax, second_closure_tax],
+        "final_tax_delta_deducted": [0, first_closure_tax, second_closure_tax],
+        "final_tax_delta_uncovered": [0, 0, 0],
+        "funding_gap": [0, 0, 0],
         "pre_tax_assets": [26_500, closing_pre, 0],
         "post_tax_assets": [100, 0, 0],
         "roth_assets": [0, 10_000, closing_roth],
-        "total_assets": [26_600, 26_600 - 400 - 1_000 - first_tax, closing_roth],
+        "total_assets": [26_600, 26_600 - 400 - 1_000 - first_tax - first_closure_tax, closing_roth],
     }
     for key, values in expected.items():
         assert result[key][0] == pytest.approx(values, rel=0, abs=1e-7), key

@@ -238,16 +238,6 @@ def _withdraw_cash_by_order(h_port, w_port, amount, sim_config):
     return result
 
 
-def fund_tax_cash_shortfall(h_port, w_port, tax_due, cash_available, sim_config):
-    tax_due = max(0.0, float(tax_due))
-    cash_available = max(0.0, float(cash_available))
-    cash_required = max(0.0, tax_due - cash_available)
-
-    result = _withdraw_cash_by_order(h_port, w_port, cash_required, sim_config)
-    result["required"] = cash_required
-    return result
-
-
 def calculate_retirement_withdrawal(h_port, w_port, husband, wife, year, sim_config, *,
     rmd_h, rmd_w=0.0, qcd_h=0.0, qcd_w=0.0,
     additional_cash_needed=0.0, run_context=None, path_context=None):

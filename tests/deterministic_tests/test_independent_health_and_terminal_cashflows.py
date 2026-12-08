@@ -5,32 +5,35 @@ import pytest
 from tests.architectural_helpers import make_market_period_selection
 
 
-@pytest.mark.parametrize("qualified,taxable,irmaa", [
-    (8_000, 112_000, 0), (7_999.99, 112_000.01, 1_189.92),
-])
-def test_hsa_qualified_split_controls_tax_and_two_year_irmaa_cliff(
-    run_financial_case, qualified, taxable, irmaa,
-):
+@pytest.mark.parametrize("taxable,irmaa", [(111_999.99, 0), (112_000.01, 1_189.92)])
+def test_hsa_qualified_split_controls_tax_and_two_year_irmaa_cliff(run_financial_case, taxable, irmaa):
+    # Qualified spending is excluded from MAGI. The rest uses taxable HSA cash, and the CF-01 closure draws more
+    # taxable HSA cash to pay the tax, so final MAGI = nonqualified spending + federal tax. Choose the spending
+    # that puts final MAGI one cent either side of the 2027 Single tier 1 IRMAA threshold of 112,000 (0% inflation
+    # leaves it unadjusted); tier 1 is 12 * (209.40 * 0.4 + 15.40).
+    # 2027 model: taxable ordinary income = MAGI - 16,600, in the 22% band above 52,025, where the closure's
+    # constant marginal rate is solved exactly.
+    federal = 1_280 + (52_025 - 12_800) * .12 + (taxable - 16_600 - 52_025) * .22
+    qualified = 8_000
+    nonqualified = taxable - federal
     result = run_financial_case(
         husband=dict(age=65, retire_age=65), h_assets=dict(hsa_cash=200_000),
         years_to_simulate=3, calculate_income_taxes=True, irmaa_enabled=True,
         historical_magi=dict(two_years_prior=0, one_year_prior=0),
         expenses=[dict(start_year=2027, end_year=2027, cost=qualified, is_hsa_eligible=True),
-                  dict(start_year=2027, end_year=2027, cost=120_000 - qualified)],
+                  dict(start_year=2027, end_year=2027, cost=nonqualified)],
     )
-    # Qualified spending is excluded from MAGI. The rest uses taxable HSA cash. The 2027 Single tier 1 IRMAA
-    # threshold is 112,000 (0% inflation leaves it unadjusted); tier 1 is 12 * (209.40 * 0.4 + 15.40).
-    # 2027 model: taxable ordinary income = MAGI - 16,600, in the 22% band above 52,025.
-    federal = 1_280 + (52_025 - 12_800) * .12 + (taxable - 16_600 - 52_025) * .22
-    # No taxable cash remains to pay the one-pass additional tax in year 1.
+    closing = 200_000 - qualified - taxable
     assert result["hsa_qualified_withdrawals"][0] == pytest.approx([0, qualified, 0, 0], rel=0, abs=1e-7)
-    assert result["hsa_taxable_withdrawals"][0] == pytest.approx([0, taxable, 0, irmaa], rel=0, abs=1e-7)
-    assert result["federal_ordinary_tax"][0] == pytest.approx([0, federal, 0, 0], rel=0, abs=1e-7)
-    assert result["funding_gap"][0] == pytest.approx([0, federal, 0, 0], rel=0, abs=1e-7)
-    assert result["magi"][0] == pytest.approx([0, taxable, 0, irmaa], rel=0, abs=1e-7)
-    assert result["irmaa_lookback_magi"][0, 3] == pytest.approx(taxable, rel=0, abs=1e-7)
+    assert result["hsa_taxable_withdrawals"][0] == pytest.approx([0, taxable, 0, irmaa], rel=0, abs=1e-6)
+    assert result["federal_ordinary_tax"][0] == pytest.approx([0, federal, 0, 0], rel=0, abs=1e-6)
+    assert result["final_tax_delta_deducted"][0] == pytest.approx([0, federal, 0, 0], rel=0, abs=1e-6)
+    assert result["final_tax_delta_uncovered"][0] == pytest.approx([0, 0, 0, 0], rel=0, abs=0)
+    assert result["funding_gap"][0] == pytest.approx([0, 0, 0, 0], rel=0, abs=0)
+    assert result["magi"][0] == pytest.approx([0, taxable, 0, irmaa], rel=0, abs=1e-6)
+    assert result["irmaa_lookback_magi"][0, 3] == pytest.approx(taxable, rel=0, abs=1e-6)
     assert result["irmaa"][0] == pytest.approx([0, 0, 0, irmaa], rel=0, abs=1e-7)
-    assert result["hsa_assets"][0] == pytest.approx([200_000, 80_000, 80_000, 80_000 - irmaa], rel=0, abs=1e-7)
+    assert result["hsa_assets"][0] == pytest.approx([200_000, closing, closing, closing - irmaa], rel=0, abs=1e-6)
 
 
 @pytest.mark.parametrize("annual_return,post,other,estate,fee", [

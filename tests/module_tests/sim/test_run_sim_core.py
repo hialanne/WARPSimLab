@@ -540,11 +540,19 @@ def test_emergency_pre_tax_flow_updates_tax_delta_and_gross_income(mod, monkeypa
         )
 
     monkeypatch.setattr(mod.taxEngine, "calculate_total_income_tax_split", fake_tax_split)
-    monkeypatch.setattr(
-        mod.portfolioEngine,
-        "apply_net_income_couple",
-        lambda *a, **k: {"post_tax_used": 40.0, "pre_tax_used": 25.0, "roth_used": 0.0, "hsa_used": 0.0, "real_estate_used": 0.0, "uncovered": 0.0},
-    )
+    net_cash_calls = []
+
+    def fake_net_income_couple(h_port, w_port, net_cash):
+        # The first deficit is the expense draw; the CF-01 closure then withdraws exactly the amount requested.
+        net_cash_calls.append(net_cash)
+        result = {"post_tax_used": 0.0, "pre_tax_used": 0.0, "roth_used": 0.0, "hsa_used": 0.0, "real_estate_used": 0.0, "uncovered": 0.0}
+        if len(net_cash_calls) == 1:
+            result.update(post_tax_used=40.0, pre_tax_used=25.0)
+        elif net_cash < 0.0:
+            result["pre_tax_used"] = -net_cash
+        return result
+
+    monkeypatch.setattr(mod.portfolioEngine, "apply_net_income_couple", fake_net_income_couple)
     monkeypatch.setattr(mod.portfolioEngine, "deduct_post_tax_amount", lambda *a, **k: 6.0)
 
     results = mod.simulate_yearly_portfolios(
@@ -557,12 +565,15 @@ def test_emergency_pre_tax_flow_updates_tax_delta_and_gross_income(mod, monkeypa
         num_sims=1,
     )
 
-    assert results["emergency_pre_tax_used"][0, 1] == pytest.approx(25.0)
+    # The stubbed trial taxes add no further tax, so the closure withdraws exactly the 6.0 delta once.
+    assert net_cash_calls[1] == pytest.approx(-6.0)
+    assert results["emergency_pre_tax_used"][0, 1] == pytest.approx(31.0)
     assert results["final_tax_delta"][0, 1] == pytest.approx(6.0)
     assert results["final_tax_delta_deducted"][0, 1] == pytest.approx(6.0)
     assert results["final_tax_delta_uncovered"][0, 1] == pytest.approx(0.0)
     assert results["taxes"][0, 1] == pytest.approx(16.0)
-    assert results["gross_income"][0, 1] == pytest.approx(125.0)
+    assert results["gross_income"][0, 1] == pytest.approx(131.0)
+    assert results["cash_flow_shortfall"][0, 1] == pytest.approx(71.0)
 
 
 def test_retirement_withdrawal_branch_adds_pre_tax_to_ordinary_income(mod, monkeypatch):

@@ -5,6 +5,7 @@ from .engines import (
     incomeEngine,
     withdrawalEngine,
     taxEngine,
+    taxFundingEngine,
     rothEngine,
     medicareEngine,
     diagnosticEngine,
@@ -402,53 +403,164 @@ def simulate_withdrawal_year(
 
     income["by_class"]["withdrawal"] = additional_withdrawal_cash
 
-    cash_available_after_medicare = max(0.0, income["total"] - mandatory_medicare_funded)
-    tax_funding = withdrawalEngine.fund_tax_cash_shortfall(
-        h_port, w_port, total_tax, cash_available_after_medicare, sim_config
-    )
+    cash_available_after_medicare = income["total"] - mandatory_medicare_funded
 
-    if tax_funding["total"] > 0.0:
-        income["total"] += tax_funding["total"]
-        income["by_person"]["husband"] += tax_funding["by_person"]["husband"]
+    if cash_available_after_medicare < 0.0:
+        cash_available_after_medicare = 0.0
 
-        if second_person_enabled:
-            income["by_person"]["wife"] += tax_funding["by_person"]["wife"]
+    tax_shortfall = total_tax - cash_available_after_medicare
+    tax_funding_uncovered = 0.0
 
-        income["non_taxable_income"] += tax_funding["total"]
-        income["by_class"]["tax_funding_withdrawal"] = tax_funding["total"]
+    final_tax_delta = 0.0
+    final_tax_delta_deducted = 0.0
+    final_tax_delta_uncovered = 0.0
 
-        wd_pre_tax += tax_funding["pre_tax"]
-        wd_roth += tax_funding["roth"]
-        wd_hsa += tax_funding["hsa"]
-        taxable_hsa_withdrawal += tax_funding["hsa"]
+    # Fund taxes that cannot be paid from existing household cash.
+    # Unlike Expense mode, retirement withdrawals are gross amounts.
+    # Additional withdrawals are required only when available cash
+    # is insufficient to pay taxes.
 
-        if tax_funding["pre_tax"] > 0.0 or tax_funding["hsa"] > 0.0:
-            ordinary_income += tax_funding["pre_tax"] + tax_funding["hsa"]
+    if tax_shortfall > 0.0:
+        balances = taxFundingEngine.get_household_funding_balances(
+            h_port, w_port, second_person_enabled)
 
-            (
-                federal_ordinary_tax,
-                federal_qualified_dividend_tax,
-                state_income_tax,
-                total_tax,
-                federal_marginal_rate,
-            ) = taxEngine.calculate_total_income_tax_split(
-                ordinary_income=ordinary_income,
+        initial_ordinary_income = ordinary_income
+        initial_tax_result = (federal_ordinary_tax, federal_qualified_dividend_tax,
+                              state_income_tax, total_tax - payroll_tax, federal_marginal_rate)
+
+        # Each numerical trial uses the original income basis.
+        # Additional taxable withdrawals are not cumulative.
+        # Payroll taxes remain unchanged.
+
+        def evaluate_tax(taxable_withdrawal):
+            return taxEngine.calculate_total_income_tax_split(
+                ordinary_income=initial_ordinary_income + taxable_withdrawal,
                 qualified_equity_distributions=qualified_equity_distributions,
-                year_cache=year_cache,
-                sim_config=sim_config, run_context=run_context)
+                year_cache=year_cache, sim_config=sim_config, run_context=run_context)
+
+        try:
+            tax_funding = taxFundingEngine.solve_tax_funding(
+                tax_shortfall, balances, initial_tax_result, evaluate_tax)
+        except taxFundingEngine.TaxFundingConvergenceError as exc:
+            diagnosticEngine.raise_internal_error(
+                str(exc), sim_config,
+                context={"year": year, "tax_shortfall": tax_shortfall,
+                         "ordinary_income": ordinary_income, "balances": balances},
+                run_context=run_context, path_context=path_context)
+
+        additional_funding = 0.0
+        husband_funding = 0.0
+        wife_funding = 0.0
+
+        # Execute the calculated gross withdrawal exactly once.
+
+        if tax_funding.withdrawal > 0.0:
+            closure_result = withdrawalEngine._withdraw_cash_by_order(
+                h_port, w_port, tax_funding.withdrawal, sim_config)
+
+            additional_funding = closure_result["total"]
+            husband_funding = closure_result["by_person"]["husband"]
+            wife_funding = closure_result["by_person"]["wife"]
+
+            wd_pre_tax += closure_result["pre_tax"]
+            wd_roth += closure_result["roth"]
+            wd_hsa += closure_result["hsa"]
+            taxable_hsa_withdrawal += closure_result["hsa"]
+
+            actual_taxable = closure_result["pre_tax"] + closure_result["hsa"]
+            ordinary_income += actual_taxable
+
+            # Reuse the final numerical tax evaluation unless the
+            # actual taxable withdrawal differs from its prediction.
+
+            tax_result = tax_funding.tax_result
+
+            if actual_taxable != tax_funding.taxable_withdrawal:
+                tax_result = evaluate_tax(actual_taxable)
+
+            (federal_ordinary_tax, federal_qualified_dividend_tax,
+             state_income_tax, total_tax, federal_marginal_rate) = tax_result
 
             total_tax += payroll_tax
 
+        # Reconcile the actual tax liability with household cash
+        # and the additional cash withdrawn from the portfolio.
+
+        residual = total_tax - cash_available_after_medicare - additional_funding
+
+        if not tax_funding.insufficient_assets and residual > taxFundingEngine.TAX_FUNDING_TOLERANCE + 1e-6:
+            diagnosticEngine.raise_internal_error(
+                "Tax funding closure left unpaid taxes despite available assets", sim_config,
+                context={"year": year, "residual": residual,
+                         "tax_funding": tax_funding, "additional_funding": additional_funding},
+                run_context=run_context, path_context=path_context)
+
+        # Return excess cash from numerical convergence to the
+        # post-tax portfolio. Allocate the returned cash in
+        # proportion to each person's tax-funding withdrawal.
+        #
+        # The original taxable withdrawals remain taxable even
+        # though some of the proceeds are subsequently deposited.
+
+        if residual < -1e-6:
+            excess_cash = -residual
+
+            husband_excess = excess_cash * husband_funding / additional_funding
+            wife_excess = excess_cash - husband_excess
+
+            if husband_excess > 0.0:
+                portfolioEngine.apply_net_income_single(h_port, husband_excess)
+
+            if second_person_enabled and wife_excess > 0.0:
+                portfolioEngine.apply_net_income_single(w_port, wife_excess)
+
+            husband_funding -= husband_excess
+            wife_funding -= wife_excess
+            additional_funding -= excess_cash
+            residual = 0.0
+
+        # Record the additional household cash retained for taxes.
+        # Taxable withdrawals are accounted for separately when
+        # calculating ordinary income.
+
+        income["total"] += additional_funding
+        income["by_person"]["husband"] += husband_funding
+
+        if second_person_enabled:
+            income["by_person"]["wife"] += wife_funding
+
+        income["non_taxable_income"] += additional_funding
+        income["by_class"]["tax_funding_withdrawal"] = additional_funding
+
+        # Numerical convergence within tolerance is considered fully funded.
+        # Genuine asset exhaustion remains reportable regardless of tolerance.
+        if tax_funding.insufficient_assets and residual > 1e-6:
+            tax_funding_uncovered = residual
+
+        # Separate incremental taxes from the original tax liability.
+        # For reporting purposes, consider the original tax liability
+        # funded before the incremental taxes generated by closure.
+
+        final_tax_delta = total_tax - baseline_total_tax
+
+        if final_tax_delta < 0.0:
+            final_tax_delta = 0.0
+
+        final_tax_delta_uncovered = tax_funding_uncovered
+
+        if final_tax_delta_uncovered > final_tax_delta:
+            final_tax_delta_uncovered = final_tax_delta
+
+        final_tax_delta_deducted = final_tax_delta - final_tax_delta_uncovered
+
     federal_bracket_context = taxEngine.get_federal_ordinary_bracket_context(
-        ordinary_income, year_cache, sim_config
-    )
+        ordinary_income, year_cache, sim_config)
 
-    final_tax_delta = max(0.0, total_tax - baseline_total_tax)
-    final_tax_delta_deducted = 0.0
-    final_tax_delta_uncovered = final_tax_delta
+    # tax_funding_uncovered already includes any unpaid incremental
+    # taxes. Adding final_tax_delta_uncovered again would double-count
+    # part of the remaining tax liability.
 
-    tax_funding_uncovered = max(0.0, float(tax_funding.get("uncovered", 0.0)))
-    funding_gap = uncovered_expense + tax_funding_uncovered + final_tax_delta_uncovered
+    funding_gap = uncovered_expense + tax_funding_uncovered
     
     # Final current-year MAGI after retirement and tax-funding withdrawals.
     magi = medicareEngine.calculate_irmaa_magi(

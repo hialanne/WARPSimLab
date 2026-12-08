@@ -23,8 +23,6 @@ def calculate_total_income_tax_split(ordinary_income, qualified_equity_distribut
          state_income_tax, total_tax, federal_marginal_rate)
     """
 
-    if run_context.tax_base_year_anchor_factor is None:
-        prepare_tax_run_context(sim_config, run_context)
     if ordinary_income < -1.0 or qualified_equity_distributions < -1.0:
         diagnosticEngine.raise_internal_error("Tax engine received materially negative income inputs", sim_config,
                                               context={"ordinary_income": ordinary_income,
@@ -54,11 +52,7 @@ def calculate_total_income_tax_split(ordinary_income, qualified_equity_distribut
             state_taxable_income, year_cache, run_context
         )
 
-    total_tax = (
-        federal_ordinary_tax
-        + federal_qualified_dividend_tax
-        + state_income_tax
-    )
+    total_tax = (federal_ordinary_tax + federal_qualified_dividend_tax + state_income_tax)
 
     return (
         federal_ordinary_tax,

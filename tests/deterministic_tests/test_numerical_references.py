@@ -36,6 +36,18 @@ MARKET_ASSUMPTIONS_DATA = DATA.parent / "market_assumptions_redesign"
 UNIVERSAL_73_REFERENCE_CASES = ("s2_married_nominal", "s2_married_real", "s2_married_raw", "s4_correlated",
     "s4_uncorrelated", "s5_historical_nominal", "s5_historical_real", "s6_baseline", "s6_modified")
 APPROVED_REFERENCE_RMD_START_AGE = 73
+# CF-01 (4.7.0) funds taxes created by emergency withdrawals whenever assets remain. The approved s3_expenses
+# reference left such taxes unpaid despite remaining assets, so its complete comparison is expected to fail until
+# the developer approves a re-captured reference. The change itself is verified against the frozen outputs by
+# test_cf01_funds_only_the_taxes_the_approved_s3_expenses_reference_left_unpaid.
+CF01_REFERENCE_CASES = ("s3_expenses",)
+COMPLETE_CORE_CASES = []
+for case_name in CASES:
+    if case_name in CF01_REFERENCE_CASES:
+        COMPLETE_CORE_CASES.append(pytest.param(case_name, marks=pytest.mark.xfail(
+            strict=True, reason="CF-01 intentionally changes this approved reference; re-capture awaits developer approval")))
+    else:
+        COMPLETE_CORE_CASES.append(case_name)
 
 
 LEGACY_MARKET_FIELDS = ("eq_mean", "bd_mean", "cs_mean", "re_mean", "eq_std", "bd_std", "cs_std", "re_std", "inflation_rate",
@@ -229,7 +241,7 @@ def _year_columns_before(tree, column):
     return tree
 
 
-@pytest.mark.parametrize("name", CASES)
+@pytest.mark.parametrize("name", COMPLETE_CORE_CASES)
 def test_complete_core_matches_accepted_reference(name, manifest, current_results, approved_rule_results):
     if name in UNIVERSAL_73_REFERENCE_CASES:
         actual, inputs = approved_rule_results(name)
@@ -290,6 +302,48 @@ def test_complete_core_matches_accepted_reference(name, manifest, current_result
     assert actual["total_assets"].shape == (entry["path_count"], entry["retained_year_count"])
     compare_core(actual, expected, case=name, start_year=entry["start_year"],
                  historical_windows=expected["historical_window_start_year"])
+
+
+def test_cf01_funds_only_the_taxes_the_approved_s3_expenses_reference_left_unpaid(manifest, current_results):
+    """Verify the approved CF-01 change against the frozen s3_expenses outputs, without regenerating them."""
+    name = "s3_expenses"
+    actual, inputs = current_results(name)
+    entry = manifest["cases"][name]
+    expected = _expected_reference(name, entry)
+    frozen_inputs = read_json(DATA / "inputs" / f"{name}.json")
+    assert _without_legacy_allocation_defaults(inputs) == _without_legacy_allocation_defaults(frozen_inputs)
+
+    # The starting state is unchanged.
+    compare_core(_year_columns_before(actual, 1), _year_columns_before(expected, 1), case=name, start_year=entry["start_year"])
+    np.testing.assert_array_equal(actual["expense_amt"], expected["expense_amt"], strict=True)
+
+    # The approved outputs left emergency-withdrawal taxes unpaid in years 1 and 2 while enough assets remained.
+    assert np.all(expected["final_tax_delta_uncovered"][0, 1:3] > 0)
+    assert np.all(expected["total_assets"][0, 1:3] > expected["final_tax_delta_uncovered"][0, 1:3])
+
+    # CF-01 now funds every incremental tax, and the funding gap is only uncovered spending.
+    np.testing.assert_array_equal(actual["final_tax_delta_uncovered"], np.zeros_like(expected["final_tax_delta_uncovered"]))
+    np.testing.assert_allclose(actual["final_tax_delta_deducted"], actual["final_tax_delta"], rtol=0, atol=1e-9)
+    np.testing.assert_allclose(actual["funding_gap"], actual["uncovered_expense"], rtol=0, atol=1e-9)
+
+    # Year 1 differs from the approved state only by the one closure withdrawal, which equals the funded tax delta.
+    closure = actual["emergency_pre_tax_used"][0, 1] - expected["emergency_pre_tax_used"][0, 1]
+    assert closure == pytest.approx(actual["final_tax_delta"][0, 1], rel=0, abs=1.0)
+    assert closure > expected["final_tax_delta_uncovered"][0, 1]
+    for key in ("cash_flow_shortfall", "magi"):
+        assert actual[key][0, 1] == pytest.approx(expected[key][0, 1] + closure, rel=0, abs=1e-6), key
+    for key in ("pre_tax_assets", "total_assets"):
+        assert actual[key][0, 1] == pytest.approx(expected[key][0, 1] - closure, rel=0, abs=1e-6), key
+    tax_increase = actual["final_tax_delta"][0, 1] - expected["final_tax_delta"][0, 1]
+    assert actual["taxes"][0, 1] == pytest.approx(expected["taxes"][0, 1] + tax_increase, rel=0, abs=1e-6)
+
+    # Funding taxes is the only activation difference.
+    current_checks = activation_checks(name, actual)
+    for mechanism, active in entry["activation"].items():
+        if mechanism == "final_tax_delta_uncovered":
+            assert active is True and current_checks[mechanism] is False
+        else:
+            assert current_checks[mechanism] == active, f"{name}: {mechanism}"
 
 
 def test_variants_exercise_different_financial_results(current_results):
