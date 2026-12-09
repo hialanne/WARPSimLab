@@ -9,12 +9,19 @@ from .taxFedEngine import (
     calculate_us_federal_income_tax,
     calculate_us_federal_qualified_dividend_tax,
     get_federal_ordinary_bracket_context,
+    calculate_federal_ordinary_income,
 )
 
 
-def calculate_total_income_tax_split(ordinary_income, qualified_equity_distributions, year_cache, sim_config, run_context=None):
+def calculate_total_income_tax_split(ordinary_income, qualified_equity_distributions,
+                                     year_cache, sim_config, run_context=None, *,
+                                     gross_social_security, tax_exempt_interest):
+
     """
     Calculates total tax using split treatment and returns component detail.
+    ordinary_income includes gross Social Security benefits.
+    Federal taxation substitutes taxable Social Security benefits.
+    State taxation retains the original ordinary income basis.
 
     Returns
     -------
@@ -40,11 +47,18 @@ def calculate_total_income_tax_split(ordinary_income, qualified_equity_distribut
     federal_marginal_rate = 0.0
 
     if sim_config.calculate_income_taxes:
+        federal_ordinary_income = ordinary_income
+
+        if gross_social_security > 0.0:
+            federal_ordinary_income, _ = calculate_federal_ordinary_income(
+                ordinary_income, qualified_equity_distributions,
+                gross_social_security, tax_exempt_interest, year_cache)
+
         federal_ordinary_tax, federal_marginal_rate = calculate_us_federal_income_tax(
-            ordinary_income, year_cache
-        )
+            federal_ordinary_income, year_cache)
+
         federal_qualified_dividend_tax = calculate_us_federal_qualified_dividend_tax(
-            ordinary_income, qualified_equity_distributions, year_cache)
+            federal_ordinary_income, qualified_equity_distributions, year_cache)
 
     if sim_config.calculate_state_taxes:
         state_taxable_income = ordinary_income + qualified_equity_distributions

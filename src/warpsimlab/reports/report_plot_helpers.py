@@ -469,18 +469,25 @@ def save_taxable_income_source_report_plot(
     years = [row["Year"] for row in yearly_tax_rows]
 
     rmd = []
+    traditional = []
+    emergency = []
+    roth_conversions = []
+    taxable_hsa = []
+    taxable_ss = []
+
     for row in yearly_tax_rows:
         rmd.append(row["Taxable RMD"])
-
-    traditional = [row["Traditional Withdrawals"] for row in yearly_tax_rows]
-    emergency = [row["Emergency Tax-Deferred Withdrawal"] for row in yearly_tax_rows]
-    roth_conversions = [row["Roth Conversions"] for row in yearly_tax_rows]
-    taxable_hsa = [row["Taxable HSA Withdrawals"] for row in yearly_tax_rows]
+        traditional.append(row["Traditional Withdrawals"])
+        emergency.append(row["Emergency Tax-Deferred Withdrawal"])
+        roth_conversions.append(row["Roth Conversions"])
+        taxable_hsa.append(row["Taxable HSA Withdrawals"])
+        taxable_ss.append(row["Taxable Social Security"])
 
     fig, ax = plt.subplots(figsize=(16, 9))
 
     try:
         series = [
+            ("Taxable Social Security", taxable_ss),
             ("Taxable RMD", rmd),
             ("Traditional Withdrawals", traditional),
             ("Emergency Tax-Deferred Withdrawals", emergency),

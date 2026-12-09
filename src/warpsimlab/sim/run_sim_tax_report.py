@@ -265,6 +265,9 @@ def _build_yearly_tax_rows(results, husband, wife, sim_config):
         row.update({
             "Filing Status": filing_status,
             "Gross Income": gross_income,
+            "Gross Social Security": _as_float(results["social_security"][i]),
+            "Taxable Social Security": _as_float(results["taxable_social_security"][i]),
+            "Federal AGI": _as_float(results["federal_agi"][i]),
             "MAGI": _as_float(results.get("magi", [])[i]),
             "IRMAA Lookback MAGI": lookback_magi,
             "Federal Income Tax": federal_income_tax,
@@ -348,7 +351,8 @@ def _build_lifetime_tax_summary(results):
 def _build_tax_source_summary(results):
     return {
         "Work Income": _sum(results, "wages"),
-        "Social Security": _sum(results, "social_security"),
+        "Gross Social Security": _sum(results, "social_security"),
+        "Taxable Social Security": _sum(results, "taxable_social_security"),
         "Pensions": _sum(results, "pensions"),
         "Annuities": _sum(results, "annuities"),
         "Traditional Withdrawals": _sum(results, "pre_tax_withdrawals"),

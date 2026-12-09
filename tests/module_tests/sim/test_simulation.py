@@ -87,6 +87,8 @@ def _core_for_extracts() -> dict:
         "medicare_cost_wife": np.array([[0.0, 20.0, 21.0, 22.0]]),
         "medicare_cost": np.array([[0.0, 30.0, 32.0, 34.0]]),
         "magi": np.array([[0.0, 100.0, 110.0, 120.0]]),
+        "taxable_social_security": np.array([[0.0, 15.0, 16.0, 17.0]]),
+        "federal_agi": np.array([[0.0, 95.0, 105.0, 115.0]]),
         "irmaa_husband": np.array([[0.0, 1.0, 2.0, 3.0]]),
         "irmaa_wife": np.array([[0.0, 4.0, 5.0, 6.0]]),
         "irmaa": np.array([[0.0, 5.0, 7.0, 9.0]]),
@@ -263,6 +265,8 @@ def test_extract_summary_single_run_builds_expected_keys():
     np.testing.assert_allclose(summary["medicare_cost_wife"], core["medicare_cost_wife"][0])
     np.testing.assert_allclose(summary["medicare_cost"], core["medicare_cost"][0])
     np.testing.assert_allclose(summary["magi"], core["magi"][0])
+    np.testing.assert_allclose(summary["taxable_social_security"], core["taxable_social_security"][0])
+    np.testing.assert_allclose(summary["federal_agi"], core["federal_agi"][0])
     np.testing.assert_allclose(summary["irmaa_husband"], core["irmaa_husband"][0])
     np.testing.assert_allclose(summary["irmaa_wife"], core["irmaa_wife"][0])
     np.testing.assert_allclose(summary["irmaa"], core["irmaa"][0])

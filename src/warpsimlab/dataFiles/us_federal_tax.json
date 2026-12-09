@@ -1,10 +1,10 @@
 {
   "metadata": {
     "title": "WARPSimLab US Federal Tax Data",
-    "description": "Federal ordinary income tax, qualified dividend and long-term capital gains tax, employee payroll tax, and qualified charitable distribution parameters used by WARPSimLab.",
-    "schema_version": 1,
-    "dataset_version": "1.1",
-    "last_updated": "2026-12-06",
+    "description": "Federal ordinary income tax, Social Security benefit taxation, qualified dividend and long-term capital gains tax, employee payroll tax, and qualified charitable distribution parameters used by WARPSimLab.",
+    "schema_version": 2,
+    "dataset_version": "1.2",
+    "last_updated": "2026-12-08",
     "target_warpsimlab_version": "4.7.0",
     "country": "United States",
     "tax_year": 2027,
@@ -38,16 +38,22 @@
         "title": "IRS Notice 2026-66",
         "url": "https://www.irs.gov/irb/2026-48_irb",
         "description": "2027 annual qualified charitable distribution exclusion limit under section 408(d)(8)(A)."
+      },
+      {
+        "title": "IRS Publication 915, Social Security and Equivalent Railroad Retirement Benefits",
+        "url": "https://www.irs.gov/publications/p915",
+        "description": "Worksheet 1: Federal taxation of Social Security benefits."
       }
     ],
-    "provenance": "2027 modeled financial parameters verified against the cited IRS and SSA publications on 2026-12-06. Existing WARPSimLab calculation methodology and runtime schema are unchanged.",
+    "provenance": "2027 modeled financial parameters verified against the cited IRS and SSA publications on 2026-12-06. Federal Social Security benefit taxation parameters verified against IRS Publication 915 on 2026-12-08.",
     "limitations": [
       "Planning-grade tax model, not tax preparation software. The tables do not implement all deductions, credits, exemptions or other provisions of federal tax law.",
       "Single uses the single-filer schedule; Other retains the existing non-Single category and uses the married-filing-jointly schedule.",
       "Only the basic standard deduction is modeled. Qualified dividend and long-term capital gains brackets use the ordinary income standard deduction. Additional aged or blind deductions and other specialized deductions are not added by this update.",
       "Payroll parameters cover employee-side taxes only. Additional Medicare tax thresholds remain fixed under the existing model.",
       "The dataset is anchored to 2027. Values for other years are projected using existing model inflation rules where applicable; they do not reconstruct historical tax law or future statutory changes.",
-      "The QCD limit is per eligible individual per year. Existing modeled eligibility, funding and inflation treatment are unchanged."
+      "The QCD limit is per eligible individual per year. Existing modeled eligibility, funding and inflation treatment are unchanged.",
+      "Social Security benefit taxation uses fixed nominal provisional income thresholds. Specialized income adjustments and lump-sum benefit elections are not modeled."
     ],
     "revision_history": [
       {
@@ -59,49 +65,69 @@
         "dataset_version": "1.1",
         "date": "2026-12-06",
         "description": "Updated federal ordinary income, qualified dividend and LTCG thresholds, Social Security wage base and QCD annual limit to published 2027 values. Verified unchanged payroll rates and thresholds. Corrected legacy preferential bracket thresholds through the 2027 update; no calculation methodology changes."
-      }
+      },
+      {
+        "dataset_version": "1.2",
+        "date": "2026-12-08",
+        "description": "Added federal Social Security benefit taxation parameters for provisional income calculations."
+      }    
     ]
   },
   "ordinary_income": {
     "Single": {
       "standard_deduction": 16600,
       "brackets": [
-        [12800, 0.1],
-        [52025, 0.12],
-        [109125, 0.22],
-        [208325, 0.24],
-        [264550, 0.32],
-        [661375, 0.35],
-        [null, 0.37]
+        [ 12800, 0.1 ],
+        [ 52025, 0.12 ],
+        [ 109125, 0.22 ],
+        [ 208325, 0.24 ],
+        [ 264550, 0.32 ],
+        [ 661375, 0.35 ],
+        [ null, 0.37 ]
       ]
     },
     "Other": {
       "standard_deduction": 33200,
       "brackets": [
-        [25600, 0.1],
-        [104050, 0.12],
-        [218250, 0.22],
-        [416650, 0.24],
-        [529100, 0.32],
-        [793650, 0.35],
-        [null, 0.37]
+        [ 25600, 0.1 ],
+        [ 104050, 0.12 ],
+        [ 218250, 0.22 ],
+        [ 416650, 0.24 ],
+        [ 529100, 0.32 ],
+        [ 793650, 0.35 ],
+        [ null, 0.37 ]
       ]
     }
   },
   "qualified_dividends_ltcg": {
     "Single": {
       "brackets": [
-        [51050, 0.0],
-        [563200, 0.15],
-        [null, 0.2]
+        [ 51050, 0.0 ],
+        [ 563200, 0.15 ],
+        [ null, 0.2 ]
       ]
     },
     "Other": {
       "brackets": [
-        [102100, 0.0],
-        [633600, 0.15],
-        [null, 0.2]
+        [ 102100, 0.0 ],
+        [ 633600, 0.15 ],
+        [ null, 0.2 ]
       ]
+    }
+  },
+  "social_security_taxation": {
+    "provisional_income_fraction": 0.50,
+    "lower_inclusion_rate": 0.50,
+    "upper_inclusion_rate": 0.85,
+    "thresholds": {
+      "Single": {
+        "lower": 25000.0,
+        "upper": 34000.0
+      },
+      "Other": {
+        "lower": 32000.0,
+        "upper": 44000.0
+      }
     }
   },
   "payroll": {

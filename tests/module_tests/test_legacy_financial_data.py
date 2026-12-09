@@ -45,7 +45,8 @@ def test_pin_reaches_the_federal_year_cache_and_the_tax_calculations_called_by_t
         assert year_cache["ordinary_brackets"][:2] == ((12_400, 0.10), (50_400, 0.12))
         assert year_cache["qd_brackets"][:2] == ((48_350, 0.0), (533_400, 0.15))
         assert year_cache["social_security_wage_base"] == 184_500.0
-        split = taxEngine.calculate_total_income_tax_split(16_100.0 + 12_400.0 + 1_000.0, 0.0, year_cache, config, run_context=run_context)
+        split = taxEngine.calculate_total_income_tax_split(16_100.0 + 12_400.0 + 1_000.0, 0.0, year_cache, config, run_context=run_context,
+                                                     gross_social_security=0.0, tax_exempt_interest=0.0)
         assert split[0] == pytest.approx(12_400.0 * 0.10 + 1_000.0 * 0.12)
         assert taxEngine.calculate_employee_payroll_tax_split(300_000.0, 0.0, year_cache, config)[0] == pytest.approx(184_500.0 * 0.062)
         bracket_context = taxEngine.get_federal_ordinary_bracket_context(16_100.0 + 20_000.0, year_cache, config)

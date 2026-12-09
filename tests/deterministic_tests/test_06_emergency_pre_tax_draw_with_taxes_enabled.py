@@ -145,7 +145,8 @@ def test_emergency_pre_tax_draw_with_taxes_enabled_nominal():
     results = run_sim(cfg, husband, wife, expenses, husband_portfolio, wife_portfolio)
 
     def total_tax(ordinary_income):
-        return taxEngine.calculate_total_income_tax_split(ordinary_income, 0.0, year_cache, cfg, run_context=run_context)[3]
+        return taxEngine.calculate_total_income_tax_split(ordinary_income, 0.0, year_cache, cfg, run_context=run_context,
+                                                          gross_social_security=0.0, tax_exempt_interest=0.0)[3]
 
     baseline_tax = total_tax(40_000.0)
     expense_draw = 100_000.0 - 40_000.0 + baseline_tax - 20_000.0

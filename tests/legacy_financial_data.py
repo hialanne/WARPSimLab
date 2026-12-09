@@ -17,7 +17,7 @@ from contextlib import ExitStack
 from math import inf
 from unittest.mock import patch
 
-from src.warpsimlab.sim.engines import medicareEngine, taxFedEngine, withdrawalEngine
+from src.warpsimlab.sim.engines import medicareEngine, taxEngine, taxFedEngine, withdrawalEngine
 
 
 LEGACY_TAX_BASE_YEAR = 2026
@@ -61,4 +61,24 @@ def legacy_2026_financial_data():
         PART_B_STANDARD_MONTHLY=LEGACY_PART_B_STANDARD_MONTHLY, PART_D_IRMAA_MONTHLY=LEGACY_PART_D_IRMAA_MONTHLY,
         PART_B_IRMAA_MULTIPLIERS=LEGACY_PART_B_IRMAA_MULTIPLIERS,
         IRMAA_TOP_THRESHOLD_FROZEN_THROUGH_YEAR=LEGACY_IRMAA_TOP_THRESHOLD_FROZEN_THROUGH_YEAR))
+    return stack
+
+
+def _full_social_security_inclusion(ordinary_income, qualified_equity_distributions, gross_social_security,
+                                    tax_exempt_interest, year_cache):
+    """Approved pre-4.7.0 federal treatment: every dollar of gross Social Security is federal ordinary income."""
+    return ordinary_income, gross_social_security
+
+
+def legacy_full_social_security_inclusion():
+    """Context manager that restores the full federal inclusion of gross Social Security in force when the numerical
+    references were approved.
+
+    The core and the combined tax engine both call calculate_federal_ordinary_income through the taxEngine module
+    namespace, so the pin replaces it there (and in taxFedEngine for completeness). Federal ordinary income, AGI and
+    MAGI then include gross benefits, as before provisional-income taxation; state taxation never changed.
+    """
+    stack = ExitStack()
+    stack.enter_context(patch.object(taxEngine, "calculate_federal_ordinary_income", _full_social_security_inclusion))
+    stack.enter_context(patch.object(taxFedEngine, "calculate_federal_ordinary_income", _full_social_security_inclusion))
     return stack

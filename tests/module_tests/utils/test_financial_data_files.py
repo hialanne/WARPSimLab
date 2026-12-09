@@ -54,12 +54,13 @@ def assert_marginal_brackets(brackets, label):
         previous_rate = rate
 
 
-@pytest.mark.parametrize("filename,dataset_version,tax_year", [
-    ("us_federal_tax.json", "1.1", 2027), ("us_medicare.json", "1.1", 2027), ("us_state_tax.json", "1.0", None)])
-def test_dataset_metadata_versions_and_base_years(filename, dataset_version, tax_year):
+# Federal dataset 1.2 (schema 2) added the Social Security benefit taxation section.
+@pytest.mark.parametrize("filename,schema_version,dataset_version,tax_year", [
+    ("us_federal_tax.json", 2, "1.2", 2027), ("us_medicare.json", 1, "1.1", 2027), ("us_state_tax.json", 1, "1.0", None)])
+def test_dataset_metadata_versions_and_base_years(filename, schema_version, dataset_version, tax_year):
     metadata = read_raw(filename)["metadata"]
     assert METADATA_KEYS <= metadata.keys(), sorted(METADATA_KEYS - metadata.keys())
-    assert metadata["schema_version"] == 1
+    assert metadata["schema_version"] == schema_version
     assert metadata["dataset_version"] == dataset_version
     assert metadata["tax_year"] == tax_year
     assert metadata["target_warpsimlab_version"] == "4.7.0"
@@ -73,7 +74,7 @@ def test_dataset_metadata_versions_and_base_years(filename, dataset_version, tax
 
 def test_federal_dataset_sections_and_filing_status_keys():
     data = read_raw("us_federal_tax.json")
-    assert set(data) == {"metadata", "ordinary_income", "qualified_dividends_ltcg", "payroll", "qcd"}
+    assert set(data) == {"metadata", "ordinary_income", "qualified_dividends_ltcg", "social_security_taxation", "payroll", "qcd"}
     assert set(data["ordinary_income"]) == FILING_STATUSES
     assert set(data["qualified_dividends_ltcg"]) == FILING_STATUSES
     assert set(data["payroll"]["additional_medicare_thresholds"]) == FILING_STATUSES
@@ -86,6 +87,14 @@ def test_federal_dataset_sections_and_filing_status_keys():
         for upper, rate in data["qualified_dividends_ltcg"][status]["brackets"]:
             rates.append(rate)
         assert rates == [0.0, 0.15, 0.2], status
+
+
+def test_federal_social_security_taxation_section_has_the_publication_915_parameters():
+    # Statutory, fixed nominal amounts (IRC section 86): not inflation indexed and identical across dataset years.
+    section = read_raw("us_federal_tax.json")["social_security_taxation"]
+    assert set(section) == {"provisional_income_fraction", "lower_inclusion_rate", "upper_inclusion_rate", "thresholds"}
+    assert (section["provisional_income_fraction"], section["lower_inclusion_rate"], section["upper_inclusion_rate"]) == (0.5, 0.5, 0.85)
+    assert section["thresholds"] == {"Single": {"lower": 25_000, "upper": 34_000}, "Other": {"lower": 32_000, "upper": 44_000}}
 
 
 def test_federal_dataset_matches_published_2027_values():

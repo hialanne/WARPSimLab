@@ -457,3 +457,32 @@ def test_save_cumulative_operating_balance_closes_figure_when_draw_raises(
 
     assert dummy_figure.close_calls == [dummy_figure.fig]
     assert dummy_figure.fig.savefig_calls == []
+
+
+def _taxable_source_rows(taxable_ss):
+    rows = []
+    for year, amount in zip((2026, 2027, 2028), taxable_ss):
+        rows.append({"Year": year, "Taxable RMD": 0.0, "Traditional Withdrawals": 1_000.0, "Emergency Tax-Deferred Withdrawal": 0.0,
+                     "Roth Conversions": 0.0, "Taxable HSA Withdrawals": 0.0, "Taxable Social Security": amount})
+    return rows
+
+
+@pytest.mark.parametrize("taxable_ss,expected_labels", [((0.0, 4_500.0, 9_600.0), ["Taxable Social Security", "Traditional Withdrawals"]),
+                                                        ((0.0, 0.0, 0.0), ["Traditional Withdrawals"])])
+def test_taxable_income_source_plot_includes_taxable_social_security_when_present(tmp_path, monkeypatch, taxable_ss, expected_labels):
+    real_close = mod.plt.close
+    closed = []
+    monkeypatch.setattr(mod.plt, "close", lambda fig: closed.append(fig))
+    path = mod.save_taxable_income_source_report_plot(str(tmp_path), "sources.png", _taxable_source_rows(taxable_ss))
+    try:
+        assert path == str(tmp_path / "sources.png")
+        assert (tmp_path / "sources.png").exists()
+        lines = closed[0].axes[0].lines
+        labels = []
+        for line in lines:
+            labels.append(line.get_label())
+        assert labels == expected_labels
+        if "Taxable Social Security" in labels:
+            assert list(lines[0].get_ydata()) == list(taxable_ss)
+    finally:
+        real_close(closed[0])

@@ -251,9 +251,11 @@ def _patch_closure(monkeypatch, mod, *, pre_available, closure_draw=None, second
                         lambda *a, **k: {"total": 120_000.0, "hsa_eligible": 0.0, "non_hsa": 120_000.0})
     monkeypatch.setattr(mod.taxEngine, "calculate_employee_payroll_tax_split", lambda **k: (0.0, 0.0, 0.0, payroll))
 
-    def tax_split(**kwargs):
-        tax_calls.append(kwargs["ordinary_income"])
-        tax = 10_000.0 + 0.2 * max(kwargs["ordinary_income"] - 100_000.0, 0.0)
+    # The core calls with keywords and the funding solver positionally: mirror the production signature.
+    def tax_split(ordinary_income, qualified_equity_distributions, year_cache, sim_config, run_context=None, *,
+                  gross_social_security, tax_exempt_interest):
+        tax_calls.append(ordinary_income)
+        tax = 10_000.0 + 0.2 * max(ordinary_income - 100_000.0, 0.0)
         return tax, 0.0, 0.0, tax, 0.2
 
     def net_income(*args):
@@ -283,8 +285,8 @@ def _patch_closure(monkeypatch, mod, *, pre_available, closure_draw=None, second
 def _run_expense_year(mod, h_port, w_port=None, second_person_enabled=False):
     result = YearResult()
     mod.simulate_expense_year(h_port, w_port if w_port is not None else _funding_portfolio(), SimpleNamespace(), SimpleNamespace(),
-                              SimpleNamespace(), _sim_data(_config(), PathContext()), 1, {"year": 1, "payroll_tax_result": None},
-                              61, 61, {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0}, second_person_enabled, True,
+                              SimpleNamespace(), _sim_data(_config(), PathContext()), 1,
+                              {"year": 1, "filing_status_single": True, "payroll_tax_result": None}, 61, 61, {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0}, second_person_enabled, True,
                               second_person_enabled, 1.0, _zero_irmaa(), result)
     return result
 
@@ -403,6 +405,44 @@ def test_expense_year_reconciles_tax_with_the_actual_closure_withdrawal_and_retu
     assert result.final_tax_delta_uncovered == 0.0
     assert result.emergency_pre_tax_used == pytest.approx(31_000.0)
     assert result.cash_flow_shortfall == pytest.approx(36_200.0)
+
+
+def _spy_social_security_inputs(monkeypatch, mod):
+    """Wrap the patched tax split to record the benefit inputs of every evaluation, core and solver alike."""
+    patched = mod.taxEngine.calculate_total_income_tax_split
+    seen = []
+
+    def spy(ordinary_income, qualified_equity_distributions, year_cache, sim_config, run_context=None, *,
+            gross_social_security, tax_exempt_interest):
+        seen.append((gross_social_security, tax_exempt_interest))
+        return patched(ordinary_income, qualified_equity_distributions, year_cache, sim_config, run_context,
+                       gross_social_security=gross_social_security, tax_exempt_interest=tax_exempt_interest)
+
+    monkeypatch.setattr(mod.taxEngine, "calculate_total_income_tax_split", spy)
+    return seen
+
+
+def test_expense_year_passes_benefits_to_every_tax_evaluation_and_reports_final_agi(mod, monkeypatch):
+    # The 100,000 of income includes 30,000 of benefits. Closure and taxes are as in the grossed-up closure test, so
+    # final ordinary income is 131,250: 101,250 excluding benefits, provisional income 116,250 and the maximum
+    # 25,500 taxable. Final AGI 101,250 + 25,500 = 126,750 reflects the actual closure withdrawal.
+    _patch_common(monkeypatch, mod)
+    tax_calls, net_cash_calls = _patch_closure(monkeypatch, mod, pre_available=75_000.0)
+
+    def income_with_benefits(*a, **k):
+        income = _income(100_000.0, 100_000.0)
+        income["by_class"]["work"] = 70_000.0
+        income["by_class"]["ss"] = 30_000.0
+        return income
+
+    monkeypatch.setattr(mod.incomeEngine, "calculate_income_breakdown", income_with_benefits)
+    seen = _spy_social_security_inputs(monkeypatch, mod)
+    result = _run_expense_year(mod, _funding_portfolio(pre=75_000.0))
+    assert tax_calls == pytest.approx([100_000.0, 125_000.0, 130_000.0, 131_250.0])
+    assert seen == [(30_000.0, 0.0)] * 4
+    assert result.taxable_social_security == pytest.approx(25_500.0)
+    assert result.federal_agi == pytest.approx(126_750.0)
+    assert result.magi == pytest.approx(126_750.0)
 
 
 def test_expense_year_unpaid_tax_despite_predicted_assets_is_an_internal_error(mod, monkeypatch, diagnostic_home):

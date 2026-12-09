@@ -3,6 +3,11 @@
 The approved references were captured with the legacy 2026 federal, QCD and Medicare parameters. They are compared
 with those parameters pinned (tests/legacy_financial_data.py), which verifies Block A externalization and renaming
 without regenerating any reference. The deliberate Block B change to 2027 data is verified separately below.
+
+The references were also approved before federal provisional-income taxation of Social Security (4.7.0), when gross
+benefits were fully federal ordinary income. They are compared with that full inclusion pinned
+(legacy_full_social_security_inclusion), under which taxable Social Security equals gross benefits and federal AGI
+equals MAGI. The provisional-income change itself is verified separately against the pinned results.
 """
 
 import copy
@@ -14,7 +19,8 @@ import pytest
 
 from src.warpsimlab.sim import run_sim_core
 from src.warpsimlab.utils.rmd import determine_rmd_start_age
-from tests.legacy_financial_data import legacy_2026_financial_data
+from tests.invariant_helpers import reference_taxable_social_security
+from tests.legacy_financial_data import legacy_2026_financial_data, legacy_full_social_security_inclusion
 from tests.numerical_reference_helpers import (
     ATOL, RTOL, compare_core, load_reference, read_json,
 )
@@ -165,8 +171,9 @@ def manifest():
 
 
 def _run_case_with_approved_financial_data(name):
-    """Run a case under the current RMD rule with the 2026 financial data in force when the references were approved."""
-    with legacy_2026_financial_data():
+    """Run a case under the current RMD rule with the 2026 financial data and full Social Security inclusion in force
+    when the references were approved."""
+    with legacy_2026_financial_data(), legacy_full_social_security_inclusion():
         return run_case(name)
 
 
@@ -182,6 +189,17 @@ def current_data_results():
     return lru_cache(maxsize=None)(run_case)
 
 
+def _run_case_with_full_social_security_inclusion(name):
+    with legacy_full_social_security_inclusion():
+        return run_case(name)
+
+
+@pytest.fixture(scope="module")
+def full_inclusion_data_results():
+    """Bundled (2027) financial data with the approved full federal inclusion of gross Social Security."""
+    return lru_cache(maxsize=None)(_run_case_with_full_social_security_inclusion)
+
+
 def _run_case_with_approved_rmd_start_age(name):
     """Run a case under the universal starting age in force when the references were approved."""
     calls = []
@@ -190,7 +208,7 @@ def _run_case_with_approved_rmd_start_age(name):
         calls.append((start_year, initial_age))
         return APPROVED_REFERENCE_RMD_START_AGE
 
-    with patch.object(run_sim_core, "determine_rmd_start_age", approved_start_age), legacy_2026_financial_data():
+    with patch.object(run_sim_core, "determine_rmd_start_age", approved_start_age), legacy_2026_financial_data(),             legacy_full_social_security_inclusion():
         result = run_case(name)
     assert calls, f"{name}: the core no longer determines RMD starting ages through run_sim_core"
     return result
@@ -209,6 +227,13 @@ def _household(name, inputs):
     return inputs["sim_config"]["start_year"], inputs["husband"]["age"], inputs["wife"]["age"]
 
 
+def _extend_with_full_inclusion_fields(expected):
+    """Under full inclusion every gross benefit dollar is taxable and no tax-exempt interest is modeled, so the 4.7.0
+    fields follow from approved outputs: taxable Social Security is gross Social Security and federal AGI is MAGI."""
+    expected["taxable_social_security"] = expected["breakdown_by_class"]["ss"].copy()
+    expected["federal_agi"] = expected["magi"].copy()
+
+
 def _expected_reference(name, entry):
     """Load the approved outputs with the documented schema projections shared by every comparison."""
     if name in MARKET_ASSUMPTIONS_CASES:
@@ -223,6 +248,7 @@ def _expected_reference(name, entry):
             expected["qcd_" + owner] = np.zeros_like(expected["rmd_" + owner])
             expected["qcd_rmd_offset_" + owner] = np.zeros_like(expected["rmd_" + owner])
             expected["taxable_rmd_" + owner] = expected["rmd_" + owner].copy()
+    _extend_with_full_inclusion_fields(expected)
     if name.startswith("s5_"):
         expected["total_assets"] = expected["total_assets"] - expected["real_estate"]
         expected["real_estate"] = np.zeros_like(expected["real_estate"])
@@ -292,6 +318,8 @@ def test_complete_core_matches_accepted_reference(name, manifest, current_result
             expected["qcd_" + owner] = np.zeros_like(expected["rmd_" + owner])
             expected["qcd_rmd_offset_" + owner] = np.zeros_like(expected["rmd_" + owner])
             expected["taxable_rmd_" + owner] = expected["rmd_" + owner].copy()
+
+    _extend_with_full_inclusion_fields(expected)
 
     if name.startswith("s5_"):
         # Real estate is now excluded from Historical Windows (4.7.0). The approved s5 real estate values never fed
@@ -430,10 +458,11 @@ def _field(core, field):
 
 @pytest.mark.parametrize("name", CASES)
 def test_2027_financial_data_changes_taxes_and_irmaa_but_not_independent_results(name, current_results,
-                                                                                 current_data_results):
-    """Block B: the 2027 data changes only results that depend on the updated parameters."""
+                                                                                 full_inclusion_data_results):
+    """Block B: the 2027 data changes only results that depend on the updated parameters. Both runs pin full Social
+    Security inclusion so that only the financial data differs."""
     legacy, legacy_inputs = current_results(name)
-    current, current_inputs = current_data_results(name)
+    current, current_inputs = full_inclusion_data_results(name)
     assert current_inputs == legacy_inputs, name
     # The update neither activates nor deactivates any financial mechanism exercised by the reference.
     assert activation_checks(name, current) == activation_checks(name, legacy), name
@@ -460,3 +489,63 @@ def test_first_simulated_year_irmaa_uses_published_2027_surcharges(name, discoun
     assert np.all(current["irmaa_level"][:, 1] == 2)
     expected = 2 * 12 * (209.40 * 1.0 + 39.70) / discount
     np.testing.assert_allclose(current["irmaa"][:, 1], expected, rtol=0, atol=1e-9)
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_provisional_income_taxation_changes_only_tax_dependent_results_after_benefits_begin(name, manifest, full_inclusion_data_results,
+                                                                                             current_data_results):
+    """4.7.0: federal Social Security taxation, verified against the approved full-inclusion behavior."""
+    pinned, pinned_inputs = full_inclusion_data_results(name)
+    current, current_inputs = current_data_results(name)
+    assert current_inputs == pinned_inputs, name
+    start_year = manifest["cases"][name]["start_year"]
+    gross_ss = current["breakdown_by_class"]["ss"]
+    taxable_ss = current["taxable_social_security"]
+    for field in FINANCIAL_DATA_INDEPENDENT_FIELDS:
+        np.testing.assert_array_equal(_field(current, field), _field(pinned, field), err_msg=f"{name}.{field}", strict=True)
+    # Gross benefits stay in household income; only the taxable portion is new.
+    np.testing.assert_array_equal(current["gross_income"][:, :1], pinned["gross_income"][:, :1], strict=True)
+    # Federal AGI is MAGI: the core models no tax-exempt interest.
+    np.testing.assert_array_equal(current["federal_agi"], current["magi"], strict=True)
+    assert np.all(taxable_ss >= 0.0)
+    assert np.all(taxable_ss <= 0.85 * gross_ss + 1e-9)
+    if not np.any(gross_ss > 0):
+        # Without benefits nothing changes at all.
+        compare_core(current, pinned, case=name, start_year=start_year)
+        return
+    # Every result before the first benefit year is unchanged.
+    first = int(np.argmax(np.any(gross_ss > 0, axis=0)))
+    assert first >= 1
+    compare_core(_year_columns_before(current, first), _year_columns_before(pinned, first), case=name, start_year=start_year)
+    # In the first benefit year the starting state is identical, so excluding benefits can only lower taxes and AGI.
+    assert np.all(current["taxes"][:, first] <= pinned["taxes"][:, first] + 1e-9)
+    assert np.all(current["federal_agi"][:, first] <= pinned["federal_agi"][:, first] + 1e-9)
+    excluded = taxable_ss[:, first] < gross_ss[:, first] - 1e-6
+    assert np.any(excluded), name
+    assert np.all(current["federal_agi"][excluded, first] < pinned["federal_agi"][excluded, first])
+    # Nominal cases: the benefits taxed match Publication 915 at the fixed nominal thresholds. Provisional income is
+    # AGI without taxable benefits plus half the gross benefits (no tax-exempt interest is modeled).
+    if not name.endswith("_real"):
+        provisional = current["federal_agi"] - taxable_ss + 0.5 * gross_ss
+        expected = reference_taxable_social_security(provisional, gross_ss, current["filing_status_single"])
+        np.testing.assert_allclose(taxable_ss, expected, rtol=0, atol=1e-6, err_msg=name)
+
+
+def test_reference_cases_exercise_social_security_inclusion_zones_for_both_filing_statuses(current_data_results):
+    # No reference case reaches maximum inclusion for a single filer; test_taxFedEngine.py and
+    # test_social_security_taxation.py cover that zone.
+    zones = set()
+    for name in CASES:
+        current = current_data_results(name)[0]
+        gross_ss = current["breakdown_by_class"]["ss"]
+        taxable_ss = current["taxable_social_security"]
+        single = current["filing_status_single"]
+        receiving = gross_ss > 0
+        for status, mask in (("single", single), ("joint", ~single)):
+            if np.any(receiving & mask & (taxable_ss == 0.0)):
+                zones.add((status, "none"))
+            if np.any(receiving & mask & (taxable_ss > 0.0) & (taxable_ss < 0.85 * gross_ss - 1e-6)):
+                zones.add((status, "partial"))
+            if np.any(receiving & mask & np.isclose(taxable_ss, 0.85 * gross_ss, rtol=0, atol=1e-6)):
+                zones.add((status, "maximum"))
+    assert zones == {("single", "none"), ("single", "partial"), ("joint", "none"), ("joint", "partial"), ("joint", "maximum")}

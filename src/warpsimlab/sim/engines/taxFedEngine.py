@@ -105,6 +105,68 @@ for _filing_status, _rules in _federal_tax_data["ordinary_income"].items():
     FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES[_filing_status] = (_standard_deduction, _qd_brackets)
 
 
+# --------------------------------------
+# Social Security benefit taxation
+# --------------------------------------
+
+_ss_tax_data = _federal_tax_data["social_security_taxation"]
+
+SS_PROVISIONAL_INCOME_FRACTION = _ss_tax_data["provisional_income_fraction"]
+SS_LOWER_INCLUSION_RATE = _ss_tax_data["lower_inclusion_rate"]
+SS_UPPER_INCLUSION_RATE = _ss_tax_data["upper_inclusion_rate"]
+
+SS_SINGLE_LOWER_THRESHOLD = _ss_tax_data["thresholds"]["Single"]["lower"]
+SS_SINGLE_UPPER_THRESHOLD = _ss_tax_data["thresholds"]["Single"]["upper"]
+
+SS_MFJ_LOWER_THRESHOLD = _ss_tax_data["thresholds"]["Other"]["lower"]
+SS_MFJ_UPPER_THRESHOLD = _ss_tax_data["thresholds"]["Other"]["upper"]
+
+
+def calculate_federal_ordinary_income(ordinary_income, qualified_equity_distributions,
+                                      gross_social_security, tax_exempt_interest, year_cache):
+    """
+    Calculate federal ordinary income and taxable Social Security benefits.
+    Input ordinary income includes gross Social Security benefits.
+    Social Security thresholds are fixed nominal amounts.
+    """
+
+    if gross_social_security <= 0.0:
+        return ordinary_income, 0.0
+
+    ordinary_income_excluding_ss = ordinary_income - gross_social_security
+
+    if year_cache["filing_status_single"]:
+        lower_threshold = SS_SINGLE_LOWER_THRESHOLD
+        upper_threshold = SS_SINGLE_UPPER_THRESHOLD
+    else:
+        lower_threshold = SS_MFJ_LOWER_THRESHOLD
+        upper_threshold = SS_MFJ_UPPER_THRESHOLD
+
+    provisional_income = (ordinary_income_excluding_ss + qualified_equity_distributions +
+                          tax_exempt_interest + gross_social_security * SS_PROVISIONAL_INCOME_FRACTION)
+
+    if provisional_income <= lower_threshold:
+        return ordinary_income_excluding_ss, 0.0
+
+    lower_benefit_limit = gross_social_security * SS_LOWER_INCLUSION_RATE
+
+    if provisional_income <= upper_threshold:
+        taxable_ss = (provisional_income - lower_threshold) * SS_LOWER_INCLUSION_RATE
+        if taxable_ss > lower_benefit_limit:
+            taxable_ss = lower_benefit_limit
+    else:
+        lower_tier_amount = (upper_threshold - lower_threshold) * SS_LOWER_INCLUSION_RATE
+        if lower_tier_amount > lower_benefit_limit:
+            lower_tier_amount = lower_benefit_limit
+
+        upper_tier_amount = (provisional_income - upper_threshold) * SS_UPPER_INCLUSION_RATE
+        upper_benefit_limit = gross_social_security * SS_UPPER_INCLUSION_RATE
+
+        taxable_ss = lower_tier_amount + upper_tier_amount
+        if taxable_ss > upper_benefit_limit:
+            taxable_ss = upper_benefit_limit
+
+    return ordinary_income_excluding_ss + taxable_ss, taxable_ss
 
 
 def calculate_us_federal_income_tax(total_income, year_cache):

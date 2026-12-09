@@ -344,6 +344,12 @@ def simulate_expense_year(
     # Calculate baseline taxes before emergency portfolio withdrawals.
     qualified_equity_distributions = income["by_class"]["qualified_equity_distributions"]
 
+    gross_social_security = income["by_class"]["ss"]
+    tax_exempt_interest = income.get("tax_exempt_interest", 0.0)
+    tax_exempt_interest = float(tax_exempt_interest)
+    if tax_exempt_interest < 0.0:
+        tax_exempt_interest = 0.0
+
     baseline_ordinary_income = (
         income["total"]
         - qualified_equity_distributions
@@ -362,7 +368,9 @@ def simulate_expense_year(
         ordinary_income=baseline_ordinary_income,
         qualified_equity_distributions=qualified_equity_distributions,
         year_cache=year_cache,
-        sim_config=sim_config, run_context=run_context)
+        sim_config=sim_config, run_context=run_context,
+        gross_social_security=gross_social_security,
+        tax_exempt_interest=tax_exempt_interest)
 
     baseline_total_tax += payroll_tax
 
@@ -428,7 +436,10 @@ def simulate_expense_year(
             ordinary_income=ordinary_income,
             qualified_equity_distributions=qualified_equity_distributions,
             year_cache=year_cache,
-            sim_config=sim_config, run_context=run_context)
+            sim_config=sim_config, run_context=run_context,
+            gross_social_security=gross_social_security,
+            tax_exempt_interest=tax_exempt_interest)
+
         total_tax += payroll_tax
     else:
         federal_ordinary_tax = baseline_federal_ordinary_tax
@@ -456,7 +467,6 @@ def simulate_expense_year(
         balances = taxFundingEngine.get_household_funding_balances(
             h_port, w_port, second_person_enabled)
 
-        initial_ordinary_income = ordinary_income
         initial_tax_result = (federal_ordinary_tax, federal_qualified_dividend_tax,
                               state_income_tax, total_tax - payroll_tax, federal_marginal_rate)
 
@@ -466,15 +476,13 @@ def simulate_expense_year(
         # Payroll taxes are excluded because additional portfolio
         # withdrawals cannot change the household's payroll taxes.
 
-        def evaluate_tax(taxable_withdrawal):
-            return taxEngine.calculate_total_income_tax_split(
-                ordinary_income=initial_ordinary_income + taxable_withdrawal,
-                qualified_equity_distributions=qualified_equity_distributions,
-                year_cache=year_cache, sim_config=sim_config, run_context=run_context)
-
         try:
             tax_funding = taxFundingEngine.solve_tax_funding(
-                final_tax_delta, balances, initial_tax_result, evaluate_tax)
+                final_tax_delta, balances, initial_tax_result,
+                ordinary_income, qualified_equity_distributions,
+                year_cache, sim_config, run_context,
+                gross_social_security, tax_exempt_interest)
+
         except taxFundingEngine.TaxFundingConvergenceError as exc:
             diagnosticEngine.raise_internal_error(
                 str(exc), sim_config,
@@ -515,7 +523,11 @@ def simulate_expense_year(
             tax_result = tax_funding.tax_result
 
             if actual_taxable != tax_funding.taxable_withdrawal:
-                tax_result = evaluate_tax(actual_taxable)
+                tax_result = taxEngine.calculate_total_income_tax_split(
+                    ordinary_income, qualified_equity_distributions,
+                    year_cache, sim_config, run_context,
+                    gross_social_security=gross_social_security,
+                    tax_exempt_interest=tax_exempt_interest)
 
             (federal_ordinary_tax, federal_qualified_dividend_tax,
              state_income_tax, total_tax, federal_marginal_rate) = tax_result
@@ -579,13 +591,26 @@ def simulate_expense_year(
 
     funding_gap = uncovered_expense + final_tax_delta_uncovered
 
+    # Calculate final federal income after all taxable withdrawals.
+    final_ordinary_income = ordinary_income
+    if final_ordinary_income < 0.0:
+        final_ordinary_income = 0.0
+
+    final_qualified_distributions = qualified_equity_distributions
+    if final_qualified_distributions < 0.0:
+        final_qualified_distributions = 0.0
+
+    federal_ordinary_income, taxable_social_security = taxEngine.calculate_federal_ordinary_income(
+        final_ordinary_income, final_qualified_distributions,
+        gross_social_security, tax_exempt_interest, year_cache)
+
+    federal_agi = federal_ordinary_income + final_qualified_distributions
+
     federal_bracket_context = taxEngine.get_federal_ordinary_bracket_context(
-        ordinary_income, year_cache, sim_config)
+        federal_ordinary_income, year_cache, sim_config)
 
     # Final current-year MAGI after all taxable withdrawals and conversions.
-    magi = medicareEngine.calculate_irmaa_magi(
-        income, emergency_pre_tax_used, taxable_hsa_withdrawal, roth_conversion_total
-    )
+    magi = medicareEngine.calculate_irmaa_magi(federal_agi, tax_exempt_interest)
 
     # Deposit only Roth contributions that were actually funded.
     if funded_roth_contributions["total"] > 0.0:
@@ -719,6 +744,8 @@ def simulate_expense_year(
     year_result.total_tax = total_tax
     year_result.federal_marginal_rate = federal_marginal_rate
     year_result.taxable_ordinary_income = federal_bracket_context["taxable_ordinary_income"]
+    year_result.taxable_social_security = taxable_social_security
+    year_result.federal_agi = federal_agi
     year_result.federal_bracket_lower_threshold = federal_bracket_context["lower_threshold"]
     year_result.federal_bracket_upper_threshold = federal_bracket_context["upper_threshold"]
     year_result.federal_ordinary_tax = federal_ordinary_tax

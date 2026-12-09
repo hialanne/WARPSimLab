@@ -442,9 +442,11 @@ def _patch_closure(monkeypatch, mod, *, balances, by_person=None):
         income["by_class"]["pension"] = 20_000.0
         return income
 
-    def tax_split(**kwargs):
-        tax_calls.append(kwargs["ordinary_income"])
-        tax = 30_000.0 + 0.25 * max(kwargs["ordinary_income"] - 20_000.0, 0.0)
+    # The core calls with keywords and the funding solver positionally: mirror the production signature.
+    def tax_split(ordinary_income, qualified_equity_distributions, year_cache, sim_config, run_context=None, *,
+                  gross_social_security, tax_exempt_interest):
+        tax_calls.append(ordinary_income)
+        tax = 30_000.0 + 0.25 * max(ordinary_income - 20_000.0, 0.0)
         return tax, 0.0, 0.0, tax, 0.25
 
     def withdraw_by_order(h_port, w_port, amount, sim_config):
@@ -475,8 +477,8 @@ def _patch_closure(monkeypatch, mod, *, balances, by_person=None):
 def _run_withdrawal_year(mod, h_port, w_port=None, second_person_enabled=False):
     result = YearResult()
     mod.simulate_withdrawal_year(h_port, w_port if w_port is not None else _funding_portfolio(), SimpleNamespace(),
-                                 SimpleNamespace(), _sim_data(_config(), PathContext()), 1, {"year": 1, "payroll_tax_result": None},
-                                 75, 75, {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0}, second_person_enabled, True,
+                                 SimpleNamespace(), _sim_data(_config(), PathContext()), 1,
+                                 {"year": 1, "filing_status_single": True, "payroll_tax_result": None}, 75, 75, {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0}, second_person_enabled, True,
                                  second_person_enabled, _zero_irmaa(), result)
     return result
 
@@ -502,6 +504,40 @@ def test_withdrawal_year_funds_tax_shortfall_from_pre_tax_then_roth_by_source(mo
     assert result.final_tax_delta_uncovered == 0.0
     assert result.funding_gap == 0.0
     assert result.magi == pytest.approx(30_000.0)
+
+
+def test_withdrawal_year_passes_benefits_to_every_tax_evaluation_and_reports_final_agi(mod, monkeypatch):
+    # The 20,000 of income is 12,000 of pension and 8,000 of benefits; the closure is as in the pre-tax-then-Roth
+    # test (10,000 pre-tax, 2,500 Roth). Final ordinary income 30,000 is 22,000 excluding benefits: provisional
+    # income 26,000 and taxable SS 0.5 * 1,000 = 500, so final AGI is 22,500, not the 30,000 gross figure.
+    _patch_common(monkeypatch, mod)
+    balances = (0.0, 10_000.0, 100_000.0, 0.0)
+    tax_calls, closure_calls = _patch_closure(monkeypatch, mod, balances=balances)
+
+    def income_with_benefits(*a, **k):
+        income = _income(20_000.0, 20_000.0)
+        income["by_class"]["pension"] = 12_000.0
+        income["by_class"]["ss"] = 8_000.0
+        return income
+
+    monkeypatch.setattr(mod.incomeEngine, "calculate_income_breakdown", income_with_benefits)
+    patched = mod.taxEngine.calculate_total_income_tax_split
+    seen = []
+
+    def spy(ordinary_income, qualified_equity_distributions, year_cache, sim_config, run_context=None, *,
+            gross_social_security, tax_exempt_interest):
+        seen.append((gross_social_security, tax_exempt_interest))
+        return patched(ordinary_income, qualified_equity_distributions, year_cache, sim_config, run_context,
+                       gross_social_security=gross_social_security, tax_exempt_interest=tax_exempt_interest)
+
+    monkeypatch.setattr(mod.taxEngine, "calculate_total_income_tax_split", spy)
+    result = _run_withdrawal_year(mod, _funding_portfolio(*balances))
+    assert tax_calls == pytest.approx([20_000.0, 30_000.0])
+    assert closure_calls == pytest.approx([12_500.0])
+    assert seen == [(8_000.0, 0.0)] * 2
+    assert result.taxable_social_security == pytest.approx(500.0)
+    assert result.federal_agi == pytest.approx(22_500.0)
+    assert result.magi == pytest.approx(22_500.0)
 
 
 def test_withdrawal_year_funds_tax_shortfall_from_taxable_hsa(mod, monkeypatch):

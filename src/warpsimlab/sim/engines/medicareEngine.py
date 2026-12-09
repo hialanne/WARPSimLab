@@ -123,36 +123,11 @@ def _get_top_threshold_factor(year, sim_config, run_context, path_context=None):
 
     return path_context.medicare_inflation_factors[year] / frozen_factor
 
-def calculate_irmaa_magi(income, traditional_withdrawal, taxable_hsa_withdrawal, roth_conversion):
-    """
-    Calculate modeled federal AGI plus tax-exempt interest.
-    The standard deduction is not applied to AGI.
-    """
-    by_class = income["by_class"]
 
-    modeled_agi = (
-        by_class["work"] +
-        by_class["pension"] +
-        by_class["annuity"] +
-        by_class["ss"] +
-        by_class["rmd"] +
-        by_class["bond_interest"] +
-        by_class["cash_interest"] +
-        by_class["qualified_equity_distributions"] +
-        income["taxable_special_income"] +
-        traditional_withdrawal +
-        taxable_hsa_withdrawal +
-        roth_conversion
-    )
+def calculate_irmaa_magi(federal_agi, tax_exempt_interest):
+    """Calculate Medicare MAGI from federal adjusted gross income."""
+    return federal_agi + tax_exempt_interest
 
-    if modeled_agi < 0.0:
-        modeled_agi = 0.0
-
-    tax_exempt_interest = float(income.get("tax_exempt_interest", 0.0))
-    if tax_exempt_interest < 0.0:
-        tax_exempt_interest = 0.0
-
-    return modeled_agi + tax_exempt_interest
 
 def get_irmaa_lookback_magi(year, sim_index, results, sim_config):
     """

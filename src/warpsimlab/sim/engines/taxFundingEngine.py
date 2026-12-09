@@ -3,6 +3,7 @@
 from math import isfinite
 from typing import NamedTuple
 
+from . import taxEngine
 
 TAX_FUNDING_TOLERANCE = 1.0
 MAX_TAX_FUNDING_ITERATIONS = 100
@@ -37,7 +38,10 @@ def get_household_funding_balances(h_port, w_port, second_person_enabled):
     return post_tax, pre_tax, roth, hsa, real_estate
 
 
-def solve_tax_funding(tax_shortfall, balances, initial_tax_result, evaluate_tax):
+def solve_tax_funding(tax_shortfall, balances, initial_tax_result,
+                      initial_ordinary_income, qualified_equity_distributions,
+                      year_cache, sim_config, run_context,
+                      gross_social_security, tax_exempt_interest):
     """
     Solve additional tax funding without modifying either portfolio.
 
@@ -46,10 +50,6 @@ def solve_tax_funding(tax_shortfall, balances, initial_tax_result, evaluate_tax)
 
     initial_tax_result:
         Tax engine result before additional tax funding.
-
-    evaluate_tax:
-        Function accepting additional taxable withdrawal dollars
-        and returning the same tax result format as initial_tax_result.
 
     Both tax results must exclude payroll tax, which cannot change
     as a result of additional portfolio withdrawals.
@@ -121,7 +121,12 @@ def solve_tax_funding(tax_shortfall, balances, initial_tax_result, evaluate_tax)
         elif taxable == last_taxable:
             tax_result = last_tax_result
         else:
-            tax_result = evaluate_tax(taxable)
+            tax_result = taxEngine.calculate_total_income_tax_split(
+                initial_ordinary_income + taxable, qualified_equity_distributions,
+                year_cache, sim_config, run_context,
+                gross_social_security=gross_social_security,
+                tax_exempt_interest=tax_exempt_interest)
+
             last_taxable = taxable
             last_tax_result = tax_result
 

@@ -121,66 +121,16 @@ def test_simulated_lookback_uses_same_path_two_years_prior_and_its_filing_status
     assert medicareEngine.get_irmaa_lookback_filing_status_single(4, 0, results, config)
 
 
-def test_magi_includes_taxable_flows_once_and_adds_exempt_interest_without_deduction():
-    income = {
-        "by_class": dict(work=10_000, pension=2_000, annuity=3_000, ss=4_000,
-                         rmd=5_000, bond_interest=600, cash_interest=700,
-                         qualified_equity_distributions=800, special_income=99_000,
-                         roth_conversion=9_000),
-        "taxable_special_income": 1_000, "non_taxable_special_income": 98_000,
-        "tax_exempt_interest": 400,
-    }
-    # Special income and conversions have separate taxable inputs: do not count
-    # their reporting-class entries again, or include non-taxable special income.
-    assert medicareEngine.calculate_irmaa_magi(income, 6_000, 7_000, 9_000) == 49_500
-    # Modeled AGI (formerly calculate_modeled_agi, now inlined) is MAGI without tax-exempt interest.
-    income["tax_exempt_interest"] = 0.0
-    assert medicareEngine.calculate_irmaa_magi(income, 6_000, 7_000, 9_000) == 49_100
-    del income["tax_exempt_interest"]
-    assert medicareEngine.calculate_irmaa_magi(income, 6_000, 7_000, 9_000) == 49_100
+@pytest.mark.parametrize("federal_agi,exempt,expected", [(0.0, 0.0, 0.0), (49_100.0, 0.0, 49_100.0), (49_100.0, 400.0, 49_500.0),
+                                                     (0.0, 700.0, 700.0), (123_456.78, 1_000.25, 124_457.03)])
+def test_magi_is_federal_agi_plus_tax_exempt_interest(federal_agi, exempt, expected):
+    # Income aggregation, taxable Social Security and the zero floors are applied by the core before this call.
+    assert medicareEngine.calculate_irmaa_magi(federal_agi, exempt) == pytest.approx(expected, rel=0, abs=1e-9)
 
 
-def _zero_magi_income(**by_class):
-    classes = dict(work=0.0, pension=0.0, annuity=0.0, ss=0.0, rmd=0.0, bond_interest=0.0, cash_interest=0.0,
-                   qualified_equity_distributions=0.0)
-    classes.update(by_class)
-    return {"by_class": classes, "taxable_special_income": 0.0}
-
-
-@pytest.mark.parametrize("component", ["work", "pension", "annuity", "ss", "rmd", "bond_interest", "cash_interest",
-                                       "qualified_equity_distributions", "taxable_special_income"])
-def test_magi_includes_each_modeled_taxable_income_component_dollar_for_dollar(component):
-    income = _zero_magi_income()
-    if component == "taxable_special_income":
-        income[component] = 1_234.5
-    else:
-        income["by_class"][component] = 1_234.5
-    assert medicareEngine.calculate_irmaa_magi(income, 0.0, 0.0, 0.0) == 1_234.5
-
-
-@pytest.mark.parametrize("args,expected", [((1_000.0, 0.0, 0.0), 1_000.0), ((0.0, 2_000.0, 0.0), 2_000.0),
-                                           ((0.0, 0.0, 3_000.0), 3_000.0), ((1_000.0, 2_000.0, 3_000.0), 6_000.0)],
-                         ids=["traditional", "taxable-hsa", "roth-conversion", "all"])
-def test_magi_adds_traditional_and_taxable_hsa_withdrawals_and_roth_conversions(args, expected):
-    assert medicareEngine.calculate_irmaa_magi(_zero_magi_income(), *args) == expected
-
-
-def test_magi_does_not_subtract_a_standard_deduction():
-    # 10,000 of income is below every standard deduction yet is fully counted.
-    assert medicareEngine.calculate_irmaa_magi(_zero_magi_income(pension=10_000.0), 0.0, 0.0, 0.0) == 10_000.0
-
-
-def test_negative_modeled_agi_is_clamped_before_tax_exempt_interest_is_added():
-    income = _zero_magi_income(work=-5_000.0, pension=1_000.0)
-    assert medicareEngine.calculate_irmaa_magi(income, 0.0, 0.0, 0.0) == 0.0
-    income["tax_exempt_interest"] = 700.0
-    assert medicareEngine.calculate_irmaa_magi(income, 0.0, 0.0, 0.0) == 700.0
-
-
-def test_negative_tax_exempt_interest_is_ignored():
-    income = _zero_magi_income(pension=1_000.0)
-    income["tax_exempt_interest"] = -400.0
-    assert medicareEngine.calculate_irmaa_magi(income, 0.0, 0.0, 0.0) == 1_000.0
+def test_magi_takes_two_scalar_arguments():
+    with pytest.raises(TypeError):
+        medicareEngine.calculate_irmaa_magi({"by_class": {}}, 0.0, 0.0, 0.0)
 
 
 def test_later_simulation_start_anchors_surcharges_to_base_year_constants():

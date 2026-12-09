@@ -106,6 +106,8 @@ def _extract_summary_single_run(core, simulated_shortfall_rate=None):
 
         "tax_bracket": r["tax_bracket"][0],
         "taxable_ordinary_income": r["taxable_ordinary_income"][0],
+        "taxable_social_security": r["taxable_social_security"][0],
+        "federal_agi": r["federal_agi"][0],
         "federal_bracket_lower_threshold": r["federal_bracket_lower_threshold"][0],
         "federal_bracket_upper_threshold": r["federal_bracket_upper_threshold"][0],
         "federal_ordinary_tax": r["federal_ordinary_tax"][0],

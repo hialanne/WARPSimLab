@@ -381,6 +381,8 @@ def simulate_yearly_portfolios(
         "taxes": np.zeros((effective_num_sims, years_to_simulate + 1)),
         "tax_bracket": np.zeros((effective_num_sims, years_to_simulate + 1)),
         "taxable_ordinary_income": np.zeros((effective_num_sims, years_to_simulate + 1)),
+        "taxable_social_security": np.zeros((effective_num_sims, years_to_simulate + 1)),
+        "federal_agi": np.zeros((effective_num_sims, years_to_simulate + 1)),
         "federal_bracket_lower_threshold": np.full((effective_num_sims, years_to_simulate + 1), -1.0),
         "federal_bracket_upper_threshold": np.full((effective_num_sims, years_to_simulate + 1), -1.0),
         "pre_tax_withdrawals": np.zeros((effective_num_sims, years_to_simulate + 1)),
@@ -494,7 +496,8 @@ def simulate_yearly_portfolios(
         from line_profiler import LineProfiler
 
         line_profiler = LineProfiler()
-        line_profiler.add_function(simulate_expense_year)
+        # line_profiler.add_function(simulate_expense_year)
+        line_profiler.add_function(taxEngine.calculate_total_income_tax_split)
         line_profiler.enable_by_count()
 
     year_result = YearResult()
@@ -704,6 +707,8 @@ def simulate_yearly_portfolios(
             total_tax = year_result.total_tax
             federal_marginal_rate = year_result.federal_marginal_rate
             taxable_ordinary_income = year_result.taxable_ordinary_income
+            taxable_social_security = year_result.taxable_social_security
+            federal_agi = year_result.federal_agi
             federal_bracket_lower_threshold = year_result.federal_bracket_lower_threshold
             federal_bracket_upper_threshold = year_result.federal_bracket_upper_threshold
             federal_ordinary_tax = year_result.federal_ordinary_tax
@@ -855,6 +860,8 @@ def simulate_yearly_portfolios(
             results["taxes"][s,year] = total_tax
             results["tax_bracket"][s,year] = federal_marginal_rate
             results["taxable_ordinary_income"][s,year] = taxable_ordinary_income
+            results["taxable_social_security"][s,year] = taxable_social_security
+            results["federal_agi"][s,year] = federal_agi
             results["federal_bracket_lower_threshold"][s,year] = federal_bracket_lower_threshold
             results["federal_bracket_upper_threshold"][s,year] = federal_bracket_upper_threshold
             results["expense_amt"][s,year] = expense_amt
@@ -997,6 +1004,8 @@ def simulate_yearly_portfolios(
         results["net_profit"]           = results["net_profit"]         / discount_factors
         results["taxes"]                = results["taxes"]              / discount_factors
         results["taxable_ordinary_income"] = results["taxable_ordinary_income"] / discount_factors
+        results["taxable_social_security"] = results["taxable_social_security"] / discount_factors
+        results["federal_agi"] = results["federal_agi"] / discount_factors
         valid_lower = results["federal_bracket_lower_threshold"] >= 0.0
         valid_upper = results["federal_bracket_upper_threshold"] >= 0.0
         results["federal_bracket_lower_threshold"][valid_lower] /= discount_factors[valid_lower]

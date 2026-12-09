@@ -7,7 +7,7 @@ import pytest
 
 from src.warpsimlab.sim.simulation import run_pipeline
 from tests.architectural_helpers import assert_tree_equal
-from tests.invariant_helpers import ACCOUNT_COMPONENTS, accounting_case, assert_money_equal
+from tests.invariant_helpers import ACCOUNT_COMPONENTS, accounting_case, assert_money_equal, reference_taxable_social_security
 
 
 @pytest.mark.parametrize("market", ["fixed", "monte_carlo", "historical"])
@@ -28,7 +28,17 @@ def test_gross_income_and_magi_partition_cash_transfers_and_non_taxable_income(m
         "bond_interest", "cash_interest", "qualified_equity_distributions"))
     taxable_income = (operating - non_taxable + core["pre_tax_withdrawals"]
                       + core["hsa_taxable_withdrawals"] + core["roth_conversions"])
-    assert_money_equal(core["magi"], taxable_income, "MAGI counts taxable transfers once")
+    # Federal AGI replaces gross benefits with the taxable portion; with no tax-exempt interest modeled, MAGI is AGI.
+    gross_ss = income["ss"]
+    taxable_ss = core["taxable_social_security"]
+    assert_money_equal(core["federal_agi"], taxable_income - gross_ss + taxable_ss, "AGI counts taxable transfers once")
+    assert_money_equal(core["magi"], core["federal_agi"], "MAGI is AGI plus tax-exempt interest")
+    assert np.all(taxable_ss >= 0.0) and np.all(taxable_ss <= 0.85 * gross_ss + 1e-9)
+    # Nominal results compare directly with the fixed nominal provisional-income thresholds.
+    assert case["sim_config"].inflation_mode == "nominal"
+    provisional = taxable_income - gross_ss + 0.5 * gross_ss
+    expected_taxable_ss = reference_taxable_social_security(provisional, gross_ss, core["filing_status_single"])
+    assert_money_equal(taxable_ss, expected_taxable_ss, "taxable Social Security follows Publication 915")
     config = case["sim_config"]
     offset = core["year"] - config.start_year
     expense_year = (core["husband_alive"] & (case["husband"].age + offset < case["husband"].retire_age))

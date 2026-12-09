@@ -155,7 +155,7 @@ def test_taxable_account_income_components_nominal():
             ordinary_income=expected_ordinary,
             qualified_equity_distributions=expected_qd,
             year_cache=year_cache,
-            sim_config=cfg, run_context=run_context)
+            sim_config=cfg, run_context=run_context, gross_social_security=0.0, tax_exempt_interest=0.0)
     )
 
     assert row(results, "qualified_equity_distributions") == pytest.approx([0.0, expected_qd])

@@ -263,6 +263,8 @@ def build_synthetic_core(total_assets):
         "medicare_cost_wife": zeros.copy(),
         "medicare_cost": zeros.copy(),
         "magi": zeros.copy(),
+        "taxable_social_security": zeros.copy(),
+        "federal_agi": zeros.copy(),
         "irmaa_husband": zeros.copy(),
         "irmaa_wife": zeros.copy(),
         "irmaa": zeros.copy(),

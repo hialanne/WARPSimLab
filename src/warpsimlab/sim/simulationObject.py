@@ -256,6 +256,8 @@ class YearResult:
     total_tax: float = 0.0
     federal_marginal_rate: float = 0.0
     taxable_ordinary_income: float = 0.0
+    taxable_social_security: float = 0.0
+    federal_agi: float = 0.0
     federal_bracket_lower_threshold: float = 0.0
     federal_bracket_upper_threshold: float = 0.0
     federal_ordinary_tax: float = 0.0

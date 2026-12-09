@@ -8,7 +8,8 @@ from math import inf
 
 import pytest
 
-from src.warpsimlab.sim.engines import taxFedEngine
+from src.warpsimlab.sim.engines import taxEngine, taxFedEngine
+from src.warpsimlab.sim.simulationObject import PathContext, RunContext
 from tests.module_tests.sim.engines.tax_test_helpers import init_year, make_config
 
 
@@ -224,3 +225,113 @@ def test_federal_tables_are_keyed_by_filing_status_and_share_the_ordinary_standa
                                                                          (264_550, 0.32), (661_375, 0.35), (inf, 0.37)))
     assert taxFedEngine.FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES["Single"] == (16_600, ((51_050, 0.0), (563_200, 0.15), (inf, 0.20)))
     assert taxFedEngine.FEDERAL_ORDINARY_TAX_TABLES["Other"][0] == taxFedEngine.FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES["Other"][0] == 33_200
+
+
+def test_social_security_taxation_constants_are_the_publication_915_values():
+    assert (taxFedEngine.SS_PROVISIONAL_INCOME_FRACTION, taxFedEngine.SS_LOWER_INCLUSION_RATE, taxFedEngine.SS_UPPER_INCLUSION_RATE) == (0.5, 0.5, 0.85)
+    assert (taxFedEngine.SS_SINGLE_LOWER_THRESHOLD, taxFedEngine.SS_SINGLE_UPPER_THRESHOLD) == (25_000.0, 34_000.0)
+    assert (taxFedEngine.SS_MFJ_LOWER_THRESHOLD, taxFedEngine.SS_MFJ_UPPER_THRESHOLD) == (32_000.0, 44_000.0)
+
+
+# -------------------------
+# Federal taxation of Social Security benefits (IRS Publication 915, Worksheet 1)
+# -------------------------
+
+def federal_ordinary(other_ordinary, gross_ss, *, qualified=0.0, exempt=0.0, single=True, year_cache=None):
+    if year_cache is None:
+        year_cache = {"filing_status_single": single}
+    return taxFedEngine.calculate_federal_ordinary_income(other_ordinary + gross_ss, qualified, gross_ss, exempt, year_cache)
+
+
+# Each case gives ordinary income excluding Social Security, gross benefits and the expected taxable benefits, computed
+# by hand from provisional income = other income + 0.5 * benefits and the 0% / 50% / 85% worksheet.
+SS_INCLUSION_CASES = [
+    # Single: thresholds 25,000 / 34,000.
+    (True, 14_999.99, 20_000.0, 0.0),                 # provisional 24,999.99: below the lower threshold
+    (True, 15_000.0, 20_000.0, 0.0),                  # provisional 25,000.00: at the lower threshold
+    (True, 15_000.02, 20_000.0, 0.01),                # provisional 25,000.02: 0.5 * 0.02
+    (True, 23_999.98, 20_000.0, 4_499.99),            # provisional 33,999.98: 0.5 * 8,999.98
+    (True, 24_000.0, 20_000.0, 4_500.0),              # provisional 34,000.00: 0.5 * 9,000
+    (True, 24_000.02, 20_000.0, 4_500.017),           # provisional 34,000.02: 4,500 + 0.85 * 0.02
+    (True, 30_000.0, 20_000.0, 9_600.0),              # provisional 40,000: 4,500 + 0.85 * 6,000
+    (True, 31_000.0, 4_000.0, 2_000.0),               # 50% zone capped at 0.5 * benefits: 0.5 * 8,000 > 2,000
+    (True, 40_000.0, 6_000.0, 5_100.0),               # lower tier capped at 3,000; total capped at 0.85 * 6,000
+    (True, 100_000.0, 20_000.0, 17_000.0),            # maximum: 0.85 * 20,000
+    # Married Filing Jointly: thresholds 32,000 / 44,000.
+    (False, 16_999.99, 30_000.0, 0.0),                # provisional 31,999.99
+    (False, 17_000.0, 30_000.0, 0.0),                 # provisional 32,000.00
+    (False, 17_000.02, 30_000.0, 0.01),               # provisional 32,000.02
+    (False, 28_999.98, 30_000.0, 5_999.99),           # provisional 43,999.98: 0.5 * 11,999.98
+    (False, 29_000.0, 30_000.0, 6_000.0),             # provisional 44,000.00: 0.5 * 12,000
+    (False, 29_000.02, 30_000.0, 6_000.017),          # provisional 44,000.02
+    (False, 40_000.0, 30_000.0, 15_350.0),            # provisional 55,000: 6,000 + 0.85 * 11,000
+    (False, 30_000.0, 20_000.0, 4_000.0),             # the single 9,600 case is only in the 50% zone for MFJ
+    (False, 150_000.0, 30_000.0, 25_500.0),           # maximum: 0.85 * 30,000
+]
+
+
+@pytest.mark.parametrize("single,other_ordinary,gross_ss,taxable_ss", SS_INCLUSION_CASES)
+def test_taxable_social_security_follows_the_zero_fifty_and_eighty_five_percent_inclusion_rules(single, other_ordinary,
+                                                                                                 gross_ss, taxable_ss):
+    federal_income, taxable = federal_ordinary(other_ordinary, gross_ss, single=single)
+    assert taxable == pytest.approx(taxable_ss, rel=0, abs=1e-6)
+    # Gross benefits are replaced by the taxable portion.
+    assert federal_income == pytest.approx(other_ordinary + taxable_ss, rel=0, abs=1e-6)
+
+
+@pytest.mark.parametrize("qualified,exempt", [(0.0, 0.0), (5_000.0, 0.0), (0.0, 700.0)])
+def test_no_social_security_benefits_leave_ordinary_income_unchanged(qualified, exempt):
+    assert federal_ordinary(50_000.0, 0.0, qualified=qualified, exempt=exempt) == (50_000.0, 0.0)
+    assert federal_ordinary(50_000.0, 0.0, qualified=qualified, exempt=exempt, single=False) == (50_000.0, 0.0)
+
+
+@pytest.mark.parametrize("qualified,exempt,taxable_ss", [
+    (0.0, 0.0, 0.0),             # provisional 20,000
+    (5_000.0, 0.0, 0.0),         # provisional 25,000: at the lower threshold
+    (10_000.0, 0.0, 2_500.0),    # provisional 30,000: 0.5 * 5,000
+    (0.0, 10_000.0, 2_500.0),    # tax-exempt interest counts exactly like qualified distributions
+    (10_000.0, 5_000.0, 5_350.0),  # provisional 35,000: 4,500 + 0.85 * 1,000
+])
+def test_qualified_distributions_and_tax_exempt_interest_enter_provisional_income_only(qualified, exempt, taxable_ss):
+    # Single, other ordinary income 10,000 and benefits 20,000.
+    federal_income, taxable = federal_ordinary(10_000.0, 20_000.0, qualified=qualified, exempt=exempt)
+    assert taxable == pytest.approx(taxable_ss, rel=0, abs=1e-9)
+    # Neither qualified distributions nor tax-exempt interest is added to federal ordinary income.
+    assert federal_income == pytest.approx(10_000.0 + taxable_ss, rel=0, abs=1e-9)
+
+
+def test_provisional_income_thresholds_are_fixed_nominal_amounts_in_every_simulation_year():
+    # 10% inflation from the 2027 base year raises the standard deduction but not the Social Security thresholds.
+    cfg = make_config(tax_filing_status="Single", start_year=2027, inflation_rate=0.10, years_to_simulate=10)
+    for year in (0, 1, 5, 10):
+        year_cache = init_year(cfg, year)
+        assert year_cache["ordinary_standard_deduction"] == pytest.approx(16_600.0 * 1.1 ** year)
+        assert federal_ordinary(15_000.0, 20_000.0, year_cache=year_cache)[1] == 0.0
+        assert federal_ordinary(24_000.0, 20_000.0, year_cache=year_cache)[1] == pytest.approx(4_500.0)
+        assert federal_ordinary(30_000.0, 20_000.0, year_cache=year_cache)[1] == pytest.approx(9_600.0)
+
+
+def test_filing_status_change_after_a_spouse_dies_switches_to_the_single_thresholds():
+    # A married configuration prepares the survivor's single year cache through the same coordinator call the core
+    # makes after a death. Other income 30,000 and benefits 20,000: provisional income 40,000.
+    cfg = make_config(tax_filing_status="Married Filing Jointly")
+    path_context = PathContext()
+    run_context = RunContext()
+    joint_cache = init_year(cfg, 1, path_context=path_context, run_context=run_context)
+    survivor_cache = taxEngine.prepare_tax_year_cache(2, cfg, filing_status_single=True, run_context=run_context, path_context=path_context)
+    assert not joint_cache["filing_status_single"] and survivor_cache["filing_status_single"]
+    assert federal_ordinary(30_000.0, 20_000.0, year_cache=joint_cache)[1] == pytest.approx(4_000.0)
+    assert federal_ordinary(30_000.0, 20_000.0, year_cache=survivor_cache)[1] == pytest.approx(9_600.0)
+
+
+def test_taxable_social_security_is_bounded_by_eighty_five_percent_and_never_decreases_with_income():
+    for single in (True, False):
+        for gross_ss in (1_000.0, 12_000.0, 30_000.0, 60_000.0):
+            for exempt in (0.0, 3_000.0):
+                previous = 0.0
+                for step in range(0, 301):
+                    taxable = federal_ordinary(step * 1_000.0, gross_ss, exempt=exempt, single=single)[1]
+                    assert 0.0 <= taxable <= 0.85 * gross_ss + 1e-9
+                    assert taxable >= previous - 1e-9
+                    previous = taxable
+                assert previous == pytest.approx(0.85 * gross_ss)

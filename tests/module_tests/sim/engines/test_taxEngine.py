@@ -45,11 +45,12 @@ def test_allocate_tax_proportionally_couple_splits_by_income_share(total_tax, hu
 # Combined taxation
 # -------------------------
 
-def split(ordinary, qualified, cfg, year=0):
+def split(ordinary, qualified, cfg, year=0, gross_ss=0.0, exempt=0.0):
     run_context = RunContext()
     year_cache = init_year(cfg, year, path_context=PathContext(), run_context=run_context)
     return taxEngine.calculate_total_income_tax_split(ordinary_income=ordinary, qualified_equity_distributions=qualified,
-                                                      year_cache=year_cache, sim_config=cfg, run_context=run_context)
+                                                      year_cache=year_cache, sim_config=cfg, run_context=run_context,
+                                                      gross_social_security=gross_ss, tax_exempt_interest=exempt)
 
 
 def test_total_income_tax_split_returns_all_zero_when_flags_off():
@@ -115,6 +116,69 @@ def test_total_income_tax_split_materially_negative_inputs_raise_runtime_error(d
         split(ordinary, qualified, cfg)
 
 
+def test_federal_tax_uses_taxable_social_security_while_state_tax_keeps_gross_benefits():
+    # Single, ordinary income 50,000 including 20,000 of benefits: provisional income 30,000 + 10,000 = 40,000, so
+    # taxable SS is 4,500 + 0.85 * 6,000 = 9,600, federal ordinary income 39,600 and taxable income 23,000.
+    # Colorado's flat 4.4% still applies to the full 50,000.
+    cfg = make_config(calculate_income_taxes=True, calculate_state_taxes=True, state_of_residence="CO")
+    federal_ordinary_tax, federal_qualified_dividend_tax, state_income_tax, total_tax, federal_marginal_rate = split(50_000.0, 0.0, cfg, gross_ss=20_000.0)
+    assert federal_ordinary_tax == pytest.approx(1_280.0 + (23_000.0 - 12_800.0) * 0.12)
+    assert federal_qualified_dividend_tax == 0.0
+    assert state_income_tax == pytest.approx(50_000.0 * 0.044)
+    assert total_tax == pytest.approx(2_504.0 + 2_200.0)
+    assert federal_marginal_rate == 0.12
+    # The state result is identical with or without the federal benefit calculation.
+    assert split(50_000.0, 0.0, cfg)[2] == state_income_tax
+
+
+@pytest.mark.parametrize("state", ["CO", "AL"])
+def test_state_tax_basis_is_unchanged_by_social_security_and_tax_exempt_interest(state):
+    cfg = make_config(calculate_income_taxes=True, calculate_state_taxes=True, state_of_residence=state)
+    state_only = make_config(calculate_income_taxes=False, calculate_state_taxes=True, state_of_residence=state)
+    for ordinary, qualified, gross_ss, exempt in [(40_000.0, 0.0, 20_000.0, 0.0), (60_000.0, 8_000.0, 30_000.0, 4_000.0)]:
+        expected = split(ordinary, qualified, cfg)[2]
+        assert split(ordinary, qualified, cfg, gross_ss=gross_ss, exempt=exempt)[2] == expected
+        assert split(ordinary, qualified, state_only, gross_ss=gross_ss, exempt=exempt)[2] == expected
+
+
+def test_qualified_distributions_stack_on_federal_ordinary_income_after_social_security_substitution():
+    # Single, ordinary income 40,000 including 30,000 of benefits, qualified distributions 50,000: provisional income
+    # 10,000 + 50,000 + 15,000 = 75,000 taxes the maximum 0.85 * 30,000 = 25,500. Federal ordinary income 35,500
+    # leaves taxable ordinary income 18,900 (tax 1,280 + 0.12 * 6,100). The 0% band holds 51,050 - 18,900 = 32,150
+    # of the distributions; 17,850 is taxed at 15%. Stacking on the gross 40,000 would have taxed 22,350 at 15%.
+    cfg = make_config(calculate_income_taxes=True, calculate_state_taxes=False)
+    federal_ordinary_tax, federal_qualified_dividend_tax, state_income_tax, total_tax, federal_marginal_rate = split(40_000.0, 50_000.0, cfg, gross_ss=30_000.0)
+    assert federal_ordinary_tax == pytest.approx(2_012.0)
+    assert federal_qualified_dividend_tax == pytest.approx(17_850.0 * 0.15)
+    assert total_tax == pytest.approx(2_012.0 + 2_677.5)
+    assert federal_marginal_rate == 0.12
+
+
+def test_tax_exempt_interest_raises_federal_tax_only_through_taxable_social_security():
+    # Single, ordinary income 40,000 including 20,000 of benefits. Without exempt interest provisional income is
+    # 30,000 (taxable SS 2,500, taxable income 5,900); 4,000 of exempt interest raises it to exactly 34,000 (taxable
+    # SS 4,500, taxable income 7,900). The interest itself is never taxed, federally or by the state.
+    cfg = make_config(calculate_income_taxes=True, calculate_state_taxes=True, state_of_residence="CO")
+    assert split(40_000.0, 0.0, cfg, gross_ss=20_000.0) == pytest.approx((590.0, 0.0, 1_760.0, 2_350.0, 0.10))
+    assert split(40_000.0, 0.0, cfg, gross_ss=20_000.0, exempt=4_000.0) == pytest.approx((790.0, 0.0, 1_760.0, 2_550.0, 0.10))
+    assert split(40_000.0, 0.0, cfg, exempt=4_000.0) == split(40_000.0, 0.0, cfg)
+
+
+def test_benefits_below_the_lower_threshold_are_excluded_from_federal_tax():
+    # Single, 10,000 of other income and 20,000 of benefits: provisional income 20,000, federal ordinary income
+    # 10,000 is below the standard deduction. Taxing the gross 30,000 would have produced 1,352.
+    cfg = make_config(calculate_income_taxes=True, calculate_state_taxes=False)
+    assert split(30_000.0, 0.0, cfg, gross_ss=20_000.0) == (0.0, 0.0, 0.0, 0.0, 0.0)
+    assert split(30_000.0, 0.0, cfg)[0] == pytest.approx(1_352.0)
+
+
+def test_married_filing_jointly_uses_the_joint_thresholds_in_the_combined_tax():
+    # Ordinary income 50,000 including 20,000 of benefits: provisional income 40,000 is in the joint 50% zone, so
+    # taxable SS is 4,000 and federal ordinary income 34,000 leaves 800 taxable at 10%.
+    cfg = make_config(calculate_income_taxes=True, calculate_state_taxes=False, tax_filing_status="Married Filing Jointly")
+    assert split(50_000.0, 0.0, cfg, gross_ss=20_000.0) == pytest.approx((80.0, 0.0, 0.0, 80.0, 0.10))
+
+
 def test_tax_preparation_entry_points_prepare_an_unprepared_run_context_for_the_tax_split():
     # 4.7.0 performance change: calculate_total_income_tax_split no longer prepares the run context on every call.
     # Run preparation, engine initialization and year-cache preparation each still prepare it, so every core
@@ -128,8 +192,9 @@ def test_tax_preparation_entry_points_prepare_an_unprepared_run_context_for_the_
     taxEngine.prepare_tax_year_cache(0, cfg, run_context=fresh, path_context=unprepared_path)
     assert fresh.tax_base_year_anchor_factor == prepared.tax_base_year_anchor_factor
     assert (fresh.state_tax_enabled, fresh.state_tax_type, fresh.state_tax_rate) == (True, "flat", 0.044)
-    result = taxEngine.calculate_total_income_tax_split(50_000.0, 0.0, year_cache, cfg, run_context=fresh)
-    assert result == taxEngine.calculate_total_income_tax_split(50_000.0, 0.0, year_cache, cfg, run_context=prepared)
+    no_ss = dict(gross_social_security=0.0, tax_exempt_interest=0.0)
+    result = taxEngine.calculate_total_income_tax_split(50_000.0, 0.0, year_cache, cfg, run_context=fresh, **no_ss)
+    assert result == taxEngine.calculate_total_income_tax_split(50_000.0, 0.0, year_cache, cfg, run_context=prepared, **no_ss)
     assert result[2] == pytest.approx(50_000.0 * 0.044)
 
 
@@ -253,7 +318,8 @@ def test_historical_windows_get_independent_tax_caches():
 # -------------------------
 
 @pytest.mark.parametrize("name", ["calculate_employee_payroll_tax_split", "calculate_us_federal_income_tax",
-                                  "calculate_us_federal_qualified_dividend_tax", "get_federal_ordinary_bracket_context"])
+                                  "calculate_us_federal_qualified_dividend_tax", "get_federal_ordinary_bracket_context",
+                                  "calculate_federal_ordinary_income"])
 def test_tax_engine_reexports_the_federal_engine_functions(name):
     # run_sim_core_expenses and run_sim_core_withdrawals call these through taxEngine.
     assert getattr(taxEngine, name) is getattr(taxFedEngine, name)

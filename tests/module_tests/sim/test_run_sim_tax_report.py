@@ -1,3 +1,4 @@
+import csv
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -51,12 +52,13 @@ def test_rmd_first_positive_year_and_account_balance_summaries():
 
 
 def test_tax_rows_exclude_opening_and_terminal_year_and_preserve_tax_components():
-    keys = ("gross_income taxes federal_ordinary_tax federal_qualified_dividend_tax filing_status_single irmaa_lookback_available irmaa_lookback_magi federal_bracket_lower_threshold federal_bracket_upper_threshold magi state_income_tax payroll_tax social_security_payroll_tax medicare_tax additional_medicare_tax tax_bracket taxable_ordinary_income medicare_cost irmaa pre_tax_withdrawals emergency_pre_tax_used roth_conversions roth_withdrawals hsa_qualified_withdrawals hsa_taxable_withdrawals qualified_equity_distributions rmd rmd_husband rmd_wife qcd_husband qcd_wife taxable_rmd_husband taxable_rmd_wife").split()
+    keys = ("gross_income taxes federal_ordinary_tax federal_qualified_dividend_tax filing_status_single irmaa_lookback_available irmaa_lookback_magi federal_bracket_lower_threshold federal_bracket_upper_threshold magi state_income_tax payroll_tax social_security_payroll_tax medicare_tax additional_medicare_tax tax_bracket taxable_ordinary_income medicare_cost irmaa pre_tax_withdrawals emergency_pre_tax_used roth_conversions roth_withdrawals hsa_qualified_withdrawals hsa_taxable_withdrawals qualified_equity_distributions rmd rmd_husband rmd_wife qcd_husband qcd_wife taxable_rmd_husband taxable_rmd_wife social_security taxable_social_security federal_agi").split()
     results = {key: [0, 0, 0] for key in keys}
     results.update(year=[2025, 2026, 2027], terminal_year=2027, gross_income=[0, 1000, 0],
                    taxes=[0, 150, 0], federal_ordinary_tax=[0, 100, 0],
                    federal_qualified_dividend_tax=[0, 10, 0], filing_status_single=[0, 1, 1],
-                   federal_bracket_upper_threshold=[0, -1, -1])
+                   federal_bracket_upper_threshold=[0, -1, -1], social_security=[0, 20_000, 0],
+                   taxable_social_security=[0, 9_600, 0], federal_agi=[0, 39_600, 0], magi=[0, 40_000, 0])
     rows = mod._build_yearly_tax_rows(results, SimpleNamespace(age=65), None, SimpleNamespace())
     assert len(rows) == 1
     row = rows[0]
@@ -66,6 +68,34 @@ def test_tax_rows_exclude_opening_and_terminal_year_and_preserve_tax_components(
     assert row["Upper Bracket Limit"] is None
     assert row["IRMAA Lookback MAGI"] is None
     assert row["Filing Status"] == "Single"
+    assert (row["Gross Social Security"], row["Taxable Social Security"]) == (20_000, 9_600)
+    assert (row["Federal AGI"], row["MAGI"]) == (39_600, 40_000)
+
+
+def test_tax_source_summary_reports_gross_and_taxable_social_security_separately():
+    summary = mod._build_tax_source_summary({"social_security": [0, 20_000, 30_000], "taxable_social_security": [0, 9_600, 25_500]})
+    assert summary["Gross Social Security"] == 50_000
+    assert summary["Taxable Social Security"] == 35_100
+
+
+def test_yearly_tax_csv_carries_gross_and_taxable_social_security_and_federal_agi(tmp_path):
+    from src.warpsimlab.reports import tax_report
+    keys = ("gross_income taxes federal_ordinary_tax federal_qualified_dividend_tax filing_status_single irmaa_lookback_available irmaa_lookback_magi federal_bracket_lower_threshold federal_bracket_upper_threshold magi state_income_tax payroll_tax social_security_payroll_tax medicare_tax additional_medicare_tax tax_bracket taxable_ordinary_income medicare_cost irmaa pre_tax_withdrawals emergency_pre_tax_used roth_conversions roth_withdrawals hsa_qualified_withdrawals hsa_taxable_withdrawals qualified_equity_distributions rmd rmd_husband rmd_wife qcd_husband qcd_wife taxable_rmd_husband taxable_rmd_wife").split()
+    results = {key: [0, 0, 0, 0] for key in keys}
+    results.update(year=[2025, 2026, 2027, 2028], terminal_year=-1, social_security=[0, 20_000.0, 30_000.0, 0],
+                   taxable_social_security=[0, 9_600.0, 25_500.0, 0], federal_agi=[0, 39_600.0, 75_500.5, 0],
+                   magi=[0, 39_600.0, 76_000.5, 0])
+    rows = mod._build_yearly_tax_rows(results, SimpleNamespace(age=65), None, SimpleNamespace())
+    tax_report._write_yearly_tax_csv(SimpleNamespace(yearly_tax_rows=rows), str(tmp_path), "ss")
+    with open(tmp_path / "tax_year_by_year_ss.csv", newline="", encoding="utf-8") as f:
+        csv_rows = list(csv.DictReader(f))
+    assert len(csv_rows) == 3
+    for column in ("Gross Social Security", "Taxable Social Security", "Federal AGI", "MAGI"):
+        assert column in csv_rows[0]
+    expected = ((20_000.0, 9_600.0, 39_600.0, 39_600.0), (30_000.0, 25_500.0, 75_500.5, 76_000.5))
+    for row, (gross_ss, taxable_ss, agi, magi) in zip(csv_rows, expected):
+        assert float(row["Gross Social Security"]) == gross_ss and float(row["Taxable Social Security"]) == taxable_ss
+        assert float(row["Federal AGI"]) == agi and float(row["MAGI"]) == magi
 
 
 def test_irmaa_rows_milestones_and_reference_tiers():
