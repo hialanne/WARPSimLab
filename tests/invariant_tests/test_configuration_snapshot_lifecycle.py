@@ -26,7 +26,7 @@ def mutable_ids(value):
     return result
 
 
-@pytest.mark.parametrize("report_type", ["summary_report", "year_by_year_report", "tax_report",
+@pytest.mark.parametrize("report_type", ["summary_report", "year_by_year_report", "tax_report", "estate_report",
     "monte_carlo_risk_report", "historical_window_risk_report", "asset_allocation_comparison_report",
     "spending_comparison_report", "retirement_ss_comparison_report"])
 def test_complete_reports_never_mutate_origin_or_prior_execution_snapshots(report_home, monkeypatch, short_history, report_type):
@@ -65,7 +65,7 @@ def test_complete_reports_never_mutate_origin_or_prior_execution_snapshots(repor
 
     monkeypatch.setattr(simulation, "simulate_yearly_portfolios", core)
     monkeypatch.setattr(simulation, "run_pipeline", pipeline)
-    for name in ["summary_report", "year_by_year_report", "tax_report", "risk_reports",
+    for name in ["summary_report", "year_by_year_report", "tax_report", "estate_report", "risk_reports",
         "asset_allocation_comparison_report", "spending_comparison_report", "retirement_ss_comparison_report"]:
         module = importlib.import_module(f"src.warpsimlab.sim.run_sim_{name}")
         if hasattr(module, "run_pipeline"):
@@ -131,7 +131,7 @@ def test_gui_passes_root_explicitly_and_snapshots_do_not_share_gui_truth(tmp_pat
 
 @pytest.mark.parametrize("report_type,module_name", [
     ("summary_report", "summary_report"), ("year_by_year_report", "year_by_year_report"),
-    ("tax_report", "tax_report"), ("monte_carlo_risk_report", "risk_reports"),
+    ("tax_report", "tax_report"), ("estate_report", "estate_report"), ("monte_carlo_risk_report", "risk_reports"),
     ("historical_window_risk_report", "risk_reports"),
     ("asset_allocation_comparison_report", "asset_allocation_comparison_report"),
     ("spending_comparison_report", "spending_comparison_report"),

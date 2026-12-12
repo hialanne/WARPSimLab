@@ -32,6 +32,7 @@ def report_home(tmp_path, monkeypatch):
     ("summary_report", "Executive Summary"),
     ("year_by_year_report", "Year-by-Year"),
     ("tax_report", "Tax and Medicare"),
+    ("estate_report", "Estate Report"),
     ("monte_carlo_risk_report", "Monte Carlo"),
     ("historical_window_risk_report", "Historical Window"),
     ("asset_allocation_comparison_report", "Asset Allocation"),

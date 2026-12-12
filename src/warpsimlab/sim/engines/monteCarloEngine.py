@@ -12,7 +12,8 @@ from src.warpsimlab.utils.market_statistics import adjust_annual_rates
 from . import diagnosticEngine
 
 
-MONTE_CARLO_SEED = 12345
+#MONTE_CARLO_SEED = 12345
+MONTE_CARLO_SEED = 56789
 
 
 def _adjust_historical_rates(rates, selected_indices, adjustment, series):

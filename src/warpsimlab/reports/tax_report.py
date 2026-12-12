@@ -443,7 +443,8 @@ def _render_tax_source_summary(report_data):
         These values summarize income sources that contribute to taxable income
         and tax exposure during the simulation. Taxable Social Security is the
         portion of gross Social Security included in federal income.
-        These amounts overlap and should not be added together.
+        Traditional Withdrawals exclude amounts separately reported as
+        Emergency Tax-Deferred Withdrawals.
     </p>
     <div class="card-grid two-col">
         <div class="summary-card">
@@ -975,8 +976,9 @@ def _write_tax_source_csv(report_data, output_folder, safe_id):
         writer.writerow(["Income Source", "Amount"])
 
         for key, value in report_data.tax_source_summary.items():
+            if key == "Taxable Social Security":
+                key = "Taxable Social Security (subset of Gross Social Security)"
             writer.writerow([key, value])
-
 
 def generate_tax_report(report_data) -> ReportResult:
     if isinstance(report_data, dict):

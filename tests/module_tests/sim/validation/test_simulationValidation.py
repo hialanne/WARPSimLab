@@ -84,6 +84,7 @@ def test_missing_husband_portfolio_rejected(scenario_builders):
 def test_second_person_requires_wife(scenario_builders):
     inputs = _valid_inputs(scenario_builders)
     inputs["sim_config"].second_person_enabled = True
+    inputs["sim_config"].tax_filing_status = "Married filing jointly"
     inputs["wife"] = None
 
     with pytest.raises(SimulationValidationError, match="wife is required"):
@@ -93,10 +94,33 @@ def test_second_person_requires_wife(scenario_builders):
 def test_second_person_requires_wife_portfolio(scenario_builders):
     inputs = _valid_inputs(scenario_builders)
     inputs["sim_config"].second_person_enabled = True
+    inputs["sim_config"].tax_filing_status = "Married filing jointly"
     inputs["wife_portfolio"] = None
 
     with pytest.raises(SimulationValidationError, match="wife portfolio is required"):
         _validate(inputs)
+
+
+@pytest.mark.parametrize("second_person, status, message", [
+    (True, "Single", "Two-person simulations require Married filing jointly tax status."),
+    (False, "Married filing jointly", "Single-person simulations require Single tax status."),
+])
+def test_filing_status_must_match_household_size(scenario_builders, second_person, status, message):
+    inputs = _valid_inputs(scenario_builders)
+    inputs["sim_config"].second_person_enabled = second_person
+    inputs["sim_config"].tax_filing_status = status
+
+    with pytest.raises(SimulationValidationError, match=message):
+        _validate(inputs)
+
+
+@pytest.mark.parametrize("second_person, status", [(False, "Single"), (True, "Married filing jointly")])
+def test_filing_status_matching_household_size_is_accepted(scenario_builders, second_person, status):
+    inputs = _valid_inputs(scenario_builders)
+    inputs["sim_config"].second_person_enabled = second_person
+    inputs["sim_config"].tax_filing_status = status
+
+    _validate(inputs)
 
 
 def test_single_person_does_not_require_wife(scenario_builders):

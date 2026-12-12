@@ -53,6 +53,7 @@ def make_gui(tmp_path, **overrides):
         "year_by_year_details": dict(output, table_detail="Detailed"),
         "tax_report": dict(output=output, sections=dict(include_roth_analysis=True,
             include_hsa_analysis=True, include_rmd_analysis=True)),
+        "estate_report": dict(output=dict(generate_html=True, open_report_in_browser=False)),
         "monte_carlo_risk": dict(output=output, analysis=dict(include_percentile_table=True)),
         "historical_window_risk": dict(output=output, analysis=dict(include_percentile_table=True)),
         "asset_allocation_comparison": dict(output=output, equity_percentages=[20, 80]),

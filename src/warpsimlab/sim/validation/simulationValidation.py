@@ -25,6 +25,7 @@ SIM_TYPES = {
     "summary_report",
     "year_by_year_report",
     "tax_report",
+    "estate_report",
     "historical_window_risk_report",
     "monte_carlo_risk_report",
     "spending_comparison_report",
@@ -525,6 +526,16 @@ def _validate_sim_config(sim_config):
         getattr(sim_config, "tax_filing_status", None),
         TAX_FILING_STATUSES,
     )
+    if sim_config.second_person_enabled:
+        _require(
+            sim_config.tax_filing_status == "Married filing jointly",
+            "Two-person simulations require Married filing jointly tax status.",
+        )
+    else:
+        _require(
+            sim_config.tax_filing_status == "Single",
+            "Single-person simulations require Single tax status.",
+        )
     _require_choice(
         "sim_config.state_of_residence",
         getattr(sim_config, "state_of_residence", None),

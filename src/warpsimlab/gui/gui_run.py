@@ -36,6 +36,9 @@ class PortfolioSimulatorGUI_RunMixin:
         if sim_type == "tax_report":
             return copy.deepcopy(self.report_options["tax_report"])
 
+        if sim_type == "estate_report":
+            return copy.deepcopy(self.report_options["estate_report"])
+
         if sim_type == "historical_window_risk_report":
             return copy.deepcopy(self.report_options["historical_window_risk"])
 

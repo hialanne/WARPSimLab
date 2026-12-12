@@ -63,6 +63,15 @@ class TaxReportData:
 
 
 @dataclass
+class EstateReportData:
+    report_options: dict[str, Any]
+    report_metadata: dict[str, Any]
+    estate_summary: dict[str, Any]
+    lifetime_financial_summary: dict[str, Any]
+    warnings: list[str] = field(default_factory=list)
+@dataclass
+
+
 class SpendingComparisonReportData:
     report_options: dict[str, Any]
     report_metadata: dict[str, Any]

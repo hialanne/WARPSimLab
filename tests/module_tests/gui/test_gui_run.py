@@ -163,7 +163,7 @@ def test_person_and_portfolio_conversion_isolated_and_honors_visible_fields(dumm
 
 
 @pytest.mark.parametrize("sim_type,key", [("summary_report", "executive_summary"), ("year_by_year_report", "year_by_year_details"),
-    ("tax_report", "tax_report"), ("monte_carlo_risk_report", "monte_carlo_risk"),
+    ("tax_report", "tax_report"), ("estate_report", "estate_report"), ("monte_carlo_risk_report", "monte_carlo_risk"),
     ("historical_window_risk_report", "historical_window_risk"), ("spending_comparison_report", "spending_comparison"),
     ("asset_allocation_comparison_report", "asset_allocation_comparison"), ("retirement_ss_comparison_report", "retirement_ss_comparison")])
 def test_report_options_are_independent_copies(dummy_gui, sim_type, key):

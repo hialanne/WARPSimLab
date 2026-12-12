@@ -158,9 +158,9 @@ def solve_tax_funding(tax_shortfall, balances, initial_tax_result,
         if withdrawal == total_available and residual > 0.0:
             return TaxFundingResult(withdrawal, taxable, tax_result, residual, True)
 
-        # Accept convergence only when the taxes are fully funded.
-        # Any excess cash within tolerance is returned to the
-        # portfolio by the caller.
+        # Accept convergence within the symmetric funding tolerance.
+        # Small positive and negative residuals are permitted.
+        # Asset exhaustion is handled separately above.
 
         if -TAX_FUNDING_TOLERANCE <= residual <= TAX_FUNDING_TOLERANCE:
             return TaxFundingResult(withdrawal, taxable, tax_result, residual, False)

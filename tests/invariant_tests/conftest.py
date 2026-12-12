@@ -37,7 +37,7 @@ def make_case(tmp_path):
         calculate_payroll_taxes=True,
         calculate_state_taxes=False,
         state_of_residence="CA",
-        tax_filing_status="Married filing jointly",
+        tax_filing_status=None,
         second_person_enabled=False,
         include_realestate=False,
         use_fund_expenses=True,
@@ -160,6 +160,10 @@ def make_case(tmp_path):
             end_year=start_year + years_to_simulate,
             comment="baseline household expenses",
         )
+
+        # Production requires filing status to match household size, as the GUI derives it.
+        if tax_filing_status is None:
+            tax_filing_status = "Married filing jointly" if second_person_enabled else "Single"
 
         sim_config = SimulationConfig(
             start_year=start_year,

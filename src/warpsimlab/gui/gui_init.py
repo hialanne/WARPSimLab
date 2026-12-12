@@ -492,6 +492,12 @@ class PortfolioSimulatorGUI(
                     "include_educational_commentary": True,
                 },
             },
+            "estate_report": {
+                "output": {
+                    "generate_html": True,
+                    "open_report_in_browser": False,
+                },
+            },
             "spending_comparison": {
                 "spending_percentages": [70, 80, 90, 100, 110, 120, 130],
                 "output": {

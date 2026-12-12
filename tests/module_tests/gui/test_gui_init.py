@@ -81,6 +81,7 @@ def test_init_vars_loads_market_data_and_defaults(monkeypatch):
     assert "historical_window_risk" in gui.report_options
     assert "monte_carlo_risk" in gui.report_options
     assert "tax_report" in gui.report_options
+    assert gui.report_options["estate_report"] == {"output": {"generate_html": True, "open_report_in_browser": False}}
     assert "spending_comparison" in gui.report_options
     assert "asset_allocation_comparison" in gui.report_options
     assert "retirement_ss_comparison" in gui.report_options

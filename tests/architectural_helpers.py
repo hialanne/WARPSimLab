@@ -73,13 +73,15 @@ def make_simulation(**overrides):
         start_year=2026, years_to_simulate=1, market_period_selection=make_market_period_selection(), num_sims=1,
         fund_expense=0.0, use_fund_expenses=False, inflation_mode="nominal",
         results_mode="fill", include_rmd=False, calculate_income_taxes=False,
-        calculate_payroll_taxes=False, tax_filing_status="Single",
+        calculate_payroll_taxes=False,
         calculate_state_taxes=False, state_of_residence="TX", second_person_enabled=False,
         post_tax_equity_dividend_yield=0.0, sim_type="portfolio_sim",
         always_use_expense_mode=True, output_csv="None", show_simulated_shortfall_rate=False,
         overlay_profit_loss=False,
     )
     values.update(overrides)
+    # Production requires filing status to match household size, as the GUI derives it.
+    values.setdefault("tax_filing_status", "Married filing jointly" if values["second_person_enabled"] else "Single")
     return SimulationConfig(**values)
 
 
@@ -154,7 +156,7 @@ def make_execution_case(market_assumptions=None, **config_overrides):
         start_year=2026, years_to_simulate=8, num_sims=3,
         fund_expense=0.002, use_fund_expenses=True, inflation_mode="nominal",
         results_mode="fill", include_rmd=True, calculate_income_taxes=True,
-        calculate_payroll_taxes=True, tax_filing_status="Married filing jointly",
+        calculate_payroll_taxes=True,
         calculate_state_taxes=True, state_of_residence="CO", second_person_enabled=True,
         market_period_selection=make_market_period_selection(**market),
         post_tax_equity_dividend_yield=0.015, sim_type="portfolio_sim",

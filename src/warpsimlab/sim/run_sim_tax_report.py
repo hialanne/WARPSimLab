@@ -286,8 +286,9 @@ def _build_yearly_tax_rows(results, husband, wife, sim_config):
             "Upper Bracket Limit": bracket_upper,
             "Medicare Cost": _as_float(results.get("medicare_cost", [])[i]),
             "IRMAA": _as_float(results.get("irmaa", [])[i]),
-            "Traditional Withdrawals": _as_float(results.get("pre_tax_withdrawals", [])[i]),
-            "Emergency Tax-Deferred Withdrawal": _as_float(results.get("emergency_pre_tax_used", [])[i]),
+            "Traditional Withdrawals": _as_float(results["pre_tax_withdrawals"][i])
+                                       - _as_float(results["emergency_pre_tax_used"][i]),
+            "Emergency Tax-Deferred Withdrawal": _as_float(results["emergency_pre_tax_used"][i]),
             "Roth Conversions": _as_float(results.get("roth_conversions", [])[i]),
             "Roth Withdrawals": _as_float(results.get("roth_withdrawals", [])[i]),
             "Qualified HSA Withdrawals": _as_float(results.get("hsa_qualified_withdrawals", [])[i]),
@@ -355,7 +356,8 @@ def _build_tax_source_summary(results):
         "Taxable Social Security": _sum(results, "taxable_social_security"),
         "Pensions": _sum(results, "pensions"),
         "Annuities": _sum(results, "annuities"),
-        "Traditional Withdrawals": _sum(results, "pre_tax_withdrawals"),
+        "Traditional Withdrawals": _sum(results, "pre_tax_withdrawals")
+                                   - _sum(results, "emergency_pre_tax_used"),
         "Emergency Tax-Deferred Withdrawals": _sum(results, "emergency_pre_tax_used"),
         "Taxable RMDs": _sum(results, "rmd"),
         "Roth Conversions": _sum(results, "roth_conversions"),

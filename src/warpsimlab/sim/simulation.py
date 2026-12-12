@@ -416,6 +416,7 @@ def run_simulation(husband_portfolio, wife_portfolio, husband, wife, expenses, s
     from .run_sim_summary_report import run_sim_summary_report
     from .run_sim_year_by_year_report import run_sim_year_by_year_report
     from .run_sim_tax_report import run_sim_tax_report
+    from .run_sim_estate_report import run_sim_estate_report
     from .run_sim_spending_comparison_report import (run_sim_spending_comparison_report,)
     from .run_sim_asset_allocation_comparison_report import (run_sim_asset_allocation_comparison_report,)
     from .run_sim_retirement_ss_comparison_report import (run_sim_retirement_ss_comparison_report,)
@@ -442,6 +443,9 @@ def run_simulation(husband_portfolio, wife_portfolio, husband, wife, expenses, s
 
     if sim_config.sim_type == "tax_report":
         return run_sim_tax_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
+
+    if sim_config.sim_type == "estate_report":
+        return run_sim_estate_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
 
     if sim_config.sim_type == "historical_window_risk_report":
         return run_sim_historical_window_risk_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)

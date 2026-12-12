@@ -1365,7 +1365,7 @@ def apply_net_income_single(port, net_cash):
     }
 
     if net_cash >= 0:
-        total_post = float(port.total_value_post)
+        total_post = (port.total_value_post)
         if total_post > 0.0:
             port.eq_post += net_cash * port.eq_post / total_post
             port.bd_post += net_cash * port.bd_post / total_post
@@ -1374,21 +1374,93 @@ def apply_net_income_single(port, net_cash):
             port.cs_post += net_cash
         return result
 
-    deficit = -net_cash
+    deficit = (-net_cash)
 
-    for bucket, result_key in [
-        ("post", "post_tax_used"),
-        ("pre", "pre_tax_used"),
-        ("roth", "roth_used"),
-        ("hsa", "hsa_used"),
-    ]:
+    # Post-tax
+    total = port.total_value_post
+
+    if total > 0.0:
+        if deficit >= total:
+            use_amount = total
+            ratio = 1.0
+        else:
+            use_amount = deficit
+            ratio = use_amount / total
+
+        port.eq_post -= port.eq_post * ratio
+        port.bd_post -= port.bd_post * ratio
+        port.cs_post -= port.cs_post * ratio
+
+        result["post_tax_used"] = use_amount
+        deficit -= use_amount
+
         if deficit <= 0.0:
-            break
+            return result
 
-        used = _withdraw_from_bucket(port, deficit, bucket)
-        result[result_key] += used
-        deficit -= used
+    # Pre-tax
+    total = port.total_value_pre
 
+    if total > 0.0:
+        if deficit >= total:
+            use_amount = total
+            ratio = 1.0
+        else:
+            use_amount = deficit
+            ratio = use_amount / total
+
+        port.eq_pre -= port.eq_pre * ratio
+        port.bd_pre -= port.bd_pre * ratio
+        port.cs_pre -= port.cs_pre * ratio
+
+        result["pre_tax_used"] = use_amount
+        deficit -= use_amount
+
+        if deficit <= 0.0:
+            return result
+
+    # Roth
+    total = port.total_value_roth
+
+    if total > 0.0:
+        if deficit >= total:
+            use_amount = total
+            ratio = 1.0
+        else:
+            use_amount = deficit
+            ratio = use_amount / total
+
+        port.eq_roth -= port.eq_roth * ratio
+        port.bd_roth -= port.bd_roth * ratio
+        port.cs_roth -= port.cs_roth * ratio
+
+        result["roth_used"] = use_amount
+        deficit -= use_amount
+
+        if deficit <= 0.0:
+            return result
+
+    # HSA
+    total = port.total_value_hsa
+
+    if total > 0.0:
+        if deficit >= total:
+            use_amount = total
+            ratio = 1.0
+        else:
+            use_amount = deficit
+            ratio = use_amount / total
+
+        port.hsa_eq -= port.hsa_eq * ratio
+        port.hsa_bd -= port.hsa_bd * ratio
+        port.hsa_cs -= port.hsa_cs * ratio
+
+        result["hsa_used"] = use_amount
+        deficit -= use_amount
+
+        if deficit <= 0.0:
+            return result
+
+    # Real estate
     if deficit > 0.0:
         used = _withdraw_from_real_estate(port, deficit)
         result["real_estate_used"] += used
@@ -1397,6 +1469,4 @@ def apply_net_income_single(port, net_cash):
     if deficit > 0.0:
         result["uncovered"] = deficit
 
-    _clamp_portfolio_components(port)
-
-    return result  
+    return result
