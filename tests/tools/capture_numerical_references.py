@@ -14,6 +14,7 @@ from time import perf_counter
 
 import numpy as np
 
+from tests.legacy_financial_data import legacy_2026_financial_data, legacy_full_social_security_inclusion
 from tests.numerical_reference_helpers import ATOL, RTOL, describe_tree
 from tests.numerical_reference_scenarios import CASES, DATA, activation_checks, run_case
 
@@ -30,6 +31,9 @@ def main():
     parser.add_argument("--output", type=Path, default=DATA)
     parser.add_argument("--case", action="append", choices=CASES, dest="selected_cases",
                         help="Capture only this case (repeatable) into a new output directory")
+    parser.add_argument("--approved-financial-data", action="store_true",
+                        help="Pin the legacy 2026 financial data and full federal Social Security inclusion, as the "
+                             "complete-core comparison does (current_results in test_numerical_references.py)")
     args = parser.parse_args()
     directory = args.output.resolve()
     if ((directory / "manifest.json").exists()
@@ -41,7 +45,11 @@ def main():
     selected = args.selected_cases or CASES
     for name in dict.fromkeys(selected):
         tick = perf_counter()
-        core, inputs = run_case(name)
+        if args.approved_financial_data:
+            with legacy_2026_financial_data(), legacy_full_social_security_inclusion():
+                core, inputs = run_case(name)
+        else:
+            core, inputs = run_case(name)
         checks = activation_checks(name, core)
         missing = [key for key, active in checks.items() if not active]
         if missing:
@@ -59,7 +67,7 @@ def main():
         format_version=1, accepted_source=args.source_version,
         python=platform.python_version(), numpy=np.__version__,
         captured_utc=datetime.now(timezone.utc).isoformat(),
-        comparison=dict(atol=ATOL, rtol=RTOL), cases={},
+        comparison=dict(atol=ATOL, rtol=RTOL), approved_financial_data=args.approved_financial_data, cases={},
     )
     for name, (core, inputs, arrays, schema, checks, seconds) in captured.items():
         np.savez_compressed(directory / "outputs" / f"{name}.npz", **arrays)

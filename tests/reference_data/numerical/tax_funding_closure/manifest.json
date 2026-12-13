@@ -1,0 +1,1061 @@
+{
+  "accepted_source": "CANDIDATE pending developer approval: WARPSimLab 4.7.0 CF-01 tax funding closure; s3_expenses re-captured 2026-12-12 under legacy 2026 financial data and full federal Social Security inclusion; commit not supplied (Git operations prohibited)",
+  "approved_financial_data": true,
+  "capture_seconds": 0.03584339999360964,
+  "captured_utc": "2026-12-13T06:24:24.813735+00:00",
+  "cases": {
+    "s3_expenses": {
+      "activation": {
+        "emergency_pre_tax_used": true,
+        "final_tax_delta": true,
+        "final_tax_delta_deducted": true,
+        "final_tax_delta_fully_funded": true,
+        "funding_gap": true,
+        "hsa_qualified_withdrawals": true,
+        "rmd_husband": true,
+        "roth_balance_spent": true,
+        "roth_conversions": true,
+        "taxable_exhaustion": true,
+        "taxes": true
+      },
+      "boundary": "pipeline",
+      "capture_seconds": 0.005873499991139397,
+      "path_count": 1,
+      "requested_years": 4,
+      "retained_year_count": 5,
+      "schema": {
+        "children": {
+          "additional_medicare_tax": {
+            "dtype": "<f8",
+            "key": "additional_medicare_tax",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "bond_interest": {
+            "dtype": "<f8",
+            "key": "bond_interest",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "bonds": {
+            "dtype": "<f8",
+            "key": "bonds",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "breakdown_by_class": {
+            "children": {
+              "annuity": {
+                "dtype": "<f8",
+                "key": "breakdown_by_class.annuity",
+                "kind": "array",
+                "shape": [
+                  1,
+                  5
+                ]
+              },
+              "bond_interest": {
+                "dtype": "<f8",
+                "key": "breakdown_by_class.bond_interest",
+                "kind": "array",
+                "shape": [
+                  1,
+                  5
+                ]
+              },
+              "cash_interest": {
+                "dtype": "<f8",
+                "key": "breakdown_by_class.cash_interest",
+                "kind": "array",
+                "shape": [
+                  1,
+                  5
+                ]
+              },
+              "pension": {
+                "dtype": "<f8",
+                "key": "breakdown_by_class.pension",
+                "kind": "array",
+                "shape": [
+                  1,
+                  5
+                ]
+              },
+              "qualified_equity_distributions": {
+                "dtype": "<f8",
+                "key": "breakdown_by_class.qualified_equity_distributions",
+                "kind": "array",
+                "shape": [
+                  1,
+                  5
+                ]
+              },
+              "rmd": {
+                "dtype": "<f8",
+                "key": "breakdown_by_class.rmd",
+                "kind": "array",
+                "shape": [
+                  1,
+                  5
+                ]
+              },
+              "roth_conversion": {
+                "dtype": "<f8",
+                "key": "breakdown_by_class.roth_conversion",
+                "kind": "array",
+                "shape": [
+                  1,
+                  5
+                ]
+              },
+              "special_income": {
+                "dtype": "<f8",
+                "key": "breakdown_by_class.special_income",
+                "kind": "array",
+                "shape": [
+                  1,
+                  5
+                ]
+              },
+              "ss": {
+                "dtype": "<f8",
+                "key": "breakdown_by_class.ss",
+                "kind": "array",
+                "shape": [
+                  1,
+                  5
+                ]
+              },
+              "tax_funding_withdrawal": {
+                "dtype": "<f8",
+                "key": "breakdown_by_class.tax_funding_withdrawal",
+                "kind": "array",
+                "shape": [
+                  1,
+                  5
+                ]
+              },
+              "withdrawal": {
+                "dtype": "<f8",
+                "key": "breakdown_by_class.withdrawal",
+                "kind": "array",
+                "shape": [
+                  1,
+                  5
+                ]
+              },
+              "work": {
+                "dtype": "<f8",
+                "key": "breakdown_by_class.work",
+                "kind": "array",
+                "shape": [
+                  1,
+                  5
+                ]
+              }
+            },
+            "kind": "dict"
+          },
+          "cash": {
+            "dtype": "<f8",
+            "key": "cash",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "cash_flow_shortfall": {
+            "dtype": "<f8",
+            "key": "cash_flow_shortfall",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "cash_interest": {
+            "dtype": "<f8",
+            "key": "cash_interest",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "effective_end_index": {
+            "dtype": "<i8",
+            "key": "effective_end_index",
+            "kind": "array",
+            "shape": [
+              1
+            ]
+          },
+          "effective_years": {
+            "kind": "scalar",
+            "type": "int",
+            "value": 4
+          },
+          "emergency_pre_tax_used": {
+            "dtype": "<f8",
+            "key": "emergency_pre_tax_used",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "employee_401k_contributions": {
+            "dtype": "<f8",
+            "key": "employee_401k_contributions",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "expense_amt": {
+            "dtype": "<f8",
+            "key": "expense_amt",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "federal_agi": {
+            "dtype": "<f8",
+            "key": "federal_agi",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "federal_bracket_lower_threshold": {
+            "dtype": "<f8",
+            "key": "federal_bracket_lower_threshold",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "federal_bracket_upper_threshold": {
+            "dtype": "<f8",
+            "key": "federal_bracket_upper_threshold",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "federal_ordinary_tax": {
+            "dtype": "<f8",
+            "key": "federal_ordinary_tax",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "federal_qualified_dividend_tax": {
+            "dtype": "<f8",
+            "key": "federal_qualified_dividend_tax",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "filing_status_single": {
+            "dtype": "|b1",
+            "key": "filing_status_single",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "final_tax_delta": {
+            "dtype": "<f8",
+            "key": "final_tax_delta",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "final_tax_delta_deducted": {
+            "dtype": "<f8",
+            "key": "final_tax_delta_deducted",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "final_tax_delta_uncovered": {
+            "dtype": "<f8",
+            "key": "final_tax_delta_uncovered",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "fund_expenses": {
+            "dtype": "<f8",
+            "key": "fund_expenses",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "funding_gap": {
+            "dtype": "<f8",
+            "key": "funding_gap",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "gross_income": {
+            "dtype": "<f8",
+            "key": "gross_income",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "historical_window_end_year": {
+            "dtype": "<i8",
+            "key": "historical_window_end_year",
+            "kind": "array",
+            "shape": [
+              1
+            ]
+          },
+          "historical_window_start_year": {
+            "dtype": "<i8",
+            "key": "historical_window_start_year",
+            "kind": "array",
+            "shape": [
+              1
+            ]
+          },
+          "hsa_assets": {
+            "dtype": "<f8",
+            "key": "hsa_assets",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "hsa_bonds": {
+            "dtype": "<f8",
+            "key": "hsa_bonds",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "hsa_cash": {
+            "dtype": "<f8",
+            "key": "hsa_cash",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "hsa_employee_contributions": {
+            "dtype": "<f8",
+            "key": "hsa_employee_contributions",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "hsa_employer_contributions": {
+            "dtype": "<f8",
+            "key": "hsa_employer_contributions",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "hsa_equity": {
+            "dtype": "<f8",
+            "key": "hsa_equity",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "hsa_qualified_withdrawals": {
+            "dtype": "<f8",
+            "key": "hsa_qualified_withdrawals",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "hsa_taxable_withdrawals": {
+            "dtype": "<f8",
+            "key": "hsa_taxable_withdrawals",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "hsa_total_contributions": {
+            "dtype": "<f8",
+            "key": "hsa_total_contributions",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "hsa_withdrawals": {
+            "dtype": "<f8",
+            "key": "hsa_withdrawals",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "husband_alive": {
+            "dtype": "|b1",
+            "key": "husband_alive",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "husband_death_event": {
+            "dtype": "|b1",
+            "key": "husband_death_event",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "ira_401k": {
+            "dtype": "<f8",
+            "key": "ira_401k",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "irmaa": {
+            "dtype": "<f8",
+            "key": "irmaa",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "irmaa_filing_status_single": {
+            "dtype": "|b1",
+            "key": "irmaa_filing_status_single",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "irmaa_husband": {
+            "dtype": "<f8",
+            "key": "irmaa_husband",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "irmaa_level": {
+            "dtype": "<i8",
+            "key": "irmaa_level",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "irmaa_lookback_available": {
+            "dtype": "|b1",
+            "key": "irmaa_lookback_available",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "irmaa_lookback_magi": {
+            "dtype": "<f8",
+            "key": "irmaa_lookback_magi",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "irmaa_lower_threshold": {
+            "dtype": "<f8",
+            "key": "irmaa_lower_threshold",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "irmaa_upper_threshold": {
+            "dtype": "<f8",
+            "key": "irmaa_upper_threshold",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "irmaa_wife": {
+            "dtype": "<f8",
+            "key": "irmaa_wife",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "magi": {
+            "dtype": "<f8",
+            "key": "magi",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "medicare_cost": {
+            "dtype": "<f8",
+            "key": "medicare_cost",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "medicare_cost_husband": {
+            "dtype": "<f8",
+            "key": "medicare_cost_husband",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "medicare_cost_wife": {
+            "dtype": "<f8",
+            "key": "medicare_cost_wife",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "medicare_tax": {
+            "dtype": "<f8",
+            "key": "medicare_tax",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "net_income": {
+            "dtype": "<f8",
+            "key": "net_income",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "net_income_husband": {
+            "dtype": "<f8",
+            "key": "net_income_husband",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "net_income_wife": {
+            "dtype": "<f8",
+            "key": "net_income_wife",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "net_profit": {
+            "dtype": "<f8",
+            "key": "net_profit",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "payroll_tax": {
+            "dtype": "<f8",
+            "key": "payroll_tax",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "post_tax_assets": {
+            "dtype": "<f8",
+            "key": "post_tax_assets",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "post_tax_bonds": {
+            "dtype": "<f8",
+            "key": "post_tax_bonds",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "post_tax_cash": {
+            "dtype": "<f8",
+            "key": "post_tax_cash",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "post_tax_equity": {
+            "dtype": "<f8",
+            "key": "post_tax_equity",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "pre_tax_assets": {
+            "dtype": "<f8",
+            "key": "pre_tax_assets",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "pre_tax_bonds": {
+            "dtype": "<f8",
+            "key": "pre_tax_bonds",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "pre_tax_cash": {
+            "dtype": "<f8",
+            "key": "pre_tax_cash",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "pre_tax_equity": {
+            "dtype": "<f8",
+            "key": "pre_tax_equity",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "pre_tax_withdrawals": {
+            "dtype": "<f8",
+            "key": "pre_tax_withdrawals",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "qcd_husband": {
+            "dtype": "<f8",
+            "key": "qcd_husband",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "qcd_rmd_offset_husband": {
+            "dtype": "<f8",
+            "key": "qcd_rmd_offset_husband",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "qcd_rmd_offset_wife": {
+            "dtype": "<f8",
+            "key": "qcd_rmd_offset_wife",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "qcd_wife": {
+            "dtype": "<f8",
+            "key": "qcd_wife",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "qualified_equity_distributions": {
+            "dtype": "<f8",
+            "key": "qualified_equity_distributions",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "real_estate": {
+            "dtype": "<f8",
+            "key": "real_estate",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "rmd_husband": {
+            "dtype": "<f8",
+            "key": "rmd_husband",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "rmd_wife": {
+            "dtype": "<f8",
+            "key": "rmd_wife",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "roth_assets": {
+            "dtype": "<f8",
+            "key": "roth_assets",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "roth_bonds": {
+            "dtype": "<f8",
+            "key": "roth_bonds",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "roth_cash": {
+            "dtype": "<f8",
+            "key": "roth_cash",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "roth_conversions": {
+            "dtype": "<f8",
+            "key": "roth_conversions",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "roth_equity": {
+            "dtype": "<f8",
+            "key": "roth_equity",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "roth_ira_contributions": {
+            "dtype": "<f8",
+            "key": "roth_ira_contributions",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "roth_total_flows": {
+            "dtype": "<f8",
+            "key": "roth_total_flows",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "roth_withdrawals": {
+            "dtype": "<f8",
+            "key": "roth_withdrawals",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "roth_workplace_contributions": {
+            "dtype": "<f8",
+            "key": "roth_workplace_contributions",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "sequence_risk_active": {
+            "dtype": "|b1",
+            "key": "sequence_risk_active",
+            "kind": "array",
+            "shape": [
+              1
+            ]
+          },
+          "sequence_risk_end_year": {
+            "dtype": "<i8",
+            "key": "sequence_risk_end_year",
+            "kind": "array",
+            "shape": [
+              1
+            ]
+          },
+          "sequence_risk_start_year": {
+            "dtype": "<i8",
+            "key": "sequence_risk_start_year",
+            "kind": "array",
+            "shape": [
+              1
+            ]
+          },
+          "social_security_payroll_tax": {
+            "dtype": "<f8",
+            "key": "social_security_payroll_tax",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "state_income_tax": {
+            "dtype": "<f8",
+            "key": "state_income_tax",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "survivor_expense_factor": {
+            "dtype": "<f8",
+            "key": "survivor_expense_factor",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "survivor_state": {
+            "dtype": "|b1",
+            "key": "survivor_state",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "tax_bracket": {
+            "dtype": "<f8",
+            "key": "tax_bracket",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "taxable_ordinary_income": {
+            "dtype": "<f8",
+            "key": "taxable_ordinary_income",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "taxable_rmd_husband": {
+            "dtype": "<f8",
+            "key": "taxable_rmd_husband",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "taxable_rmd_wife": {
+            "dtype": "<f8",
+            "key": "taxable_rmd_wife",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "taxable_social_security": {
+            "dtype": "<f8",
+            "key": "taxable_social_security",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "taxes": {
+            "dtype": "<f8",
+            "key": "taxes",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "terminal_year": {
+            "dtype": "<i8",
+            "key": "terminal_year",
+            "kind": "array",
+            "shape": [
+              1
+            ]
+          },
+          "total_assets": {
+            "dtype": "<f8",
+            "key": "total_assets",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "uncovered_expense": {
+            "dtype": "<f8",
+            "key": "uncovered_expense",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "wife_alive": {
+            "dtype": "|b1",
+            "key": "wife_alive",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "wife_death_event": {
+            "dtype": "|b1",
+            "key": "wife_death_event",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          },
+          "year": {
+            "dtype": "<f8",
+            "key": "year",
+            "kind": "array",
+            "shape": [
+              1,
+              5
+            ]
+          }
+        },
+        "kind": "dict"
+      },
+      "start_year": 2026
+    }
+  },
+  "comparison": {
+    "atol": 1e-08,
+    "rtol": 1e-13
+  },
+  "format_version": 1,
+  "numpy": "2.3.5",
+  "python": "3.13.14"
+}

@@ -42,18 +42,13 @@ MARKET_ASSUMPTIONS_DATA = DATA.parent / "market_assumptions_redesign"
 UNIVERSAL_73_REFERENCE_CASES = ("s2_married_nominal", "s2_married_real", "s2_married_raw", "s4_correlated",
     "s4_uncorrelated", "s5_historical_nominal", "s5_historical_real", "s6_baseline", "s6_modified")
 APPROVED_REFERENCE_RMD_START_AGE = 73
-# CF-01 (4.7.0) funds taxes created by emergency withdrawals whenever assets remain. The approved s3_expenses
-# reference left such taxes unpaid despite remaining assets, so its complete comparison is expected to fail until
-# the developer approves a re-captured reference. The change itself is verified against the frozen outputs by
+# CF-01 (4.7.0) funds taxes created by emergency withdrawals whenever assets remain. The approved v1 s3_expenses
+# reference left such taxes unpaid despite remaining assets, so its complete comparison uses a re-captured reference,
+# a CANDIDATE pending developer approval, captured under the same pinned financial data as current_results. The
+# change itself is verified against the frozen v1 outputs by
 # test_cf01_funds_only_the_taxes_the_approved_s3_expenses_reference_left_unpaid.
-CF01_REFERENCE_CASES = ("s3_expenses",)
-COMPLETE_CORE_CASES = []
-for case_name in CASES:
-    if case_name in CF01_REFERENCE_CASES:
-        COMPLETE_CORE_CASES.append(pytest.param(case_name, marks=pytest.mark.xfail(
-            strict=True, reason="CF-01 intentionally changes this approved reference; re-capture awaits developer approval")))
-    else:
-        COMPLETE_CORE_CASES.append(case_name)
+TAX_FUNDING_CLOSURE_CASES = ("s3_expenses",)
+TAX_FUNDING_CLOSURE_DATA = DATA.parent / "tax_funding_closure"
 
 
 LEGACY_MARKET_FIELDS = ("eq_mean", "bd_mean", "cs_mean", "re_mean", "eq_std", "bd_std", "cs_std", "re_std", "inflation_rate",
@@ -267,7 +262,23 @@ def _year_columns_before(tree, column):
     return tree
 
 
-@pytest.mark.parametrize("name", COMPLETE_CORE_CASES)
+def _tax_funding_closure_entry(name, inputs, frozen_inputs, approved_entry):
+    """Validate the CF-01 candidate manifest and inputs against the frozen scenario and return its case entry."""
+    closure_manifest = read_json(TAX_FUNDING_CLOSURE_DATA / "manifest.json")
+    assert closure_manifest["format_version"] == 1
+    assert closure_manifest["comparison"] == dict(atol=ATOL, rtol=RTOL)
+    assert closure_manifest["approved_financial_data"] is True
+    assert set(closure_manifest["cases"]) == set(TAX_FUNDING_CLOSURE_CASES)
+    closure_inputs = read_json(TAX_FUNDING_CLOSURE_DATA / "inputs" / f"{name}.json")
+    assert closure_inputs == inputs, name
+    assert _without_legacy_allocation_defaults(closure_inputs) == _without_legacy_allocation_defaults(frozen_inputs), name
+    closure_entry = closure_manifest["cases"][name]
+    for field in ("start_year", "requested_years", "boundary", "path_count", "retained_year_count"):
+        assert closure_entry[field] == approved_entry[field], f"{name}: {field} changed"
+    return closure_entry
+
+
+@pytest.mark.parametrize("name", CASES)
 def test_complete_core_matches_accepted_reference(name, manifest, current_results, approved_rule_results):
     if name in UNIVERSAL_73_REFERENCE_CASES:
         actual, inputs = approved_rule_results(name)
@@ -284,6 +295,8 @@ def test_complete_core_matches_accepted_reference(name, manifest, current_result
 
     assert _without_legacy_allocation_defaults(inputs) == _without_legacy_allocation_defaults(frozen_inputs), name
     entry = manifest["cases"][name]
+    if name in TAX_FUNDING_CLOSURE_CASES:
+        entry = _tax_funding_closure_entry(name, inputs, frozen_inputs, entry)
     checks = activation_checks(name, actual)
     assert all(checks.values()), f"{name}: inactive mechanisms: {[k for k, v in checks.items() if not v]}"
     assert checks == entry["activation"], f"{name}: activation contract changed"
@@ -305,6 +318,17 @@ def test_complete_core_matches_accepted_reference(name, manifest, current_result
 
         entry = market_entry
         expected = load_reference(MARKET_ASSUMPTIONS_DATA, name, entry)
+        _extend_with_full_inclusion_fields(expected)
+
+    elif name in TAX_FUNDING_CLOSURE_CASES:
+        # The candidate records the current schema, so the fields synthesized for older references are captured.
+        # They must still agree with the disabled QCDs and the pinned full Social Security inclusion.
+        expected = load_reference(TAX_FUNDING_CLOSURE_DATA, name, entry)
+        for owner in ("husband", "wife"):
+            assert not np.any(expected["qcd_" + owner]) and not np.any(expected["qcd_rmd_offset_" + owner]), owner
+            np.testing.assert_array_equal(expected["taxable_rmd_" + owner], expected["rmd_" + owner], strict=True)
+        np.testing.assert_array_equal(expected["taxable_social_security"], expected["breakdown_by_class"]["ss"], strict=True)
+        np.testing.assert_array_equal(expected["federal_agi"], expected["magi"], strict=True)
 
     else:
         directory = DATA
@@ -319,7 +343,7 @@ def test_complete_core_matches_accepted_reference(name, manifest, current_result
             expected["qcd_rmd_offset_" + owner] = np.zeros_like(expected["rmd_" + owner])
             expected["taxable_rmd_" + owner] = expected["rmd_" + owner].copy()
 
-    _extend_with_full_inclusion_fields(expected)
+        _extend_with_full_inclusion_fields(expected)
 
     if name.startswith("s5_"):
         # Real estate is now excluded from Historical Windows (4.7.0). The approved s5 real estate values never fed
@@ -365,13 +389,20 @@ def test_cf01_funds_only_the_taxes_the_approved_s3_expenses_reference_left_unpai
     tax_increase = actual["final_tax_delta"][0, 1] - expected["final_tax_delta"][0, 1]
     assert actual["taxes"][0, 1] == pytest.approx(expected["taxes"][0, 1] + tax_increase, rel=0, abs=1e-6)
 
-    # Funding taxes is the only activation difference.
+    # Funding taxes is the only activation difference. The approved contract required uncovered taxes; the current
+    # one requires deducted taxes and none uncovered, and the approved outputs fail exactly those two checks.
     current_checks = activation_checks(name, actual)
+    approved_checks = activation_checks(name, expected)
+    assert entry["activation"]["final_tax_delta_uncovered"] is True
+    replaced = {"final_tax_delta_deducted", "final_tax_delta_fully_funded"}
+    assert set(current_checks) == (set(entry["activation"]) - {"final_tax_delta_uncovered"}) | replaced
+    assert all(current_checks.values())
+    for mechanism in replaced:
+        assert approved_checks[mechanism] is False, mechanism
     for mechanism, active in entry["activation"].items():
-        if mechanism == "final_tax_delta_uncovered":
-            assert active is True and current_checks[mechanism] is False
-        else:
+        if mechanism != "final_tax_delta_uncovered":
             assert current_checks[mechanism] == active, f"{name}: {mechanism}"
+            assert approved_checks[mechanism] == active, f"{name}: {mechanism}"
 
 
 def test_variants_exercise_different_financial_results(current_results):

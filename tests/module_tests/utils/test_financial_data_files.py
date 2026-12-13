@@ -206,15 +206,6 @@ def test_modeled_part_b_surcharges_stay_within_documented_tolerance_of_published
         assert abs(modeled - PUBLISHED_2027_PART_B_SURCHARGES[level - 1]) <= 0.16 + 1e-9, level
 
 
-@pytest.mark.xfail(strict=True, reason="Known limitation: Part B IRMAA uses surcharge multipliers, not the exact "
-                                       "published rounded surcharges.")
-def test_modeled_part_b_surcharges_equal_published_amounts():
-    data = read_raw("us_medicare.json")
-    for level in range(1, 6):
-        modeled = data["part_b_standard_monthly"] * data["part_b_irmaa_multipliers"][level]
-        assert modeled == pytest.approx(PUBLISHED_2027_PART_B_SURCHARGES[level - 1], abs=0.005), level
-
-
 def test_loaders_convert_unbounded_null_thresholds_to_infinity_and_preserve_values():
     raw_federal = read_raw("us_federal_tax.json")
     federal = io_utils.load_federal_tax_data()

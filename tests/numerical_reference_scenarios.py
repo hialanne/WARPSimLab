@@ -189,7 +189,9 @@ def activation_checks(name, core):
         checks["taxable_exhaustion"] = bool(np.any(core["post_tax_assets"][:, 1:] == 0))
         if name == "s3_expenses":
             positive("emergency_pre_tax_used", "hsa_qualified_withdrawals",
-                     "funding_gap", "final_tax_delta", "final_tax_delta_uncovered")
+                     "funding_gap", "final_tax_delta", "final_tax_delta_deducted")
+            # CF-01 (4.7.0): incremental taxes are funded while assets remain, so none is ever left uncovered.
+            checks["final_tax_delta_fully_funded"] = bool(np.all(core["final_tax_delta_uncovered"] == 0))
             # Balance depletion independently confirms expense-funded Roth use.
             checks["roth_balance_spent"] = bool(np.any(
                 np.diff(core["roth_assets"], axis=1) < 0))
