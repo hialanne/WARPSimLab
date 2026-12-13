@@ -55,12 +55,10 @@ _FEMALE_DEATH_PROBABILITIES = (
 )
 
 
-def modeled_death_age_for_survival(current_age, sex, survival_probability):
+def conditional_survival_curve(current_age, sex):
     """
-    Return the first integer age at which conditional survival is at or below the target.
-
-    current_age is conditioned on survival to that age. The returned age may be 120 because
-    the SSA table's age-119 death probability describes mortality between ages 119 and 120.
+    Return annual conditional survival probabilities from current age
+    through age 120. Index zero represents survival at the starting age.
     """
     if not isinstance(current_age, int):
         raise ValueError("age must be an integer.")
@@ -75,15 +73,66 @@ def modeled_death_age_for_survival(current_age, sex, survival_probability):
     else:
         raise ValueError(f"unsupported sex: {sex}")
 
-    if not 0.0 < survival_probability < 1.0:
-        raise ValueError("survival probability must be between 0 and 1.")
-
     survival = 1.0
+    curve = [survival]
 
     for age in range(current_age, len(probabilities)):
         survival *= 1.0 - probabilities[age]
+        curve.append(survival)
 
+    return curve
+
+
+def modeled_death_age_for_survival(current_age, sex, survival_probability):
+    """
+    Return the first integer age at which conditional survival is at or below the target.
+    """
+    curve = conditional_survival_curve(current_age, sex)
+
+    if not 0.0 < survival_probability < 1.0:
+        raise ValueError("survival probability must be between 0 and 1.")
+
+    for year, survival in enumerate(curve):
         if survival <= survival_probability:
-            return age + 1
+            return current_age + year
 
     raise ValueError("actuarial table does not reach the requested survival probability.")
+
+
+def resolve_estate_report_horizon(husband, wife, mode, fixed_years, household_years):
+    """Resolve report-specific simulation duration and death ages without modifying either person."""
+
+    if mode == "fixed_years":
+        if fixed_years < 1:
+            raise ValueError("Simulation duration must be at least one year.")
+
+        return fixed_years, None, None
+
+    if mode is None or mode == "household":
+        wife_death_age = None
+
+        if wife is not None:
+            wife_death_age = wife.modeled_death_age
+
+        return household_years, husband.modeled_death_age, wife_death_age
+
+    if mode == "average":
+        survival_probability = AVERAGE_SURVIVAL_PROBABILITY
+    elif mode == "longer_life":
+        survival_probability = LONGER_LIFE_SURVIVAL_PROBABILITY
+    else:
+        raise ValueError(f"Unsupported estate report longevity mode: {mode}")
+
+    husband_death_age = modeled_death_age_for_survival(husband.age, husband.sex, survival_probability)
+    years = husband_death_age - husband.age
+
+    wife_death_age = None
+
+    if wife is not None:
+        wife_death_age = modeled_death_age_for_survival(wife.age, wife.sex, survival_probability)
+        wife_years = wife_death_age - wife.age
+
+        if wife_years > years:
+            years = wife_years
+
+    return years, husband_death_age, wife_death_age

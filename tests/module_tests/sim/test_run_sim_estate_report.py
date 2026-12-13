@@ -9,14 +9,28 @@ import pytest
 from src.warpsimlab.reports import estate_report
 from src.warpsimlab.sim import run_sim_estate_report as mod
 from src.warpsimlab.sim.simulation import run_pipeline, run_simulation
+from src.warpsimlab.utils.longevity import resolve_estate_report_horizon
 from tests.architectural_helpers import make_execution_case, user_config_tree
 
 ESTATE_OPTIONS = {"output": {"generate_html": True, "open_report_in_browser": False}}
 ACCOUNTS = ("Pre-Tax Assets", "Post-Tax Assets", "Roth Assets", "HSA Assets")
 
 
+def _with_sexes(case):
+    # The GUI always assigns sexes; the Estate Report reports them and actuarial modes require them.
+    case["husband"].sex = "male"
+    case["wife"].sex = "female"
+    return case
+
+
 def _estate_case(**overrides):
-    return make_execution_case(sim_type="estate_report", report_options=copy.deepcopy(ESTATE_OPTIONS), **overrides)
+    return _with_sexes(make_execution_case(sim_type="estate_report", report_options=copy.deepcopy(ESTATE_OPTIONS), **overrides))
+
+
+def _horizon_case(longevity_mode, fixed_years=30, **overrides):
+    options = {"simulation_overrides": {"include_realestate": None, "inflation_mode": None, "longevity_mode": longevity_mode, "fixed_years_to_simulate": fixed_years},
+               "output": {"generate_html": True, "open_report_in_browser": False}}
+    return _with_sexes(make_execution_case(sim_type="estate_report", report_options=options, **overrides))
 
 
 def _reference_results(case):
@@ -86,6 +100,23 @@ def test_estate_at_final_modeled_death_reconciles_with_terminal_core_balances():
     assert lifetime["Medicare Costs"]["IRMAA Surcharges"] > 0.0
 
 
+def test_household_metadata_reports_the_modeled_household():
+    metadata = mod.build_estate_report_data_from_pipeline(**_estate_case())["report_metadata"]
+
+    # Without a longevity override the report uses the household's own horizon and death ages.
+    assert metadata["Longevity Mode"] == "Use household longevity settings"
+    assert metadata["Years to Simulate"] == 8
+    assert (metadata["You Starting Age"], metadata["You Sex"], metadata["You Modeled Death Age"]) == (68, "Male", 72)
+    assert (metadata["Spouse Starting Age"], metadata["Spouse Sex"], metadata["Spouse Modeled Death Age"]) == (66, "Female", 74)
+
+
+def test_single_person_metadata_has_no_spouse():
+    metadata = mod.build_estate_report_data_from_pipeline(**_estate_case(second_person_enabled=False))["report_metadata"]
+
+    assert metadata["You Sex"] == "Male"
+    assert not [key for key in metadata if key.startswith("Spouse")]
+
+
 def test_projection_ending_before_final_death_is_reported_as_remaining_assets():
     case = _estate_case(years_to_simulate=4)
     reference = _reference_results(case)
@@ -138,3 +169,44 @@ def test_run_simulation_dispatches_estate_report_data_to_the_generator(monkeypat
     assert len(received) == 1
     assert received[0]["report_metadata"]["Report Type"] == "estate_report"
     assert received[0]["estate_summary"] == mod.build_estate_report_data_from_pipeline(**case)["estate_summary"]
+
+
+def test_report_overrides_replace_household_real_estate_and_dollar_basis():
+    case = _estate_case()
+    case["sim_config"].report_options["simulation_overrides"] = {"include_realestate": False, "inflation_mode": "real"}
+    before = user_config_tree(case["sim_config"])
+
+    data = mod.build_estate_report_data_from_pipeline(**case)
+    expected = mod.build_estate_report_data_from_pipeline(**_estate_case(include_realestate=False, inflation_mode="real"))
+
+    assert data["estate_summary"] == expected["estate_summary"]
+    assert data["report_metadata"]["Report Basis"] == "Real Dollars (Inflation Adjusted)"
+    # The overrides apply only to the report execution, never to the household configuration.
+    assert user_config_tree(case["sim_config"]) == before
+
+
+def test_actuarial_longevity_modes_never_change_the_input_people():
+    case = _horizon_case("longer_life")
+    death_ages = (case["husband"].modeled_death_age, case["wife"].modeled_death_age)
+
+    mod.build_estate_report_data_from_pipeline(**case)
+
+    assert (case["husband"].modeled_death_age, case["wife"].modeled_death_age) == death_ages
+
+
+@pytest.mark.parametrize("fixed_years", [3, 12])
+def test_fixed_horizon_sets_the_projection_length(fixed_years):
+    data = mod.build_estate_report_data_from_pipeline(**_horizon_case("fixed_years", fixed_years))
+
+    assert data["report_metadata"]["Projection End Year"] == 2026 + fixed_years
+
+
+def test_longer_life_horizon_reaches_the_final_modeled_death():
+    case = _horizon_case("longer_life")
+    years, _, _ = resolve_estate_report_horizon(case["husband"], case["wife"], "longer_life", 30, case["sim_config"].years_to_simulate)
+
+    data = mod.build_estate_report_data_from_pipeline(**case)
+
+    assert years > case["sim_config"].years_to_simulate
+    assert data["report_metadata"]["End Condition"] == "Final modeled death"
+    assert data["report_metadata"]["Projection End Year"] == 2026 + years

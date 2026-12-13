@@ -24,6 +24,7 @@ class YearByYearReportData:
     year_rows: list[dict[str, Any]]
     warnings: list[str] = field(default_factory=list)
 
+
 @dataclass
 class RiskReportData:
     report_options: dict[str, Any]
@@ -69,9 +70,14 @@ class EstateReportData:
     estate_summary: dict[str, Any]
     lifetime_financial_summary: dict[str, Any]
     warnings: list[str] = field(default_factory=list)
+    estate_composition: dict[str, Any] = field(default_factory=dict)
+    monte_carlo_analysis: dict[str, Any] = field(default_factory=dict)
+    sequence_risk_analysis: dict[str, Any] = field(default_factory=dict)
+    actuarial_longevity_analysis: dict[str, Any] = field(default_factory=dict)
+    longevity_estate_analysis: dict[str, Any] = field(default_factory=dict)
+
+
 @dataclass
-
-
 class SpendingComparisonReportData:
     report_options: dict[str, Any]
     report_metadata: dict[str, Any]
@@ -90,6 +96,7 @@ class AssetAllocationComparisonReportData:
         default_factory=dict
     )
     warnings: list[str] = field(default_factory=list)
+
 
 @dataclass
 class RetirementSSComparisonReportData:

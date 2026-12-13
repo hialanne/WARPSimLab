@@ -1,11 +1,14 @@
 """Estate Report HTML: currency formatting, composition chart guards, end-condition wording and file output."""
 
 import copy
+import os
 import re
 
 import pytest
 
 from src.warpsimlab.reports import estate_report as mod
+from src.warpsimlab.reports.estate_planning_reference import ESTATE_PLANNING_REFERENCE_FILENAME
+from src.warpsimlab.reports.report_common import safe_report_id
 from src.warpsimlab.reports.report_data import EstateReportData
 
 
@@ -169,3 +172,89 @@ def test_write_failure_is_reported_without_raising(report_folder, monkeypatch):
     assert not result.success
     assert result.errors == ["disk full"]
     assert result.warnings == ["check inputs"]
+
+
+def _without_comments(html):
+    return re.sub(r"<!--.*?-->", "", html, flags=re.S)
+
+
+def test_report_generates_the_reference_beside_it_with_a_working_relative_link(report_folder):
+    result = mod.generate_estate_report(make_report_data())
+    html = open(result.report_path, encoding="utf-8").read()
+    links = re.findall(r'<a href="([^"]+)">Estate Planning Reference</a>', _without_comments(html))
+
+    assert links == [ESTATE_PLANNING_REFERENCE_FILENAME]
+    assert "/" not in links[0] and "\\" not in links[0] and ":" not in links[0]
+    reference = os.path.join(os.path.dirname(result.report_path), links[0])
+    assert os.path.isfile(reference)
+    assert "Estate Planning Reference</title>" in open(reference, encoding="utf-8").read()
+    assert "<h2>Additional Resources</h2>" in html
+
+
+def test_repeated_reports_share_one_regenerated_reference(report_folder):
+    first = make_report_data()
+    second = make_report_data()
+    second["report_metadata"]["Report ID"] = "2026-01-01 12:00:01"
+
+    mod.generate_estate_report(first)
+    (report_folder / ESTATE_PLANNING_REFERENCE_FILENAME).write_text("stale reference", encoding="utf-8")
+    mod.generate_estate_report(second)
+
+    names = sorted(item.name for item in report_folder.iterdir())
+    reports = [f"estate_report_{safe_report_id(data['report_metadata']['Report ID'])}.html" for data in (first, second)]
+    assert names == sorted([ESTATE_PLANNING_REFERENCE_FILENAME, *reports])
+    assert len(set(reports)) == 2
+    assert "stale reference" not in (report_folder / ESTATE_PLANNING_REFERENCE_FILENAME).read_text(encoding="utf-8")
+
+
+def test_tutorial_content_is_absent_inactive_and_not_generated(report_folder):
+    result = mod.generate_estate_report(make_report_data())
+    html = open(result.report_path, encoding="utf-8").read()
+    visible = _without_comments(html)
+
+    # The dormant tutorial's headings are never rendered, and its link exists only inside a comment.
+    for heading in ("Exploring Estate Outcomes", "How to Compare Scenarios", "Experiments to Try"):
+        assert heading not in html, heading
+    assert "tutorial" not in visible.lower()
+    assert "estate_planning_tutorials.html" in html
+    assert not [item.name for item in report_folder.iterdir() if "tutorial" in item.name]
+    assert "estate_planning_tutorials" not in vars(mod)
+
+
+def test_reference_write_failure_is_reported_and_no_report_is_written(report_folder, monkeypatch):
+    def fail(output_folder):
+        raise OSError("reference locked")
+
+    monkeypatch.setattr(mod, "generate_estate_planning_reference", fail)
+
+    result = mod.generate_estate_report(make_report_data())
+
+    assert not result.success
+    assert result.errors == ["reference locked"]
+    assert list(report_folder.iterdir()) == []
+
+
+def test_pipeline_report_renders_financial_projection_results(report_folder):
+    from src.warpsimlab.sim.run_sim_estate_report import build_estate_report_data_from_pipeline
+    from tests.architectural_helpers import make_execution_case
+
+    options = {"analysis": {"include_monte_carlo_analysis": True}, "output": {"generate_html": True, "open_report_in_browser": False}}
+    case = make_execution_case(sim_type="estate_report", report_options=options)
+    case["husband"].sex = "male"
+    case["wife"].sex = "female"
+    data = build_estate_report_data_from_pipeline(**case)
+    html = open(mod.generate_estate_report(data).report_path, encoding="utf-8").read()
+    analysis = data["monte_carlo_analysis"]
+
+    # Real-estate-free Monte Carlo is compared with the real-estate-free financial projection.
+    assert analysis["deterministic_value"] == pytest.approx(data["estate_summary"]["Portfolio Value"], abs=1e-6)
+    assert analysis["scenario_count"] == 500
+    for label in ("Total Assets", "Portfolio Value", "Real Estate", "Pre-Tax Assets", "Roth Assets"):
+        assert mod._fmt_currency(data["estate_summary"][label]) in html, label
+    assert "Financial Projection" in html
+    assert "Deterministic Projection" not in html
+    assert "Understanding These Results" not in html
+    # The Financial Projection marker is a solid orange line at the projected portfolio value.
+    marker = re.search(r'<line[^>]*stroke="([^"]+)"[^>]*stroke-dasharray="([^"]*)">\s*<title>Financial Projection: ([^<]+)</title>', html)
+    assert marker is not None
+    assert marker.groups() == ("#d49b21", "", mod._fmt_currency(analysis["deterministic_value"]))

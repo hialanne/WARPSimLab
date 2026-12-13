@@ -8,6 +8,10 @@ from src.warpsimlab.reports.report_common import (
     render_footer, render_base_css, open_html_report_in_browser
 )
 
+from src.warpsimlab.reports.estate_planning_reference import (
+    ESTATE_PLANNING_REFERENCE_FILENAME, generate_estate_planning_reference
+)
+
 
 def _fmt_currency(value):
     if value is None:
@@ -17,6 +21,62 @@ def _fmt_currency(value):
         return f"-${abs(value):,.0f}"
 
     return f"${value:,.0f}"
+
+
+def _render_household_assumptions(metadata):
+    if "Longevity Mode" not in metadata:
+        return ""
+
+    headers = []
+    age_cells = []
+    sex_cells = []
+    death_age_cells = []
+
+    for label in ("You", "Spouse"):
+        if f"{label} Starting Age" not in metadata:
+            continue
+
+        death_age = metadata[f"{label} Modeled Death Age"]
+
+        if death_age is None:
+            death_age = "Not modeled"
+
+        headers.append(f"<th>{label}</th>")
+        age_cells.append(f'<td>{metadata[f"{label} Starting Age"]}</td>')
+        sex_cells.append(f'<td>{_safe(metadata[f"{label} Sex"])}</td>')
+        death_age_cells.append(f"<td>{_safe(str(death_age))}</td>")
+
+    return f"""
+    <h3>Household Assumptions</h3>
+
+    <p>
+        <strong>Simulation Horizon:</strong> {_safe(metadata["Longevity Mode"])}<br>
+        <strong>Years to Simulate:</strong> {metadata["Years to Simulate"]}
+    </p>
+
+    <table class="wide-table">
+        <thead>
+            <tr>
+                <th></th>
+                {"".join(headers)}
+            </tr>
+        </thead>
+        <tbody>
+            <tr>
+                <th>Starting Age</th>
+                {"".join(age_cells)}
+            </tr>
+            <tr>
+                <th>Sex</th>
+                {"".join(sex_cells)}
+            </tr>
+            <tr>
+                <th>Modeled Death Age</th>
+                {"".join(death_age_cells)}
+            </tr>
+        </tbody>
+    </table>
+    """
 
 
 def _render_estate_overview(report_data):
@@ -36,6 +96,8 @@ def _render_estate_overview(report_data):
     return f"""
 <section>
     <h2>Estate Overview</h2>
+
+    {_render_household_assumptions(metadata)}
 
     <div class="estate-total">
         <div class="estate-total-label">Total Modeled Assets</div>
@@ -57,9 +119,7 @@ def _render_estate_overview(report_data):
 
     <p class="section-intro">
         All asset values are presented before estate taxes, inheritance taxes,
-        and any taxes payable by beneficiaries. Only assets modeled by
-        WARPSimLab are included. These values do not necessarily represent
-        the complete legal estate.
+        and any taxes payable by beneficiaries.
     </p>
 </section>
 """
@@ -133,25 +193,37 @@ def _render_estate_composition_chart(entries, total_assets):
 
 def _render_estate_summary(report_data):
     summary = report_data.estate_summary
+    composition = report_data.estate_composition
     total_assets = summary["Total Assets"]
 
     entries = [
-        ("Tax-Deferred Assets", summary["Pre-Tax Assets"], "#4e79a7"),
-        ("Taxable Assets", summary["Post-Tax Assets"], "#e0ad4f"),
-        ("Roth Assets", summary["Roth Assets"], "#59a14f"),
-        ("Health Savings Accounts", summary["HSA Assets"], "#76b7b2"),
-        ("Real Estate", summary["Real Estate"], "#9c82b5"),
+        ("Tax-Deferred Assets", "Pre-Tax Assets", "#4e79a7"),
+        ("Taxable Assets", "Post-Tax Assets", "#e0ad4f"),
+        ("Roth Assets", "Roth Assets", "#59a14f"),
+        ("Health Savings Accounts", "HSA Assets", "#76b7b2"),
+        ("Real Estate", "Real Estate", "#9c82b5"),
     ]
 
-    chart = _render_estate_composition_chart(entries, total_assets)
+    chart_entries = []
+
+    for label, key, color in entries:
+        chart_entries.append((label, summary[key], color))
+
+    chart = _render_estate_composition_chart(chart_entries, total_assets)
 
     table_entries = entries.copy()
-    table_entries.insert(4, ("Total Portfolio Value", summary["Portfolio Value"], None))
-    table_entries.append(("Total Modeled Assets", total_assets, None))
+    table_entries.insert(4, ("Total Portfolio Value", "Portfolio Value", None))
+    table_entries.append(("Total Modeled Assets", "Total Assets", None))
+
+    if composition:
+        value_headers = "<th>Real Dollars</th><th>Nominal Dollars</th>"
+    else:
+        value_headers = "<th>Value</th>"
 
     rows = []
 
-    for label, value, color in table_entries:
+    for label, key, color in table_entries:
+        value = summary[key]
         percentage_text = "N/A"
 
         if value is not None and total_assets > 0.0:
@@ -167,15 +239,35 @@ def _render_estate_summary(report_data):
         if color is not None:
             color_marker = f'<span class="estate-color-marker" style="background-color: {color};"></span>'
 
+        if composition:
+            real_value = composition["real"][key]
+            nominal_value = composition["nominal"][key]
+
+            value_cells = (
+                f"<td>{_safe(_fmt_currency(real_value))}</td>"
+                f"<td>{_safe(_fmt_currency(nominal_value))}</td>"
+            )
+        else:
+            value_cells = f"<td>{_safe(_fmt_currency(value))}</td>"
+
         rows.append(
             f"<tr{row_class}>"
             f"<th>{color_marker}{_safe(label)}</th>"
-            f"<td>{_safe(_fmt_currency(value))}</td>"
+            f"{value_cells}"
             f"<td>{_safe(percentage_text)}</td>"
             "</tr>"
         )
 
     table_rows = "\n".join(rows)
+
+    if composition:
+        dollar_basis_text = (
+            "Real dollars express projected asset values in starting-year purchasing power. "
+            "Nominal dollars represent their future monetary values. "
+            "Both columns describe the same simulated financial outcome."
+        )
+    else:
+        dollar_basis_text = ""
 
     return f"""
 <section>
@@ -197,7 +289,7 @@ def _render_estate_summary(report_data):
                 <thead>
                     <tr>
                         <th>Asset Category</th>
-                        <th>Value</th>
+                        {value_headers}
                         <th>Percentage</th>
                     </tr>
                 </thead>
@@ -209,10 +301,9 @@ def _render_estate_summary(report_data):
     </div>
 
     <p class="section-intro">
-        Percentages represent each asset category's share of total modeled assets.
-        Portfolio and estate totals are shown separately.
-        Percentages may not sum to exactly 100% due to rounding.
+        {_safe(dollar_basis_text)}
     </p>
+
 </section>
 """
 
@@ -257,470 +348,1020 @@ def _render_lifetime_financial_summary(report_data):
     <h2>Lifetime Financial Summary</h2>
 
     <p class="section-intro">
-        This section summarizes financial activity over the modeled projection period.
-        These statistics provide context for understanding the projected estate
-        and comparing alternative financial scenarios.
-    </p>
-
-    <p class="section-intro">
-        <strong>Dollar Basis:</strong> {_safe(report_basis)}.
-        When nominal dollars are selected, lifetime totals are sums of
-        undiscounted annual amounts.
+        <strong>Dollar Basis:</strong> {_safe(report_basis)}
     </p>
 
     <div class="card-grid two-col">
         {card_html}
     </div>
 
-    <h3>Understanding These Statistics</h3>
-
-    <ul>
-        <li>
-            Household expenses represent modeled expenses, not necessarily
-            amounts successfully funded. Expenses are not explicitly modeled
-            during years using retirement withdrawal mode.
-        </li>
-        <li>
-            Total taxes include modeled federal income, state income and
-            payroll taxes. Medicare costs and IRMAA are reported separately.
-        </li>
-        <li>
-            Required Minimum Distributions are shown before Qualified
-            Charitable Distribution offsets. QCDs may satisfy part or all
-            of an RMD and should not be added to required RMDs to determine
-            total distributions.
-        </li>
-        <li>
-            Qualified Charitable Distributions are reported separately.
-            Other charitable contributions entered as household expenses
-            are not separately identified.
-        </li>
-        <li>
-            Roth conversions transfer assets between account types.
-            They are not household spending or spendable income.
-        </li>
-        <li>
-            These statistics summarize selected financial activities.
-            They are not intended to constitute a complete reconciliation
-            of the initial portfolio with the projected estate.
-        </li>
-    </ul>
+    <p class="section-intro">
+        Household expenses represent modeled expenses, not necessarily funded expenses.
+        Required Minimum Distributions are shown before Qualified Charitable Distribution offsets.
+    </p>
 </section>
 """
 
 
-def _render_inherited_assets():
-    return """
-<section class="estate-education">
-    <h2>Understanding Inherited Assets</h2>
+def _render_monte_carlo_chart(analysis):
+    counts = analysis["histogram_counts"]
+    edges = analysis["histogram_edges"]
+    percentiles = analysis["percentiles"]
+
+    plot_left = 80
+    plot_right = 800
+    plot_top = 20
+    plot_bottom = 230
+
+    plot_width = plot_right - plot_left
+    plot_height = plot_bottom - plot_top
+
+    lower = edges[0]
+    upper = edges[-1]
+
+    peak_count = 0
+
+    for count in counts:
+        if count > peak_count:
+            peak_count = count
+
+    if peak_count == 0:
+        return "<p>No Monte Carlo results available.</p>"
+
+    y_limit = ((peak_count + 9) // 10) * 10
+
+    def x_position(value):
+        return plot_left + plot_width * (value - lower) / (upper - lower)
+
+    elements = []
+
+    # Horizontal grid lines and frequency labels.
+    for count in (0, y_limit // 2, y_limit):
+        y = plot_bottom - plot_height * count / y_limit
+
+        elements.append(f"""
+            <line x1="{plot_left}" y1="{y:.2f}"
+                  x2="{plot_right}" y2="{y:.2f}"
+                  stroke="#ddd" stroke-width="1"/>
+            <text x="{plot_left - 10}" y="{y + 5:.2f}"
+                  text-anchor="end" font-size="13" fill="#555">{count}</text>
+        """)
+
+    # Histogram bars.
+    for index, count in enumerate(counts):
+        if count == 0:
+            continue
+
+        x = x_position(edges[index])
+        width = x_position(edges[index + 1]) - x - 1
+        height = plot_height * count / y_limit
+        y = plot_bottom - height
+
+        range_text = (
+            f"{_fmt_currency(edges[index])} to "
+            f"{_fmt_currency(edges[index + 1])}: {count} simulations"
+        )
+
+        elements.append(f"""
+            <rect x="{x:.2f}" y="{y:.2f}"
+                  width="{width:.2f}" height="{height:.2f}"
+                  fill="#4e79a7" opacity="0.85">
+                <title>{_safe(range_text)}</title>
+            </rect>
+        """)
+
+    # Percentile and deterministic reference markers.
+    markers = (
+        ("10th Percentile", percentiles["10th Percentile"], "#c65b55", "6 4"),
+        ("90th Percentile", percentiles["90th Percentile"], "#c65b55", "6 4"),
+        ("Median", percentiles["Median"], "#2e7d32", ""),
+        ("Financial Projection", analysis["deterministic_value"], "#d49b21", ""),
+    )
+
+    for label, value, color, dash in markers:
+        x = x_position(value)
+        marker_text = f"{label}: {_fmt_currency(value)}"
+
+        elements.append(f"""
+            <line x1="{x:.2f}" y1="{plot_top}"
+                  x2="{x:.2f}" y2="{plot_bottom}"
+                  stroke="{color}" stroke-width="2.5"
+                  stroke-dasharray="{dash}">
+                <title>{_safe(marker_text)}</title>
+            </line>
+        """)
+
+    # Horizontal dollar axis.
+    for index in range(5):
+        value = lower + (upper - lower) * index / 4
+        x = x_position(value)
+
+        elements.append(f"""
+            <line x1="{x:.2f}" y1="{plot_bottom}"
+                  x2="{x:.2f}" y2="{plot_bottom + 6}"
+                  stroke="#555"/>
+            <text x="{x:.2f}" y="{plot_bottom + 23}"
+                  text-anchor="middle" font-size="13" fill="#555">
+                {_safe(_fmt_currency(value))}
+            </text>
+        """)
+
+    chart_elements = "\n".join(elements)
+
+    return f"""
+    <svg viewBox="0 0 880 300" class="estate-mc-chart"
+         role="img" aria-label="Distribution of ending portfolio values">
+
+        {chart_elements}
+
+        <line x1="{plot_left}" y1="{plot_bottom}"
+              x2="{plot_right}" y2="{plot_bottom}" stroke="#555"/>
+
+        <line x1="{plot_left}" y1="{plot_top}"
+              x2="{plot_left}" y2="{plot_bottom}" stroke="#555"/>
+
+        <text x="440" y="285" text-anchor="middle"
+              font-size="15" fill="#333">Ending Portfolio Value</text>
+
+        <text x="20" y="125" text-anchor="middle"
+              transform="rotate(-90 20 125)"
+              font-size="15" fill="#333">Number of Simulations</text>
+    </svg>
+    """
+
+
+def _render_sequence_risk_chart(analysis, colors):
+    years = analysis["years"]
+    cases = analysis["cases"]
+
+    plot_left = 125
+    plot_right = 810
+    plot_top = 20
+    plot_bottom = 240
+
+    plot_width = plot_right - plot_left
+    plot_height = plot_bottom - plot_top
+
+    lower = 0.0
+    upper = 0.0
+
+    for case in cases:
+        for value in case["asset_values"]:
+            if value < lower:
+                lower = value
+
+            if value > upper:
+                upper = value
+
+    if upper == lower:
+        upper = lower + 1000.0
+
+    year_span = years[-1] - years[0]
+
+    if year_span == 0:
+        year_span = 1
+
+    def x_position(year):
+        return plot_left + plot_width * (year - years[0]) / year_span
+
+    def y_position(value):
+        return plot_bottom - plot_height * (value - lower) / (upper - lower)
+
+    elements = []
+
+    # Horizontal grid lines and dollar labels.
+    for index in range(5):
+        value = lower + (upper - lower) * index / 4
+        y = y_position(value)
+
+        elements.append(f"""
+            <line x1="{plot_left}" y1="{y:.2f}"
+                  x2="{plot_right}" y2="{y:.2f}"
+                  stroke="#ddd" stroke-width="1"/>
+            <text x="{plot_left - 10}" y="{y + 5:.2f}"
+                  text-anchor="end" font-size="13" fill="#555">
+                {_safe(_fmt_currency(value))}
+            </text>
+        """)
+
+    # Vertical grid lines and calendar-year labels.
+    last_index = len(years) - 1
+    previous_index = -1
+
+    for index in range(5):
+        year_index = round(last_index * index / 4)
+
+        if year_index == previous_index:
+            continue
+
+        previous_index = year_index
+        year = years[year_index]
+        x = x_position(year)
+
+        elements.append(f"""
+            <line x1="{x:.2f}" y1="{plot_top}"
+                  x2="{x:.2f}" y2="{plot_bottom}"
+                  stroke="#eee" stroke-width="1"/>
+            <text x="{x:.2f}" y="{plot_bottom + 23}"
+                  text-anchor="middle" font-size="13" fill="#555">
+                {year}
+            </text>
+        """)
+
+    # Plot each deterministic trajectory.
+    for case, color in zip(cases, colors):
+        points = []
+
+        for year, value in zip(years, case["asset_values"]):
+            points.append(f"{x_position(year):.2f},{y_position(value):.2f}")
+
+        point_text = " ".join(points)
+        dash = ""
+
+        if not case["downturn_enabled"]:
+            dash = "8 4"
+
+        elements.append(f"""
+            <polyline points="{point_text}"
+                      fill="none" stroke="{color}" stroke-width="2.5"
+                      stroke-linejoin="round" stroke-dasharray="{dash}">
+                <title>{_safe(case["label"])}</title>
+            </polyline>
+        """)
+
+        # Mark the final modeled balance.
+        x = x_position(years[-1])
+        y = y_position(case["ending_value"])
+        marker_text = f'{case["label"]}: {_fmt_currency(case["ending_value"])}'
+
+        elements.append(f"""
+            <circle cx="{x:.2f}" cy="{y:.2f}" r="4" fill="{color}">
+                <title>{_safe(marker_text)}</title>
+            </circle>
+        """)
+
+    chart_elements = "\n".join(elements)
+
+    asset_label = "Investment Portfolio Value"
+
+    if analysis["include_realestate"]:
+        asset_label = "Total Modeled Asset Value"
+
+    return f"""
+    <svg viewBox="0 0 880 310" class="estate-sequence-chart"
+         role="img" aria-label="Asset trajectories under different downturn timings">
+
+        {chart_elements}
+
+        <line x1="{plot_left}" y1="{plot_bottom}"
+              x2="{plot_right}" y2="{plot_bottom}" stroke="#555"/>
+
+        <line x1="{plot_left}" y1="{plot_top}"
+              x2="{plot_left}" y2="{plot_bottom}" stroke="#555"/>
+
+        <text x="467" y="292" text-anchor="middle"
+              font-size="15" fill="#333">Calendar Year</text>
+
+        <text x="20" y="130" text-anchor="middle"
+              transform="rotate(-90 20 130)"
+              font-size="15" fill="#333">{_safe(asset_label)}</text>
+    </svg>
+    """
+
+
+def _render_sequence_risk_analysis(report_data):
+    analysis = report_data.sequence_risk_analysis
+
+    if not analysis:
+        return ""
+
+    colors = ("#4e79a7", "#c65b55", "#e0ad4f", "#9467bd")
+
+    chart = _render_sequence_risk_chart(analysis, colors)
+    report_basis = report_data.report_metadata["Report Basis"]
+
+    asset_description = "Investment portfolio only"
+
+    if analysis["include_realestate"]:
+        asset_description = "Investment portfolio and real estate"
+
+    rows = []
+
+    for case, color in zip(analysis["cases"], colors):
+        start_year = case["downturn_start_year"]
+        end_year = case["downturn_end_year"]
+
+        if not case["downturn_enabled"]:
+            downturn_period = "None"
+        elif start_year is None:
+            downturn_period = "Outside projection"
+        elif start_year == end_year:
+            downturn_period = str(start_year)
+        else:
+            downturn_period = f"{start_year} - {end_year}"
+
+        difference_text = _fmt_currency(case["difference_from_baseline"])
+
+        if case["difference_from_baseline"] > 0.0:
+            difference_text = "+" + difference_text
+
+        row_class = ""
+
+        if not case["downturn_enabled"]:
+            row_class = " class='emphasis-row'"
+            difference_text = "-"
+
+        color_marker = f'<span class="estate-color-marker" style="background-color: {color};"></span>'
+
+        rows.append(
+            f"<tr{row_class}>"
+            f"<th>{color_marker}{_safe(case['label'])}</th>"
+            f"<td>{_safe(downturn_period)}</td>"
+            f"<td>{_safe(_fmt_currency(case['ending_value']))}</td>"
+            f"<td>{_safe(difference_text)}</td>"
+            "</tr>"
+        )
+
+    table_rows = "\n".join(rows)
+
+    return f"""
+<section>
+    <h2>Sequence Risk Analysis</h2>
 
     <p class="section-intro">
-        Equal asset balances do not necessarily provide equal after-tax inheritances.
-        The account type, beneficiary and applicable tax rules all matter.
+        The timing of market downturns can substantially affect retirement
+        portfolios. A downturn occurring early in retirement may have more
+        severe consequences than a similar downturn occurring later in life.
     </p>
 
-    <div class="estate-education-topic">
-        <h3>Tax-Deferred Retirement Accounts</h3>
-        <p>
-            Previously untaxed amounts in traditional IRAs and 401(k)s are generally taxable as
-            ordinary income when distributed to individual beneficiaries. Many non-spouse
-            beneficiaries must empty inherited accounts within ten years, and annual required
-            distributions may also apply; this can concentrate taxable income during working years.
-            Surviving spouses and certain other beneficiaries have additional options.
-        </p>
+    <p>
+        This analysis compares the baseline financial projection with three
+        alternative projections in which market downturns occur at different
+        times during retirement. Each downturn has the same severity and
+        duration; only the timing differs.
+    </p>
+
+    <p>
+        <strong>Downturn Severity:</strong> {_safe(analysis["severity"])}<br>
+        <strong>Configured Duration:</strong> {analysis["duration_years"]} years<br>
+        <strong>Dollar Basis:</strong> {_safe(report_basis)}<br>
+        <strong>Assets Included:</strong> {_safe(asset_description)}
+    </p>
+
+    <div class="estate-sequence-chart-container">
+        {chart}
     </div>
 
-    <div class="estate-education-topic">
-        <h3>Taxable Investment Accounts</h3>
+    <h3>Comparison of Ending Asset Values</h3>
+
+    <table class="wide-table estate-sequence-table">
+        <thead>
+            <tr>
+                <th>Scenario</th>
+                <th>Modeled Downturn</th>
+                <th>Ending Assets</th>
+                <th>Difference from Baseline</th>
+            </tr>
+        </thead>
+        <tbody>
+            {table_rows}
+        </tbody>
+    </table>
+
+    <p>
+        For each downturn, first-year equity returns are -20%, bond returns
+        are -5%, and real estate returns are -10% (when real estate is included).
+        Downturns become progressively less severe over the following two years.
+        Cash returns remain unchanged.
+    </p>
+
+    <p>
+        Early downturns can be particularly damaging because withdrawals
+        during a market decline leave fewer assets available for subsequent
+        recovery and compounded growth. The relative impact of each downturn
+        depends on household income, spending, withdrawals, taxes and
+        portfolio composition.
+    </p>
+</section>
+"""
+
+
+def _render_actuarial_longevity_chart(analysis, colors):
+    years = analysis["years"]
+    curves = analysis["survival_curves"]
+
+    plot_left = 80
+    plot_right = 810
+    plot_top = 20
+    plot_bottom = 240
+
+    plot_width = plot_right - plot_left
+    plot_height = plot_bottom - plot_top
+    year_span = years[-1]
+
+    def x_position(year):
+        return plot_left + plot_width * year / year_span
+
+    def y_position(probability):
+        return plot_bottom - plot_height * probability
+
+    elements = []
+
+    # Horizontal probability grid lines.
+    for percentage in (0, 25, 50, 75, 100):
+        y = y_position(percentage / 100.0)
+
+        elements.append(f"""
+            <line x1="{plot_left}" y1="{y:.2f}"
+                  x2="{plot_right}" y2="{y:.2f}"
+                  stroke="#ddd" stroke-width="1"/>
+            <text x="{plot_left - 10}" y="{y + 5:.2f}"
+                  text-anchor="end" font-size="13" fill="#555">
+                {percentage}%
+            </text>
+        """)
+
+    # Vertical grid lines and year labels.
+    previous_year = -1
+
+    for index in range(5):
+        year = round(year_span * index / 4)
+
+        if year == previous_year:
+            continue
+
+        previous_year = year
+        x = x_position(year)
+
+        elements.append(f"""
+            <line x1="{x:.2f}" y1="{plot_top}"
+                  x2="{x:.2f}" y2="{plot_bottom}"
+                  stroke="#eee" stroke-width="1"/>
+            <text x="{x:.2f}" y="{plot_bottom + 23}"
+                  text-anchor="middle" font-size="13" fill="#555">
+                {year}
+            </text>
+        """)
+
+    # Individual and household survival curves.
+    for label, values in curves.items():
+        points = []
+
+        for year, probability in zip(years, values):
+            points.append(f"{x_position(year):.2f},{y_position(probability):.2f}")
+
+        point_text = " ".join(points)
+        color = colors[label]
+        dash = ""
+
+        if label in {"You Alive", "Spouse Alive"}:
+            dash = "6 4"
+
+        elements.append(f"""
+            <polyline points="{point_text}"
+                      fill="none" stroke="{color}" stroke-width="2.5"
+                      stroke-linejoin="round" stroke-dasharray="{dash}">
+                <title>{_safe(label)}</title>
+            </polyline>
+        """)
+
+    chart_elements = "\n".join(elements)
+
+    return f"""
+    <svg viewBox="0 0 880 310" class="estate-longevity-chart"
+         role="img" aria-label="Actuarial survival probability curves">
+
+        {chart_elements}
+
+        <line x1="{plot_left}" y1="{plot_bottom}"
+              x2="{plot_right}" y2="{plot_bottom}" stroke="#555"/>
+
+        <line x1="{plot_left}" y1="{plot_top}"
+              x2="{plot_left}" y2="{plot_bottom}" stroke="#555"/>
+
+        <text x="445" y="292" text-anchor="middle"
+              font-size="15" fill="#333">Years from Simulation Start</text>
+
+        <text x="18" y="130" text-anchor="middle"
+              transform="rotate(-90 18 130)"
+              font-size="15" fill="#333">Survival Probability</text>
+    </svg>
+    """
+
+
+def _render_actuarial_longevity_analysis(report_data):
+    analysis = report_data.actuarial_longevity_analysis
+
+    if not analysis:
+        return ""
+
+    if "unavailable_reason" in analysis:
+        return f"""
+        <section>
+            <h2>Actuarial Longevity Analysis</h2>
+            <p>{_safe(analysis["unavailable_reason"])}</p>
+        </section>
+        """
+
+    second_person_enabled = analysis["second_person_enabled"]
+    start_year = analysis["start_year"]
+
+    colors = {
+        "You Alive": "#4e79a7",
+        "Spouse Alive": "#e0ad4f",
+        "Both Alive": "#9467bd",
+        "At Least One Alive": "#59a14f",
+    }
+
+    chart = _render_actuarial_longevity_chart(analysis, colors)
+
+    legend_entries = []
+
+    for label in analysis["survival_curves"]:
+        color = colors[label]
+
+        legend_entries.append(
+            f'<span><span class="estate-color-marker" '
+            f'style="background-color: {color};"></span>{_safe(label)}</span>'
+        )
+
+    legend = "\n".join(legend_entries)
+
+    extra_headers = ""
+    household_explanation = ""
+
+    if second_person_enabled:
+        extra_headers = """
+            <th>Spouse</th>
+            <th>First Death</th>
+            <th>Last Death</th>
+        """
+
+        household_explanation = """
         <p>
-            Inherited stocks, bonds and other taxable investments often receive a cost basis
-            adjustment to their fair market value at death (a step-up or step-down in basis).
-            This can eliminate tax on unrealized gains accumulated during the original owner's
-            lifetime, although ownership arrangements and exceptions affect the adjustment.
+            The First Death and Last Death columns show when the first
+            and second deaths are likely to occur, based on the combined
+            survival probabilities of both individuals.
+            These calculations assume independent lifetimes.
         </p>
+        """
 
-        <div class="summary-card estate-basis-example">
-            <h3>Example: Understanding a Step-Up in Basis</h3>
+    rows = []
 
-            <p>
-                Assume an investment originally purchased for $100,000 is
-                worth $400,000 when its owner dies.
-            </p>
+    for row in analysis["percentile_rows"]:
+        percentile = row["percentile"]
+        you_year = start_year + row["you_year"]
+        you_age = row["you_death_age"]
 
-            <div class="estate-basis-label">
-                Investment value immediately before inheritance
-            </div>
+        row_class = ""
 
-            <div class="estate-basis-bar">
-                <div class="estate-basis-original">
-                    $100,000
-                </div>
-                <div class="estate-basis-gain">
-                    $300,000 Appreciation
-                </div>
-            </div>
+        if percentile == 50:
+            row_class = " class='emphasis-row'"
 
-            <div class="estate-basis-label">
-                Investment value after the assumed basis adjustment
-            </div>
+        extra_cells = ""
 
-            <div class="estate-basis-bar">
-                <div class="estate-basis-adjusted">
-                    $400,000 Adjusted Cost Basis
-                </div>
-            </div>
+        if second_person_enabled:
+            spouse_year = start_year + row["spouse_year"]
+            spouse_age = row["spouse_death_age"]
+            first_death_year = start_year + row["first_death_year"]
+            last_death_year = start_year + row["last_death_year"]
 
-            <table class="kv-table">
-                <tbody>
-                    <tr>
-                        <th>Inherited Investment Value</th>
-                        <td>$400,000</td>
-                    </tr>
-                    <tr>
-                        <th>Adjusted Cost Basis</th>
-                        <td>$400,000</td>
-                    </tr>
-                    <tr>
-                        <th>Immediate Sale Price</th>
-                        <td>$400,000</td>
-                    </tr>
-                    <tr class="emphasis-row">
-                        <th>Taxable Capital Gain</th>
-                        <td>$0</td>
-                    </tr>
-                </tbody>
-            </table>
+            extra_cells = f"""
+                <td>{spouse_year} (Age {spouse_age})</td>
+                <td>{first_death_year}</td>
+                <td>{last_death_year}</td>
+            """
 
-            <p class="section-intro">
-                This simplified example assumes the entire investment qualifies
-                for the basis adjustment and is sold without transaction costs.
-                It is independent of your WARPSimLab simulation results.
-            </p>
+        rows.append(f"""
+            <tr{row_class}>
+                <th>{percentile}th Percentile</th>
+                <td>{you_year} (Age {you_age})</td>
+                {extra_cells}
+            </tr>
+        """)
+
+    table_rows = "\n".join(rows)
+
+    return f"""
+<section>
+    <h2>Actuarial Longevity Analysis</h2>
+
+    <p class="section-intro">
+        How long we live can have a significant impact on the assets
+        remaining at death. Actuarial data provides insight into the
+        probability of living to different ages.
+    </p>
+
+    <div class="estate-longevity-chart-container">
+        {chart}
+
+        <div class="estate-longevity-legend">
+            {legend}
         </div>
     </div>
 
-    <div class="estate-education-topic">
-        <h3>Roth Retirement Accounts</h3>
-        <p>
-            Qualified withdrawals from inherited Roth accounts are generally free of federal
-            income tax, although distribution deadlines and five-year rules may apply.
-            Roth assets can be valuable to individual beneficiaries, but the taxes paid on
-            lifetime conversions must also be considered.
-        </p>
-    </div>
+    <h3>Lifetime Percentiles</h3>
 
-    <div class="estate-education-topic">
-        <h3>Health Savings Accounts (HSAs)</h3>
-        <p>
-            A designated surviving spouse can continue an inherited HSA as their own. For other
-            individual beneficiaries the account generally ceases to be an HSA and its value
-            becomes taxable in the year of death; if the estate is the beneficiary, the value
-            is generally included on the owner's final income tax return.
-            Certain medical expenses of the deceased paid within one year can reduce the taxable
-            amount for a non-estate beneficiary.
-        </p>
-    </div>
+    <table class="wide-table estate-longevity-table">
+        <thead>
+            <tr>
+                <th>Lifetime Percentile</th>
+                <th>You</th>
+                {extra_headers}
+            </tr>
+        </thead>
+        <tbody>
+            {table_rows}
+        </tbody>
+    </table>
 
-    <div class="estate-education-topic">
-        <h3>Real Estate</h3>
-        <p>
-            Inherited real estate generally receives a basis adjustment like taxable investments.
-            Market value is not necessarily the cash a beneficiary will receive, because mortgages,
-            selling expenses, ownership arrangements and the time required to sell may matter.
-        </p>
-    </div>
+    {household_explanation}
 
-    <div class="estate-education-topic">
-        <h3>Further Reading</h3>
-        <ul>
-            <li><a href="https://www.irs.gov/publications/p590b">IRS Publication 590-B - IRA Distributions</a></li>
-            <li><a href="https://www.irs.gov/retirement-plans/plan-participant-employee/retirement-topics-beneficiary">IRS - Retirement Account Beneficiaries</a></li>
-            <li><a href="https://www.irs.gov/publications/p551">IRS Publication 551 - Basis of Assets</a></li>
-            <li><a href="https://www.irs.gov/publications/p969">IRS Publication 969 - Health Savings Accounts</a></li>
-        </ul>
-    </div>
+    <p class="section-intro">
+        <strong>Source:</strong> U.S. Social Security Administration,
+        Annual Statistical Supplement, 2025, Table 4.C6,
+        2022 period life table.
+    </p>
 </section>
 """
 
 
-def _render_taxes_and_beneficiaries():
-    return """
-<section class="estate-education">
-    <h2>Understanding Taxes and Beneficiaries</h2>
+def _render_longevity_estate_chart(analysis):
+    scenarios = analysis["scenarios"]
+
+    plot_left = 145
+    plot_right = 660
+    plot_top = 20
+    plot_bottom = 230
+
+    plot_width = plot_right - plot_left
+    row_height = 40
+    bar_height = 26
+
+    lower = 0.0
+    upper = 0.0
+
+    for scenario in scenarios:
+        value = scenario["total_real"]
+
+        if value < lower:
+            lower = value
+
+        if value > upper:
+            upper = value
+
+    if upper == lower:
+        upper = lower + 1000.0
+
+    def x_position(value):
+        return plot_left + plot_width * (value - lower) / (upper - lower)
+
+    zero_x = x_position(0.0)
+    elements = []
+
+    # Vertical grid lines and dollar labels.
+    for index in range(5):
+        value = lower + (upper - lower) * index / 4
+        x = x_position(value)
+
+        elements.append(f"""
+            <line x1="{x:.2f}" y1="{plot_top}"
+                  x2="{x:.2f}" y2="{plot_bottom}"
+                  stroke="#ddd" stroke-width="1"/>
+
+            <text x="{x:.2f}" y="{plot_bottom + 20}"
+                  text-anchor="middle" font-size="12" fill="#555">
+                {_safe(_fmt_currency(value))}
+            </text>
+        """)
+
+    # Horizontal bars.
+    for index, scenario in enumerate(scenarios):
+        percentile = scenario["percentile"]
+        value = scenario["total_real"]
+
+        y = plot_top + index * row_height + 20
+        value_x = x_position(value)
+
+        bar_x = zero_x
+        bar_width = value_x - zero_x
+
+        if value < 0.0:
+            bar_x = value_x
+            bar_width = zero_x - value_x
+
+        color = "#4e79a7"
+
+        if percentile == 50:
+            color = "#59a14f"
+
+        elements.append(f"""
+            <text x="{plot_left - 12}" y="{y + 5}"
+                  text-anchor="end" font-size="14" fill="#333">
+                {percentile}th Percentile
+            </text>
+
+            <rect x="{bar_x:.2f}" y="{y - bar_height / 2:.2f}"
+                  width="{bar_width:.2f}" height="{bar_height}"
+                  rx="3" fill="{color}">
+                <title>{_safe(_fmt_currency(value))}</title>
+            </rect>
+
+            <text x="850" y="{y + 5}"
+                  text-anchor="end" font-size="14"
+                  font-weight="600" fill="#333">
+                {_safe(_fmt_currency(value))}
+            </text>
+        """)
+
+    chart_elements = "\n".join(elements)
+
+    return f"""
+    <svg viewBox="0 0 880 290" class="estate-longevity-chart"
+         role="img" aria-label="Estate values under alternative lifetimes">
+
+        {chart_elements}
+
+        <line x1="{zero_x:.2f}" y1="{plot_top}"
+              x2="{zero_x:.2f}" y2="{plot_bottom}"
+              stroke="#777" stroke-width="1"/>
+
+        <text x="402" y="280" text-anchor="middle"
+              font-size="15" fill="#333">
+            Ending Modeled Assets (Real Dollars)
+        </text>
+    </svg>
+    """
+
+
+def _render_longevity_estate_analysis(report_data):
+    analysis = report_data.longevity_estate_analysis
+
+    if not analysis:
+        return ""
+
+    second_person_enabled = analysis["second_person_enabled"]
+    include_realestate = analysis["include_realestate"]
+
+    chart = _render_longevity_estate_chart(analysis)
+
+    household_headers = ""
+    real_estate_header = ""
+    household_explanation = ""
+    asset_description = "Investment portfolio only."
+
+    if second_person_enabled:
+        household_headers = """
+            <th>Spouse Death Age</th>
+            <th>Years Together</th>
+            <th>Survivor Years</th>
+        """
+
+        household_explanation = """
+        <p>
+            For couples, the 50th percentile projection assumes that each
+            spouse lives to their respective median lifetime. Other
+            projections, such as the 10th or 25th percentile, are calculated
+            in the same manner. When one spouse dies before the other,
+            the projection accounts for changes in household income,
+            expenses and taxes following the first death.
+        </p>
+        """
+
+    if include_realestate:
+        real_estate_header = "<th>Real Estate<br>(Real)</th>"
+        asset_description = "Investment portfolio and real estate."
+
+    lifetime_rows = []
+    financial_rows = []
+
+    for scenario in analysis["scenarios"]:
+        percentile = scenario["percentile"]
+
+        row_class = ""
+
+        if percentile == 50:
+            row_class = " class='emphasis-row'"
+
+        household_cells = ""
+
+        if second_person_enabled:
+            household_cells = f"""
+                <td>{scenario["spouse_death_age"]}</td>
+                <td>{scenario["years_together"]}</td>
+                <td>{scenario["survivor_years"]}</td>
+            """
+
+        lifetime_rows.append(f"""
+            <tr{row_class}>
+                <th>{percentile}th Percentile</th>
+                <td>{scenario["you_death_age"]}</td>
+                {household_cells}
+                <td>{scenario["years_simulated"]}</td>
+                <td>{scenario["end_year"]}</td>
+            </tr>
+        """)
+
+        real_estate_cell = ""
+
+        if include_realestate:
+            real_estate_cell = (
+                f'<td>{_safe(_fmt_currency(scenario["real_estate"]))}</td>'
+            )
+
+        financial_rows.append(f"""
+            <tr{row_class}>
+                <th>{percentile}th Percentile</th>
+                <td>{_safe(_fmt_currency(scenario["portfolio_real"]))}</td>
+                {real_estate_cell}
+                <td>{_safe(_fmt_currency(scenario["total_real"]))}</td>
+                <td>{_safe(_fmt_currency(scenario["total_nominal"]))}</td>
+            </tr>
+        """)
+
+    lifetime_table_rows = "\n".join(lifetime_rows)
+    financial_table_rows = "\n".join(financial_rows)
+
+    return f"""
+<section>
+    <h2>Estate Values Under Alternative Lifetimes</h2>
 
     <p class="section-intro">
-        The projected estate is the value of modeled assets before taxes and settlement costs,
-        not an estimate of the inheritance ultimately received by beneficiaries.
+        The assets remaining at the end of our lives can vary considerably
+        depending on how long we live. This analysis compares projected
+        estate values at the final household death for five alternative
+        lifetimes based on the actuarial percentiles presented in the
+        preceding section.
     </p>
 
-    <div class="estate-education-topic">
-        <h3>Taxes at and After Death</h3>
-        <table class="wide-table">
-            <thead>
-                <tr><th>Tax</th><th>Why It Matters</th></tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <th>Estate Tax</th>
-                    <td>Federal and some state taxes on transfers at death, generally paid by the estate.</td>
-                </tr>
-                <tr>
-                    <th>Inheritance Tax</th>
-                    <td>Taxes imposed by certain states on inheritances, often depending on the beneficiary's relationship to the deceased. There is no general federal inheritance tax.</td>
-                </tr>
-                <tr>
-                    <th>Income Tax</th>
-                    <td>Previously untaxed retirement distributions and other taxable income may generate taxes even when no estate or inheritance tax is owed. Most inherited property itself is not federal taxable income.</td>
-                </tr>
-                <tr>
-                    <th>Gift Tax</th>
-                    <td>Federal rules on lifetime transfers can require reporting and use part of the available estate and gift tax exemption, even when no immediate tax is due.</td>
-                </tr>
-            </tbody>
-        </table>
-        <p>
-            Taxable estate values depend on legal ownership, prior taxable gifts, deductions,
-            credits and applicable law. See <a href="https://www.irs.gov/businesses/small-businesses-self-employed/estate-tax">IRS estate tax guidance</a>
-            and <a href="https://www.irs.gov/publications/p559">Publication 559</a>.
-        </p>
+    <div class="estate-longevity-chart-container">
+        {chart}
     </div>
 
-    <div class="estate-education-topic">
-        <h3>Who Will Inherit the Assets?</h3>
-        <p>
-            <strong>Surviving spouse:</strong> Transfers to a U.S. citizen spouse generally qualify
-            for the federal estate tax marital deduction when requirements are met, and spouses
-            have special retirement account and HSA options. Income, expenses and filing status
-            may change after the first death, affecting the eventual household estate.
-        </p>
-        <p>
-            <strong>Other individuals:</strong> Income tax rates, inherited-account distribution
-            deadlines and state inheritance taxes can differ among beneficiaries. An equal division
-            of account balances may therefore produce unequal after-tax inheritances.
-        </p>
-        <p>
-            <strong>Charities:</strong> A qualifying tax-exempt charity receiving traditional IRA
-            assets directly can generally receive previously untaxed dollars without the federal
-            income tax an individual beneficiary would face. Qualifying charitable transfers at
-            death may also reduce the taxable estate.
-        </p>
-        <p>
-            <strong>Roth conversions and beneficiaries:</strong> Paying conversion taxes during
-            life may benefit an individual who inherits Roth assets, but that particular benefit
-            is generally absent for a tax-exempt charity. Conversions can still affect the owner's
-            RMDs, taxes, Medicare surcharges and lifetime financial security.
-        </p>
-    </div>
+    <h3>Modeled Lifetime Scenarios</h3>
 
-    <div class="estate-education-topic">
-        <h3>Charitable Giving and Estate Planning Tools</h3>
-        <p class="section-intro">
-            These are tools worth knowing about, not recommendations to use them. Each has
-            eligibility, tax or administrative requirements that should be investigated separately.
-        </p>
-        <p>
-            <strong>Qualified Charitable Distribution (QCD):</strong> An eligible direct IRA
-            transfer to a qualifying charity that can exclude otherwise taxable income and satisfy
-            RMD requirements. For eligible IRA owners age 70.5 or older, this may support lifetime
-            giving without the taxable income associated with an ordinary withdrawal.
-            <a href="https://www.irs.gov/publications/p590b">Learn more (IRS)</a>.
-        </p>
-        <p>
-            <strong>Donor-Advised Fund (DAF):</strong> A charitable account owned by a sponsoring
-            organization, funded by irrevocable gifts, from which donors may recommend grants to
-            eligible charities over time. Naming the sponsoring organization as an IRA beneficiary
-            can allow previously untaxed retirement assets to support multiple charities after death,
-            including through successor grant advisers where permitted by the sponsor.
-            QCDs cannot fund a DAF.
-            <a href="https://www.irs.gov/charities-non-profits/charitable-organizations/donor-advised-funds">Learn more (IRS)</a>;
-            <a href="https://www.fidelitycharitable.org/guidance/philanthropy/donating-retirement-assets-to-charity.html">retirement account beneficiary example (Fidelity Charitable)</a>.
-        </p>
-        <p>
-            <strong>Donation of appreciated securities:</strong> Transferring appreciated investments
-            directly to an eligible charity or DAF rather than selling them first. Qualifying gifts
-            can avoid realization of capital gains and may qualify for a charitable deduction.
-            <a href="https://www.irs.gov/publications/p526">Learn more (IRS)</a>.
-        </p>
-        <p>
-            <strong>Charitable beneficiary designation:</strong> Naming a charity directly as the
-            recipient of all or part of a retirement account or other designated asset. This can
-            direct previously untaxed assets to charity without the ordinary income taxation
-            generally faced by individual beneficiaries.
-            <a href="https://plannedgiving.yale.edu/what-you-can-give/retirement-assets">Learn more (Yale University)</a>.
-        </p>
-        <p>
-            <strong>Charitable bequest:</strong> A gift of a specified amount, asset or share of an
-            estate through a will or trust. This can preserve access to assets during life while
-            providing a future gift, though the transfer structure affects tax treatment.
-        </p>
-        <p>
-            <strong>Charitable Remainder Trust (CRT):</strong> An irrevocable trust that pays income
-            to designated non-charitable beneficiaries before the remaining assets go to charity.
-            It can combine a future charitable gift with lifetime or term-limited income.
-            <a href="https://www.irs.gov/charities-non-profits/charitable-remainder-trusts">Learn more (IRS)</a>.
-        </p>
-        <p>
-            <strong>Charitable Gift Annuity (CGA):</strong> A contribution to a charity in exchange
-            for contractual payments, typically for life. It can combine charitable giving with
-            predictable income, subject to the issuing charity's ability to meet its obligations.
-        </p>
-        <p>
-            <strong>Charitable Lead Trust (CLT):</strong> A trust that makes payments to charity for
-            a specified period before transferring the remaining assets to non-charitable beneficiaries.
-            It can combine current charitable support with a future transfer to family or others.
-            <a href="https://www.irs.gov/statistics/soi-tax-stats-split-interest-trust-study-metadata">Learn more (IRS)</a>.
-        </p>
-    </div>
+    <table class="wide-table estate-longevity-table">
+        <thead>
+            <tr>
+                <th>Lifetime Percentile</th>
+                <th>Your Death Age</th>
+                {household_headers}
+                <th>Projection Years</th>
+                <th>Final Death Year</th>
+            </tr>
+        </thead>
+        <tbody>
+            {lifetime_table_rows}
+        </tbody>
+    </table>
 
-    <div class="estate-education-topic">
-        <h3>Other Estate Planning Concepts</h3>
-        <p>
-            <strong>Lifetime gifts versus inheritance:</strong> Assets given during life generally
-            carry the donor's basis for gain purposes, whereas many inherited assets receive a basis
-            adjustment. The timing of gifts can affect both the recipient's taxes and the donor's
-            remaining resources. <a href="https://www.irs.gov/publications/p551">Learn more (IRS)</a>.
-        </p>
-        <p>
-            <strong>Beneficiary designations and transfer-on-death arrangements:</strong> These name
-            recipients directly for eligible accounts or property, often outside probate. They can
-            operate independently of a will, making coordination with other estate documents important.
-        </p>
-        <p>
-            <strong>Wills, trusts and probate:</strong> A will directs distribution of probate assets;
-            a properly funded revocable living trust can manage and transfer assets outside probate.
-            These arrangements can affect administration, timing and costs, but a revocable trust
-            does not by itself eliminate estate taxes.
-            <a href="https://www.americanbar.org/groups/public_education/resources/law_issues_for_consumers/wills/estate-planning-information/">Learn more (American Bar Association)</a>.
-        </p>
-        <p>
-            <strong>Estate tax portability:</strong> A timely federal estate tax return and election
-            can generally preserve a deceased spouse's unused federal estate and gift tax exclusion
-            for the surviving spouse. This can matter even if the first estate owes no federal estate
-            tax. <a href="https://www.irs.gov/businesses/small-businesses-self-employed/frequently-asked-questions-on-estate-taxes">Learn more (IRS)</a>.
-        </p>
-        <p>
-            <strong>Life insurance:</strong> A death benefit can provide funds to dependents or other
-            beneficiaries and help meet estate settlement expenses. Proceeds are generally free of
-            federal income tax, but may be included in the taxable estate depending on ownership and
-            other circumstances.
-            <a href="https://www.irs.gov/publications/p559">Learn more (IRS)</a>.
-        </p>
-        <p>
-            <strong>Estate liquidity:</strong> An estate with substantial real estate or other illiquid
-            assets may have insufficient cash to cover debts, taxes or settlement costs without selling
-            property. Total estate value and available cash are different measures.
-        </p>
-        <p>
-            <strong>Long-term care:</strong> Extended home care, assisted living or nursing care can
-            consume a substantial portion of assets intended for beneficiaries. Exploring additional
-            late-life expenses can reveal how sensitive a projected estate is to these costs.
-            <a href="https://www.nia.nih.gov/health/long-term-care/paying-long-term-care">Learn more (National Institute on Aging)</a>.
-        </p>
-    </div>
+    <h3>Projected Estate Values</h3>
 
-    <div class="estate-education-topic">
-        <h3>Scope and Limitations</h3>
-        <p>
-            WARPSimLab models household finances, including QCDs when enabled. It does not model
-            DAF grantmaking, charitable trusts, legal ownership, estate settlement, beneficiary
-            distributions or estate, inheritance and beneficiary taxes. The other tools described
-            here are educational concepts, not additional simulation features.
-        </p>
-        <p class="section-intro">
-            These explanations summarize general U.S. rules as of December 2026. Laws, eligibility
-            and individual circumstances may differ at death. Consult the linked resources and
-            appropriate tax or legal professionals for specific arrangements.
-        </p>
-    </div>
+    <p>
+        <strong>Assets Included:</strong> {_safe(asset_description)}
+    </p>
+
+    <table class="wide-table estate-longevity-table">
+        <thead>
+            <tr>
+                <th>Lifetime Percentile</th>
+                <th>Portfolio<br>(Real)</th>
+                {real_estate_header}
+                <th>Total Assets<br>(Real)</th>
+                <th>Total Assets<br>(Nominal)</th>
+            </tr>
+        </thead>
+        <tbody>
+            {financial_table_rows}
+        </tbody>
+    </table>
+
+    <p>
+        Each projection uses the same financial and market assumptions
+        but varies the ages at which household members die, ending at
+        the death of the last surviving member.
+    </p>
+
+    {household_explanation}
+
+    <p>
+        The percentiles represent the probability of dying by a given age,
+        not the probability of leaving a particular estate value.
+    </p>
+
+    <p>
+        Living longer does not necessarily result in a smaller estate.
+        Additional years of income and investment growth may outweigh
+        additional expenses and taxes.
+    </p>
 </section>
 """
 
 
-def _render_exploring_estate_outcomes():
-    return """
-<section class="estate-education">
-    <h2>Exploring Estate Outcomes with WARPSimLab</h2>
+def _render_monte_carlo_analysis(report_data):
+    analysis = report_data.monte_carlo_analysis
+
+    if not analysis:
+        return ""
+
+    chart = _render_monte_carlo_chart(analysis)
+    report_basis = report_data.report_metadata["Report Basis"]
+
+    rows = []
+
+    for label, value in analysis["percentiles"].items():
+        row_class = ""
+
+        if label == "Median":
+            row_class = " class='emphasis-row'"
+
+        rows.append(
+            f"<tr{row_class}><th>{_safe(label)}</th>"
+            f"<td>{_safe(_fmt_currency(value))}</td></tr>"
+        )
+
+    rows.append(
+        "<tr class='emphasis-row'><th>Financial Projection</th>"
+        f"<td>{_safe(_fmt_currency(analysis['deterministic_value']))}</td></tr>"
+    )
+
+    table_rows = "\n".join(rows)
+
+    sequence_note = ""
+
+    if analysis["sequence_risk_enabled"]:
+        sequence_note = (
+            "The configured sequence risk settings are retained "
+            "in both the financial projection and Monte Carlo simulations."
+        )
+
+    return f"""
+<section>
+    <h2>Monte Carlo Analysis</h2>
 
     <p class="section-intro">
-        Use alternative simulations to investigate how lifetime financial decisions affect taxes,
-        spending, financial security and the assets remaining at death. These experiments are
-        intended to reveal tradeoffs, not identify an optimal strategy.
+        The financial projection represents one modeled financial outcome.
+        Monte Carlo analysis explores how different market return sequences
+        can affect the investment portfolio remaining at the end of the
+        projection.
     </p>
 
-    <div class="estate-education-topic">
-        <h3>How to Compare Scenarios</h3>
-        <p>
-            Save the original financial inputs and generate a baseline report. Change one assumption
-            or related group of inputs, generate another report and retain both sets of inputs and
-            results. Keep unrelated settings unchanged, including real estate inclusion, and use
-            real dollars when comparing purchasing power across different inflation assumptions or
-            projection lengths.
-        </p>
+    <p>
+        <strong>Simulations:</strong> {analysis["scenario_count"]}<br>
+        <strong>Projection End Year:</strong> {analysis["projection_end_year"]}<br>
+        <strong>Dollar Basis:</strong> {_safe(report_basis)}<br>
+        <strong>Assets Included:</strong> Investment portfolio only
+    </p>
+
+    <div class="estate-mc-chart-container">
+        {chart}
+
+        <div class="estate-mc-legend">
+            <span>
+                <span class="estate-color-marker"
+                      style="background-color: #4e79a7;"></span>
+                Monte Carlo Distribution
+            </span>
+            <span>
+                <span class="estate-color-marker"
+                      style="background-color: #c65b55;"></span>
+                10th and 90th Percentiles
+            </span>
+            <span>
+                <span class="estate-color-marker"
+                      style="background-color: #2e7d32;"></span>
+                Median
+            </span>
+            <span>
+                <span class="estate-color-marker"
+                      style="background-color: #d49b21;"></span>
+                Financial Projection
+            </span>
+        </div>
     </div>
 
-    <div class="estate-education-topic">
-        <h3>Experiments to Try</h3>
-        <table class="wide-table">
-            <thead>
-                <tr><th>Experiment</th><th>What to Change and Examine</th></tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <th>Roth Conversions</th>
-                    <td>Compare no conversions with different conversion amounts or schedules. Keep spending and giving unchanged; examine lifetime taxes, RMDs, IRMAA and ending account composition in light of intended beneficiaries.</td>
-                </tr>
-                <tr>
-                    <th>Qualified Charitable Distributions</th>
-                    <td>In expense mode, compare ordinary charitable expenses with equivalent QCDs. Remove the replaced gifts from expenses and verify that actual modeled QCDs match the intended giving before comparing taxable RMDs, taxes, IRMAA and ending assets.</td>
-                </tr>
-                <tr>
-                    <th>Lifetime Spending and Giving</th>
-                    <td>Vary discretionary spending, planned purchases or lifetime gifts represented as expenses. Compare funded spending, financial shortfalls and ending assets rather than treating the largest estate as inherently best.</td>
-                </tr>
-                <tr>
-                    <th>Long-Term Care</th>
-                    <td>Add a period of higher late-life expenses in expense mode. Vary their timing, amount and duration to examine estate erosion and the household's ability to fund care.</td>
-                </tr>
-                <tr>
-                    <th>Longevity and the Surviving Spouse</th>
-                    <td>Vary modeled ages at death and the length of the surviving-spouse period. Use a sufficient projection horizon and compare income, expenses, taxes and estate values, recognizing that lifetime totals may cover different numbers of years.</td>
-                </tr>
-                <tr>
-                    <th>Retirement Withdrawal Strategies</th>
-                    <td>Compare available withdrawal strategies under consistent market assumptions. Examine available income, taxes, portfolio depletion and ending assets; withdrawal mode does not explicitly measure actual household spending.</td>
-                </tr>
-                <tr>
-                    <th>Asset Allocation and Market Assumptions</th>
-                    <td>Change allocation, historical assumption periods, returns or inflation one factor at a time. Compare ending assets and use portfolio risk analyses to explore uncertainty under their stated assumptions.</td>
-                </tr>
-                <tr>
-                    <th>Sequence of Returns</th>
-                    <td>Compare projections with adverse market conditions at different points in retirement using the sequence risk controls. Examine portfolio depletion, available income or shortfalls, and the final estate.</td>
-                </tr>
-            </tbody>
-        </table>
-        <p>
-            Ordinary charitable contributions and lifetime gifts entered as expenses are not separately
-            identified in the report. The QCD comparison does not independently calculate charitable
-            deductions or other tax benefits outside the simulator's tax model.
-        </p>
-    </div>
+    <h3>Ending Portfolio Distribution</h3>
 
-    <div class="estate-education-topic">
-        <h3>Interpreting the Results</h3>
-        <p>
-            Compare total ending assets and their composition, lifetime taxes, Medicare and IRMAA,
-            retirement distributions, modeled expenses or available income, and financial shortfalls.
-            Use the Tax and Medicare Report, Year-by-Year Details Report, and portfolio and income
-            plots for additional detail. The current Estate Report is deterministic; separate risk
-            analyses examine market uncertainty and may exclude real estate.
-        </p>
-        <p>
-            A larger estate, lower taxes, greater lifetime spending and lower financial risk can be
-            competing objectives. The projected estate is neither a guarantee of future wealth nor
-            an estimate of any beneficiary's after-tax inheritance.
-        </p>
-    </div>
+    <table class="wide-table estate-mc-table">
+        <thead>
+            <tr>
+                <th>Outcome</th>
+                <th>Ending Portfolio Value</th>
+            </tr>
+        </thead>
+        <tbody>
+            {table_rows}
+        </tbody>
+    </table>
+
+    <p>
+        Real estate is excluded from both the Monte Carlo analysis and its
+        corresponding financial projection. Consequently, the Financial
+        Projection value may differ from the investment portfolio value
+        shown in the Estate Overview when real estate is included there.
+    </p>
+
+    <p>{_safe(sequence_note)}</p>
 </section>
 """
 
@@ -756,7 +1397,7 @@ def _render_estate_css():
 
 .estate-composition-grid {
     display: grid;
-    grid-template-columns: 1fr 1.6fr;
+    grid-template-columns: 1fr 2.4fr;
     align-items: center;
     gap: 20px;
     margin: 20px 0;
@@ -795,84 +1436,106 @@ def _render_estate_css():
     white-space: nowrap;
 }
 
-.estate-education {
-    page-break-inside: auto;
-    break-inside: auto;
-}
-
-.estate-education-topic {
-    margin-top: 24px;
-    margin-bottom: 24px;
-}
-
-.estate-education-topic h3 {
-    padding-bottom: 5px;
-    border-bottom: 1px solid #ddd;
-}
-
-.estate-education-topic li {
-    margin-bottom: 6px;
-}
-
-.estate-basis-example {
-    margin: 20px 0;
+.estate-mc-chart-container {
+    margin: 24px 0;
+    text-align: center;
     page-break-inside: avoid;
     break-inside: avoid;
 }
 
-.estate-basis-label {
-    font-weight: 600;
-    margin-top: 16px;
-    margin-bottom: 6px;
-}
-
-.estate-basis-bar {
-    display: flex;
-    min-height: 42px;
-    margin-bottom: 14px;
-    border-radius: 4px;
-    overflow: hidden;
-    color: white;
-    font-size: 14px;
-    font-weight: 600;
-}
-
-.estate-basis-original,
-.estate-basis-gain,
-.estate-basis-adjusted {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    padding: 6px;
-    box-sizing: border-box;
-}
-
-.estate-basis-original {
-    width: 25%;
-    background: #4e79a7;
-}
-
-.estate-basis-gain {
-    width: 75%;
-    background: #59a14f;
-}
-
-.estate-basis-adjusted {
+.estate-mc-chart {
+    display: block;
     width: 100%;
-    background: #4e79a7;
+    height: auto;
+    margin: 0 auto;
 }
 
-.estate-basis-example table {
-    margin-top: 20px;
+.estate-mc-legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px 24px;
+    font-size: 13px;
+    margin: 12px 0 20px;
 }
 
-.estate-basis-example .section-intro {
-    margin-top: 14px;
-    margin-bottom: 0;
+.estate-mc-legend > span {
+    display: inline-flex;
+    align-items: center;
 }
 
-@media screen and (max-width: 700px) {
+.estate-mc-table {
+    max-width: 650px;
+    margin: 16px auto;
+}
+
+.estate-mc-table td {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.estate-sequence-chart-container {
+    margin: 24px 0;
+    text-align: center;
+    page-break-inside: avoid;
+    break-inside: avoid;
+}
+
+.estate-sequence-chart {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 auto;
+}
+
+.estate-sequence-table {
+    margin: 16px auto;
+}
+
+.estate-sequence-table td:nth-child(3),
+.estate-sequence-table td:nth-child(4) {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.estate-longevity-chart-container {
+    margin: 24px 0;
+    text-align: center;
+    page-break-inside: avoid;
+    break-inside: avoid;
+}
+
+.estate-longevity-chart {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 auto;
+}
+
+.estate-longevity-legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px 24px;
+    font-size: 13px;
+    margin: 12px 0 20px;
+}
+
+.estate-longevity-legend > span {
+    display: inline-flex;
+    align-items: center;
+}
+
+.estate-longevity-table {
+    margin: 16px auto;
+}
+
+.estate-longevity-table td {
+    text-align: right;
+    white-space: nowrap;
+}
+
+@media screen and (max-width: 850px) {
     .estate-composition-grid {
         grid-template-columns: 1fr;
     }
@@ -920,11 +1583,21 @@ def generate_estate_report(report_data) -> ReportResult:
 
         {_render_lifetime_financial_summary(report_data)}
 
-        {_render_inherited_assets()}
+        {_render_monte_carlo_analysis(report_data)}
 
-        {_render_taxes_and_beneficiaries()}
+        {_render_sequence_risk_analysis(report_data)}
 
-        {_render_exploring_estate_outcomes()}
+        {_render_actuarial_longevity_analysis(report_data)}
+
+        {_render_longevity_estate_analysis(report_data)}
+
+        <section>
+            <h2>Additional Resources</h2>
+            <p><a href="{ESTATE_PLANNING_REFERENCE_FILENAME}">Estate Planning Reference</a></p>
+            <!--
+            <p><a href="estate_planning_tutorials.html">Estate Planning Tutorials</a></p>
+            -->
+        </section>
 
         {render_footer()}
 
@@ -935,6 +1608,8 @@ def generate_estate_report(report_data) -> ReportResult:
 
     try:
         os.makedirs(output_folder, exist_ok=True)
+
+        generate_estate_planning_reference(output_folder)
 
         with open(report_path, "w", encoding="utf-8") as f:
             f.write(html_text)

@@ -81,7 +81,11 @@ def test_init_vars_loads_market_data_and_defaults(monkeypatch):
     assert "historical_window_risk" in gui.report_options
     assert "monte_carlo_risk" in gui.report_options
     assert "tax_report" in gui.report_options
-    assert gui.report_options["estate_report"] == {"output": {"generate_html": True, "open_report_in_browser": False}}
+    assert gui.report_options["estate_report"] == {
+        "simulation_overrides": {"include_realestate": None, "inflation_mode": None, "longevity_mode": "longer_life", "fixed_years_to_simulate": gui_init.DEFAULT_YEARS},
+        "analysis": {"include_monte_carlo_analysis": True, "include_longevity_analysis": True, "include_sequence_risk_analysis": True},
+        "output": {"generate_html": True, "open_report_in_browser": False},
+    }
     assert "spending_comparison" in gui.report_options
     assert "asset_allocation_comparison" in gui.report_options
     assert "retirement_ss_comparison" in gui.report_options

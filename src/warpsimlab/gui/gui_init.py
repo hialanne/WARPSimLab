@@ -493,6 +493,17 @@ class PortfolioSimulatorGUI(
                 },
             },
             "estate_report": {
+                "simulation_overrides": {
+                    "include_realestate": None,
+                    "inflation_mode": None,
+                    "longevity_mode": "longer_life",
+                    "fixed_years_to_simulate": DEFAULT_YEARS,
+                },
+                "analysis": {
+                    "include_monte_carlo_analysis": True,
+                    "include_longevity_analysis": True,
+                    "include_sequence_risk_analysis": True,
+                },
                 "output": {
                     "generate_html": True,
                     "open_report_in_browser": False,
