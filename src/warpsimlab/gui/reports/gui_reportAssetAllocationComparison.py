@@ -203,6 +203,12 @@ class AssetAllocationComparisonReportFrame(ScalableFrameMixin, ttk.Frame):
         button_frame = ttk.Frame(self)
         button_frame.grid(row=9, column=0, columnspan=2, sticky="w", pady=(18, 0))
 
+        ttk.Label(
+            button_frame,
+            text="Please be patient. Generating this report may take several seconds.",
+            font=self._text_bold_font,
+        ).pack(side="top", anchor="w", pady=(0, 8))
+
         ttk.Button(
             button_frame,
             text="Apply",

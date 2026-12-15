@@ -1,14 +1,22 @@
-from dataclasses import replace
-
 # simulation.py
 
+from dataclasses import replace
+
 import numpy as np
+from numbers import Integral
+from time import perf_counter
 
 from src.warpsimlab.plots.portfolioPlotData import PortfolioPlotData
 from .run_sim_core import simulate_yearly_portfolios
-from .engines.statsCollector import compute_portfolio_statistics, optional_stats
+from .engines.statsCollector import compute_portfolio_statistics, compute_depletion_statistics, optional_stats
+from src.warpsimlab.utils.constants import (
+    MAX_SIMULATIONS, MONTE_CARLO_DEPLETION_RUNS, MONTE_CARLO_COMPARISON_RUNS
+)
 from .run_sim_risk_reports import (run_sim_historical_window_risk_report,run_sim_monte_carlo_risk_report,)
 from .validation import validate_simulation_inputs
+
+TIME_TOTAL_SIMULATION = True
+
 
 
 def _is_historical_window_mode(sim_config):
@@ -247,60 +255,42 @@ def _run_overlay_total_assets_line(husband_portfolio, wife_portfolio, husband, w
     return overlay_core["total_assets"][0]
 
 
-def _calculate_shortfall_rate_from_total_assets(total_assets):
-    total_assets = np.asarray(total_assets)
-
-    if total_assets.ndim != 2:
-        raise ValueError(f"Expected 2D total_assets array, got shape {total_assets.shape}")
-
-    path_mins = np.min(total_assets, axis=1)
-    failed_mask = np.any(total_assets <= 0.0, axis=1)
-
-    #print("[SHORTFALL DEBUG]")
-    #print("shape:", total_assets.shape)
-    #print("min overall:", np.min(total_assets))
-    #print("failed count:", np.sum(failed_mask))
-    #print("failed pct:", failed_mask.mean() * 100.0)
-    #print("path mins sorted first 20:", np.sort(path_mins)[:20])
-
-    return float(failed_mask.mean() * 100.0)
+def _trim_core_to_path_count(core, count):
+    """Keep the requested paths in all per-simulation results."""
+    trimmed = {}
+    for key, value in core.items():
+        if key == "breakdown_by_class":
+            trimmed[key] = {}
+            for name, series in value.items():
+                trimmed[key][name] = series[:count]
+        elif isinstance(value, np.ndarray) and value.ndim > 0:
+            trimmed[key] = value[:count]
+        else:
+            trimmed[key] = value
+    return trimmed
 
 
-def _compute_simulated_shortfall_rate(
-    husband_portfolio,
-    wife_portfolio,
-    husband,
-    wife,
-    expenses,
-    sim_config,
-    num_sims=1000,
-):
-    """
-    Run Historical Window paths and compute the fraction of scenarios that
-    ever reach a portfolio balance of 0 or below at any simulated year.
+def build_comparison_mc_config(deterministic_config, is_current):
+    """Use standard depletion precision for the current household and reduced runs for alternatives."""
+    count = MONTE_CARLO_DEPLETION_RUNS if is_current else MONTE_CARLO_COMPARISON_RUNS
 
-    Returns a percentage in the range [0.0, 100.0].
-    """
-    if num_sims <= 0:
-        raise ValueError("num_sims must be > 0 for simulated shortfall rate")
+    return replace(deterministic_config, results_mode="risk_analysis", risk_analysis_mode="monte_carlo",
+        risk_analysis_plot_style="fill", num_sims=count, calculate_simulated_shortfall_rate=True)
 
 
-    sim_config = replace(sim_config, results_mode='risk_analysis', sim_type='portfolio_sim',
-        risk_analysis_mode='historical_windows', include_realestate=False)
+def _run_depletion_core(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, depletion_num_sims):
+    """Generate supplementary Monte Carlo paths for a deterministic projection."""
+    config = replace(sim_config, results_mode="risk_analysis", sim_type="portfolio_sim",
+        risk_analysis_mode="monte_carlo", include_realestate=False, num_sims=depletion_num_sims)
 
-    historical_core = simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, num_sims=num_sims)
+    core = simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife, expenses,
+        config, num_sims=depletion_num_sims)
 
-    historical_core = _trim_core_to_effective_horizon(historical_core)
-
-    total_assets = np.asarray(historical_core["total_assets"])
-    if total_assets.ndim != 2:
-        raise ValueError(f'Expected 2D total_assets array, got shape {total_assets.shape}')
-
-    failed_mask = np.any(total_assets <= 0.0, axis=1)
-    return float(failed_mask.mean() * 100.0)
+    return _trim_core_to_effective_horizon(core)
 
 
-def run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, *, force_num_sims=None, return_run_context=False):
+def run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, *,
+    force_num_sims=None, return_run_context=False, depletion_num_sims=MONTE_CARLO_DEPLETION_RUNS):
     """
     Returns a dict with:
       - years, years_list
@@ -314,15 +304,27 @@ def run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim
     original_config = sim_config
     validate_simulation_inputs(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
 
-    # Centralized sim count policy (matches existing portfolio behavior)
-    num_sims = sim_config.num_sims if force_num_sims is None else int(force_num_sims)
+    requested_sims = sim_config.num_sims if force_num_sims is None else int(force_num_sims)
     if sim_config.results_mode != "risk_analysis":
-        num_sims = 1
+        requested_sims = 1
 
-    # Note:
-    # In historical_windows mode, simulate_yearly_portfolios()
-    # will internally override the effective simulation count to the
-    # number of valid overlapping historical windows.
+    # Only calculate depletion for consumers that use portfolio risk statistics.
+    calculate_depletion = (sim_config.calculate_simulated_shortfall_rate
+        and sim_config.sim_type in ("portfolio_sim", "summary_sim"))
+
+    historical = _is_historical_window_mode(sim_config)
+    monte_carlo = (sim_config.results_mode == "risk_analysis" and sim_config.sim_type == "portfolio_sim"
+        and sim_config.risk_analysis_mode == "monte_carlo")
+
+    if calculate_depletion and not historical:
+        if isinstance(depletion_num_sims, bool) or not isinstance(depletion_num_sims, Integral):
+            raise ValueError("Depletion simulation count must be an integer.")
+        if not 1 <= depletion_num_sims <= MAX_SIMULATIONS:
+            raise ValueError(f"Depletion simulation count must be between 1 and {MAX_SIMULATIONS}.")
+
+    num_sims = requested_sims
+    if calculate_depletion and monte_carlo:
+        num_sims = max(requested_sims, depletion_num_sims)
 
     # Baseline core run
     if return_run_context:
@@ -333,33 +335,34 @@ def run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim
         core = simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, num_sims=num_sims)
     core = _trim_core_to_effective_horizon(core)
 
+    simulated_shortfall_rate = None
+    depletion_statistics = None
+
+    if calculate_depletion:
+        risk_core = core
+
+        if not historical and not monte_carlo:
+            risk_core = _run_depletion_core(husband_portfolio, wife_portfolio, husband, wife, expenses,
+                sim_config, depletion_num_sims)
+
+        assets = risk_core["total_assets"]
+        if not historical:
+            if assets.shape[0] < depletion_num_sims:
+                raise ValueError("Insufficient Monte Carlo paths for depletion statistics.")
+            assets = assets[:depletion_num_sims]
+
+        depletion_statistics = compute_depletion_statistics(assets, risk_core["year"][0])
+        simulated_shortfall_rate = depletion_statistics["depletion_percent"]
+
+    if num_sims > requested_sims:
+        core = _trim_core_to_path_count(core, requested_sims)
+
     years = core["effective_years"]
     years_list = np.arange(0, years + 1)
 
-    # Extract views
     net_income, net_profit, breakdown, taxes, expense_amt = _extract_income_single_run(core)
     portfolio_plot_data = _build_portfolio_plot_data(core, sim_config)
-
-    simulated_shortfall_rate = None
-
-    if sim_config.calculate_simulated_shortfall_rate:
-        primary_run_is_multi_path_portfolio = sim_config.results_mode == 'risk_analysis' and sim_config.sim_type == 'portfolio_sim'
-
-        if primary_run_is_multi_path_portfolio:
-            simulated_shortfall_rate = _calculate_shortfall_rate_from_total_assets(core['total_assets'])
-        elif sim_config.sim_type != "cashflow_sim":
-            simulated_shortfall_rate = _compute_simulated_shortfall_rate(
-                husband_portfolio,
-                wife_portfolio,
-                husband,
-                wife,
-                expenses,
-                sim_config,
-                num_sims=1000,
-            )
-
-        portfolio_plot_data.simulated_shortfall_rate = simulated_shortfall_rate
-
+    portfolio_plot_data.simulated_shortfall_rate = simulated_shortfall_rate
     summary_results = _extract_summary_single_run(core, simulated_shortfall_rate=simulated_shortfall_rate)
 
     # Attach overlay lines (same toggles as existing portfolio runner)
@@ -393,6 +396,7 @@ def run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim
         "taxes": taxes,
         "expense_amt": expense_amt,
         "summary_results": summary_results,
+        "depletion_statistics": depletion_statistics,
         "portfolio_plot_data": portfolio_plot_data,
     }
     if return_run_context:
@@ -406,58 +410,67 @@ def run_simulation(husband_portfolio, wife_portfolio, husband, wife, expenses, s
     to avoid circular imports when runners later import run_pipeline.
     """
 
-    validate_simulation_inputs(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
+    if TIME_TOTAL_SIMULATION:
+        start_time = perf_counter()
 
-    # Import locally (Pattern A)
-    from .run_sim_portfolio import run_sim_portfolio
-    from .run_sim_income import run_sim_income
-    from .run_sim_summary import run_sim_summary
-    from .run_sim_operating_balance import run_sim_operating_balance
-    from .run_sim_summary_report import run_sim_summary_report
-    from .run_sim_year_by_year_report import run_sim_year_by_year_report
-    from .run_sim_tax_report import run_sim_tax_report
-    from .run_sim_estate_report import run_sim_estate_report
-    from .run_sim_spending_comparison_report import (run_sim_spending_comparison_report,)
-    from .run_sim_asset_allocation_comparison_report import (run_sim_asset_allocation_comparison_report,)
-    from .run_sim_retirement_ss_comparison_report import (run_sim_retirement_ss_comparison_report,)
+    try:
+        validate_simulation_inputs(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
+
+        # Import locally (Pattern A)
+        from .run_sim_portfolio import run_sim_portfolio
+        from .run_sim_income import run_sim_income
+        from .run_sim_summary import run_sim_summary
+        from .run_sim_operating_balance import run_sim_operating_balance
+        from .run_sim_summary_report import run_sim_summary_report
+        from .run_sim_year_by_year_report import run_sim_year_by_year_report
+        from .run_sim_tax_report import run_sim_tax_report
+        from .run_sim_estate_report import run_sim_estate_report
+        from .run_sim_spending_comparison_report import (run_sim_spending_comparison_report,)
+        from .run_sim_asset_allocation_comparison_report import (run_sim_asset_allocation_comparison_report,)
+        from .run_sim_retirement_ss_comparison_report import (run_sim_retirement_ss_comparison_report,)
     
-    # debug_dump_simulation(sim_config)
+        # debug_dump_simulation(sim_config)
 
-    if sim_config.sim_type in {"income_sim", "cashflow_sim"}:
-        return run_sim_income(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, root=root)
+        if sim_config.sim_type in {"income_sim", "cashflow_sim"}:
+            return run_sim_income(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, root=root)
 
-    if sim_config.sim_type == "operating_balance_sim":
-        return run_sim_operating_balance(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, root=root)
+        if sim_config.sim_type == "operating_balance_sim":
+            return run_sim_operating_balance(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, root=root)
 
-    if sim_config.sim_type == "portfolio_sim":
-        return run_sim_portfolio(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, root=root)
+        if sim_config.sim_type == "portfolio_sim":
+            return run_sim_portfolio(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, root=root)
 
-    if sim_config.sim_type == "summary_sim":
-        return run_sim_summary(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, root=root)
+        if sim_config.sim_type == "summary_sim":
+            return run_sim_summary(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, root=root)
 
-    if sim_config.sim_type == "summary_report":
-        return run_sim_summary_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
+        if sim_config.sim_type == "summary_report":
+            return run_sim_summary_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
 
-    if sim_config.sim_type == "year_by_year_report":
-        return run_sim_year_by_year_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
+        if sim_config.sim_type == "year_by_year_report":
+            return run_sim_year_by_year_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
 
-    if sim_config.sim_type == "tax_report":
-        return run_sim_tax_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
+        if sim_config.sim_type == "tax_report":
+            return run_sim_tax_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
 
-    if sim_config.sim_type == "estate_report":
-        return run_sim_estate_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
+        if sim_config.sim_type == "estate_report":
+            return run_sim_estate_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
 
-    if sim_config.sim_type == "historical_window_risk_report":
-        return run_sim_historical_window_risk_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
+        if sim_config.sim_type == "historical_window_risk_report":
+            return run_sim_historical_window_risk_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
 
-    if sim_config.sim_type == "monte_carlo_risk_report":
-        return run_sim_monte_carlo_risk_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
+        if sim_config.sim_type == "monte_carlo_risk_report":
+            return run_sim_monte_carlo_risk_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
 
-    if sim_config.sim_type == "spending_comparison_report":
-        return run_sim_spending_comparison_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
+        if sim_config.sim_type == "spending_comparison_report":
+            return run_sim_spending_comparison_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
 
-    if sim_config.sim_type == "asset_allocation_comparison_report":
-        return run_sim_asset_allocation_comparison_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
+        if sim_config.sim_type == "asset_allocation_comparison_report":
+            return run_sim_asset_allocation_comparison_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
 
-    if sim_config.sim_type == "retirement_ss_comparison_report":
-        return run_sim_retirement_ss_comparison_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
+        if sim_config.sim_type == "retirement_ss_comparison_report":
+            return run_sim_retirement_ss_comparison_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
+
+    finally:
+        if TIME_TOTAL_SIMULATION:
+            elapsed_time = perf_counter() - start_time
+            print(f"Total simulation time: {elapsed_time:.3f} seconds")

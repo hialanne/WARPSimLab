@@ -26,7 +26,7 @@ from src.warpsimlab.utils.rmd import determine_rmd_start_age
 
 PROFILE_SIMULATION = False
 PROFILE_LINES = False
-TIME_SIMULATION = False
+TIME_SIMULATION = True
 
 NUMPY_TYPE_DETECTOR = False
 DEBUG_SIMULATION = False
@@ -1094,7 +1094,7 @@ def simulate_yearly_portfolios(
 
     if TIME_SIMULATION:
         elapsed_time = perf_counter() - start_time
-        print(f"Simulation time: {elapsed_time:.3f} seconds")
+        print(f"Simulation Core time: {elapsed_time:.3f} seconds")
 
     if return_run_context:
         return results, run_context

@@ -235,6 +235,39 @@ def _render_percentile_table_rows(rows):
 </table>
 """
 
+
+def _render_risk_cards(summary, keys=None):
+    """Render a group of executive summary cards."""
+    if keys is None:
+        keys = summary
+
+    cards = []
+    for key in keys:
+        if key not in summary:
+            continue
+
+        value = summary.get(key)
+        negative_class = ""
+
+        if key in {"Worst Ending Portfolio", "Median Ending Portfolio", "Best Ending Portfolio"}:
+            try:
+                if float(value) <= 0.0:
+                    negative_class = " negative-risk"
+            except (TypeError, ValueError):
+                pass
+
+        cards.append(
+            f"""
+            <div class="highlight-card{negative_class}">
+                <div class="highlight-label">{_safe(key)}</div>
+                <div class="highlight-value">{_safe(_fmt_value(value, key=key))}</div>
+            </div>
+            """
+        )
+
+    return "".join(cards)
+
+
 def _render_executive_summary(report_data):
     if not _get_report_option(
         report_data.report_options,
@@ -262,14 +295,36 @@ def _render_executive_summary(report_data):
             "Best Ending Portfolio",
         ]
     elif "monte" in method:
-        keys = [
-            "Scenario Count",
-            "Years Simulated",
-            "Simulated Shortfall Rate",
-            "10th Percentile Ending Portfolio",
-            "Median Ending Portfolio",
-            "90th Percentile Ending Portfolio",
-        ]
+        selected = {
+            "Simulations": summary["Scenario Count"],
+            "Years Simulated": summary["Years Simulated"],
+            "Portfolio Depletion Rate": summary["Simulated Shortfall Rate"],
+            "10th Percentile Ending Portfolio": summary["10th Percentile Ending Portfolio"],
+            "Median Ending Portfolio": summary["Median Ending Portfolio"],
+            "90th Percentile Ending Portfolio": summary["90th Percentile Ending Portfolio"],
+        }
+
+        standard_html = ""
+        if "Standard Simulation Count" in summary:
+            standard = {
+                "Simulations": summary["Standard Simulation Count"],
+                "Years Simulated": summary["Years Simulated"],
+                "Portfolio Depletion Rate": summary["Standard Portfolio Depletion Rate"],
+            }
+
+            standard_html = f"""
+    <h3 style="margin-top: 20px;">Standard Monte Carlo Portfolio Depletion Calculation Used Throughout WARPSimLab</h3>
+    <div class="highlight-grid">{_render_risk_cards(standard)}</div>
+"""
+
+        return f"""
+<section>
+    <h2>Executive Summary</h2>
+    <h3>Monte Carlo Report Results Using the Selected Number of Simulations</h3>
+    <div class="highlight-grid">{_render_risk_cards(selected)}</div>
+    {standard_html}
+</section>
+"""
     else:
         keys = [
             "Scenario Count",
@@ -280,34 +335,6 @@ def _render_executive_summary(report_data):
             "Best Ending Portfolio",
         ]
 
-    cards = []
-    for key in keys:
-        if key not in summary:
-            continue
-
-        value = summary.get(key)
-        negative_class = ""
-
-        if key in {
-            "Worst Ending Portfolio",
-            "Median Ending Portfolio",
-            "Best Ending Portfolio",
-        }:
-            try:
-                if float(value) <= 0.0:
-                    negative_class = " negative-risk"
-            except (TypeError, ValueError):
-                pass
-
-        cards.append(
-            f"""
-            <div class="highlight-card{negative_class}">
-                <div class="highlight-label">{_safe(key)}</div>
-                <div class="highlight-value">{_safe(_fmt_value(value, key=key))}</div>
-            </div>
-            """
-        )
-
     return f"""
 <section>
     <h2>Executive Summary</h2>
@@ -315,7 +342,7 @@ def _render_executive_summary(report_data):
         This section summarizes the main risk results from the selected analysis method.
     </p>
     <div class="highlight-grid">
-        {''.join(cards)}
+        {_render_risk_cards(summary, keys)}
     </div>
 </section>
 """

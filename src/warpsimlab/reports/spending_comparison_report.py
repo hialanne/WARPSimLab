@@ -15,6 +15,7 @@ from src.warpsimlab.reports.report_common import (
     render_footer,
     render_base_css,
     open_html_report_in_browser,
+    COMPARISON_SAMPLE_NOTE,
 )
 
 
@@ -150,7 +151,7 @@ def _render_highlights(report_data):
                     <div class="highlight-value">
                         {_safe(_fmt_percent(
                             depletion.get(
-                                "windows_reaching_zero_percent"
+                                "depletion_percent"
                             )
                         ))}
                     </div>
@@ -240,7 +241,7 @@ def _render_portfolio_durability(report_data):
                 ))}</td>
                 <td>{_safe(_fmt_percent(
                     depletion.get(
-                        "windows_reaching_zero_percent"
+                        "depletion_percent"
                     )
                 ))}</td>
             </tr>
@@ -253,7 +254,7 @@ def _render_portfolio_durability(report_data):
 
     <p class="section-intro">
         This table compares modeled first-year spending and how often
-        historical scenarios depleted the portfolio at each spending level.
+        Monte Carlo scenarios depleted the portfolio at each spending level.
         Lower depletion percentages are better. The 100% row represents
         current modeled household spending.
     </p>
@@ -475,26 +476,24 @@ def _render_financial_effects(report_data):
 
 
 def _render_method_note(report_data):
-    return """
+    return f"""
 <section>
     <h2>Comparison Method</h2>
+    <p class="section-intro">{COMPARISON_SAMPLE_NOTE}</p>
 
     <p class="section-intro">
-        Each spending case uses the same household assumptions and
-        deterministic market-return assumptions. Only the modeled
-        household spending level is changed.
+        Each spending case uses the same household and market assumptions.
+        Only the modeled household spending level is changed.
+        Deterministic projections are used to calculate household expenses,
+        taxes and other financial quantities.
     </p>
 
     <p class="section-intro">
-        Portfolio depletion risk and historical outcome ranges are
-        evaluated using Historical Windows. To reduce report generation
-        time, comparison spending levels use every second valid historical
-        starting year. The household's current spending level uses all
-        available Historical Windows.
+        Portfolio depletion risk and ending portfolio distributions are
+        evaluated using Monte Carlo simulations.
     </p>
 </section>
 """
-
 
 def _render_warnings(report_data):
     if not report_data.warnings:
@@ -608,7 +607,7 @@ def generate_spending_comparison_report(
         {render_report_header(
             report_data,
             title="Spending Comparison Report",
-            market_wording="historical market conditions",
+            market_wording="simulated market conditions",
         )}
 
         {_render_highlights(report_data)}

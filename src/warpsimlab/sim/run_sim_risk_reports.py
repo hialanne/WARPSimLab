@@ -1,6 +1,6 @@
-from dataclasses import replace
-
 # run_sim_risk_reports.py
+
+from dataclasses import replace
 
 import os
 from datetime import datetime
@@ -13,6 +13,7 @@ from src.warpsimlab.reports.report_plot_helpers import (
     save_portfolio_projection_report_plot,
     save_historical_window_highlight_report_plot,
 )
+from .engines.statsCollector import compute_depletion_statistics
 
 
 def _run_risk_pipeline(
@@ -36,9 +37,8 @@ def _run_risk_pipeline(
     # Real estate is excluded by default to match Monte Carlo and Historical Window plots.
     sim_config = replace(sim_config, include_realestate=False)
 
-    # Risk reports calculate failure statistics from the primary multi-path result.
-    # Do not let run_pipeline launch any extra helper runs.
-    sim_config = replace(sim_config, show_simulated_shortfall_rate=False, calculate_simulated_shortfall_rate=False)
+    # Retain standard depletion statistics without annotating the risk report plot.
+    sim_config = replace(sim_config, show_simulated_shortfall_rate=False, calculate_simulated_shortfall_rate=True)
 
     result, run_context = run_pipeline(
         husband_portfolio,
@@ -59,13 +59,6 @@ def _as_float(value, default=0.0):
         return float(value)
     except (TypeError, ValueError):
         return default
-
-
-def _rate(success_count, total_count):
-    if total_count <= 0:
-        return 0.0
-
-    return 100.0 * float(success_count) / float(total_count)
 
 
 def _safe_report_method(risk_analysis_mode):
@@ -128,59 +121,20 @@ def _build_simulation_snapshot(sim_config, method, scenario_count, years, run_co
     return snapshot
 
 
-def _first_failure_year(path, years):
-    failed_indices = np.where(path <= 0.0)[0]
+def _build_failure_statistics(stats):
+    """Map shared depletion statistics to the existing report and CSV fields."""
+    median_year = stats["median_depletion_year"]
 
-    if len(failed_indices) == 0:
-        return None
-
-    index = int(failed_indices[0])
-
-    try:
-        return int(years[index])
-    except (IndexError, TypeError, ValueError):
-        return index
-
-
-def _build_failure_statistics(total_assets, years):
-    total_assets = np.asarray(total_assets, dtype=float)
-    years = np.asarray(years)
-
-    scenario_count = int(total_assets.shape[0])
-    failed_mask = np.any(total_assets <= 0.0, axis=1)
-    failure_count = int(np.sum(failed_mask))
-    success_count = int(scenario_count - failure_count)
-
-    failure_years = []
-
-    for path in total_assets[failed_mask]:
-        failure_year = _first_failure_year(path, years)
-
-        if failure_year is not None:
-            failure_years.append(failure_year)
-
-    stats = {
-        "Scenario Count": scenario_count,
-        "Portfolio Survived Count": success_count,
-        "Portfolio Depleted Count": failure_count,
-        "Portfolio Survival Rate": _rate(success_count, scenario_count),
-        "Simulated Shortfall Rate": _rate(failure_count, scenario_count),
+    return {
+        "Scenario Count": stats["scenario_count"],
+        "Portfolio Survived Count": stats["survived_count"],
+        "Portfolio Depleted Count": stats["depleted_count"],
+        "Portfolio Survival Rate": stats["survival_percent"],
+        "Simulated Shortfall Rate": stats["depletion_percent"],
+        "Earliest Portfolio Depletion Year": stats["earliest_depletion_year"],
+        "Median Portfolio Depletion Year": int(median_year) if median_year is not None else None,
+        "Latest Portfolio Depletion Year": stats["latest_depletion_year"],
     }
-
-    if failure_years:
-        stats.update({
-            "Earliest Portfolio Depletion Year": int(min(failure_years)),
-            "Median Portfolio Depletion Year": int(np.median(failure_years)),
-            "Latest Portfolio Depletion Year": int(max(failure_years)),
-        })
-    else:
-        stats.update({
-            "Earliest Portfolio Depletion Year": None,
-            "Median Portfolio Depletion Year": None,
-            "Latest Portfolio Depletion Year": None,
-        })
-
-    return stats
 
 
 def _build_percentile_table(total_assets, years):
@@ -401,7 +355,15 @@ def _build_and_generate_risk_report(pipeline_result, sim_config, husband, wife, 
     scenario_count = int(total_assets.shape[0])
     ending_values = total_assets[:, -1]
 
-    failure_statistics = _build_failure_statistics(total_assets, years)
+    # The pipeline supplies the standard depletion calculation.
+    # The dedicated Monte Carlo report also evaluates all requested paths.
+    standard_stats = pipeline_result["depletion_statistics"]
+    report_stats = standard_stats
+
+    if method == "Monte Carlo" and scenario_count != standard_stats["scenario_count"]:
+        report_stats = compute_depletion_statistics(total_assets, years)
+
+    failure_statistics = _build_failure_statistics(report_stats)
 
     analysis_summary = {
         "Analysis Method": method,
@@ -414,6 +376,12 @@ def _build_and_generate_risk_report(pipeline_result, sim_config, husband, wife, 
         "90th Percentile Ending Portfolio": float(np.percentile(ending_values, 90)),
         "Best Ending Portfolio": float(np.max(ending_values)),
     }
+
+
+    if method == "Monte Carlo" and scenario_count != standard_stats["scenario_count"]:
+        analysis_summary["Standard Simulation Count"] = standard_stats["scenario_count"]
+        analysis_summary["Standard Portfolio Depletion Rate"] = standard_stats["depletion_percent"]
+
 
     if method == "Historical Windows":
         start_years = np.asarray(core.get("historical_window_start_year", []), dtype=int)

@@ -150,6 +150,18 @@ def test_positive_integer_config_fields_reject_non_positive_values(scenario_buil
         _validate(inputs)
 
 
+def test_num_sims_accepts_maximum_and_rejects_values_above_it(scenario_builders):
+    from src.warpsimlab.utils.constants import MAX_SIMULATIONS
+
+    inputs = _valid_inputs(scenario_builders)
+    inputs["sim_config"].num_sims = MAX_SIMULATIONS
+    _validate(inputs)
+
+    inputs["sim_config"].num_sims = MAX_SIMULATIONS + 1
+    with pytest.raises(SimulationValidationError, match="must not exceed 20,000"):
+        _validate(inputs)
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [

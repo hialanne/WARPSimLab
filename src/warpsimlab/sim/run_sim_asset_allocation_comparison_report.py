@@ -1,19 +1,21 @@
-from dataclasses import replace
-
 # run_sim_asset_allocation_comparison_report.py
+
+from dataclasses import replace
 
 import os
 from datetime import datetime
-
+from copy import deepcopy
 import numpy as np
 
-from .simulation import run_pipeline
+from .simulation import run_pipeline, build_comparison_mc_config
 from .engines import diagnosticEngine
 
 from src.warpsimlab.reports.report_data import AssetAllocationComparisonReportData
 from src.warpsimlab.reports.asset_allocation_comparison_report import generate_asset_allocation_comparison_report
 from src.warpsimlab.reports.report_common import get_report_output_folder, safe_report_id
 from src.warpsimlab.reports.report_plot_helpers import save_portfolio_projection_report_plot
+
+from .engines.portfolioEngine import compute_portfolio_asset_values, apply_household_allocation
 
 
 def _build_report_metadata(sim_config, years):
@@ -60,104 +62,26 @@ def _distribution(values):
     }
 
 
-def _build_depletion_statistics(total_assets, years):
-    total_assets = np.asarray(total_assets, dtype=float)
-    years = np.asarray(years)
-
-    scenario_count = int(total_assets.shape[0])
-    depleted_mask = np.any(total_assets <= 0.0, axis=1)
-    depleted_count = int(np.sum(depleted_mask))
-    depleted_percent = 100.0 * depleted_count / scenario_count if scenario_count > 0 else 0.0
-
-    depletion_years = []
-
-    for path in total_assets[depleted_mask]:
-        indices = np.where(path <= 0.0)[0]
-
-        if len(indices) == 0:
-            continue
-
-        index = int(indices[0])
-
-        try:
-            depletion_years.append(int(years[index]))
-        except (IndexError, TypeError, ValueError):
-            pass
-
-    if depletion_years:
-        earliest_year = int(min(depletion_years))
-        median_year = int(np.median(depletion_years))
-        latest_year = int(max(depletion_years))
-    else:
-        earliest_year = None
-        median_year = None
-        latest_year = None
-
-    return {
-        "historical_window_count": scenario_count,
-        "windows_reaching_zero_count": depleted_count,
-        "windows_reaching_zero_percent": float(depleted_percent),
-        "earliest_reaching_zero_year": earliest_year,
-        "median_reaching_zero_year": median_year,
-        "latest_reaching_zero_year": latest_year,
-    }
-
-
-def _portfolio_components(portfolio):
-    if portfolio is None:
-        return 0.0, 0.0, 0.0
-
-    equity = (
-        float(getattr(portfolio, "equity_pre", 0.0))
-        + float(getattr(portfolio, "equity_post", 0.0))
-        + float(getattr(portfolio, "equity_roth", 0.0))
-        + float(getattr(portfolio, "hsa_equity", 0.0))
-    )
-
-    bonds = (
-        float(getattr(portfolio, "bond_pre", 0.0))
-        + float(getattr(portfolio, "bond_post", 0.0))
-        + float(getattr(portfolio, "bond_roth", 0.0))
-        + float(getattr(portfolio, "hsa_bond", 0.0))
-    )
-
-    cash = (
-        float(getattr(portfolio, "cash_pre", 0.0))
-        + float(getattr(portfolio, "cash_post", 0.0))
-        + float(getattr(portfolio, "cash_roth", 0.0))
-        + float(getattr(portfolio, "hsa_cash", 0.0))
-    )
-
-    return equity, bonds, cash
-
-
-def _current_household_allocation(husband_portfolio, wife_portfolio, sim_config):
-    h_equity, h_bonds, h_cash = _portfolio_components(husband_portfolio)
-
-    w_equity = 0.0
-    w_bonds = 0.0
-    w_cash = 0.0
-
-    if getattr(sim_config, "second_person_enabled", False) and wife_portfolio is not None:
-        w_equity, w_bonds, w_cash = _portfolio_components(wife_portfolio)
-
-    total_equity = h_equity + w_equity
-    total_bonds = h_bonds + w_bonds
-    total_cash = h_cash + w_cash
-    total = total_equity + total_bonds + total_cash
+def _current_household_allocation(portfolios):
+    equity, bonds, cash = compute_portfolio_asset_values(portfolios)
+    total = equity + bonds + cash
 
     if total <= 0.0:
-        return {
-            "equity": 0.0,
-            "bonds": 0.0,
-            "cash": 1.0,
-        }
+        return {"equity": 0.0, "bonds": 0.0, "cash": 1.0}
 
-    return {
-        "equity": total_equity / total,
-        "bonds": total_bonds / total,
-        "cash": total_cash / total,
-    }
+    return {"equity": equity / total, "bonds": bonds / total, "cash": cash / total}
+
+
+def _plot_targets(current):
+    return {"current": current, "minus_20": max(0.0, current - 20.0), "plus_20": min(100.0, current + 20.0)}
+
+
+def _add_target(targets, equity, highlight_only):
+    for existing in targets:
+        if abs(equity - existing) < 1e-9:
+            return
+
+    targets[equity] = highlight_only
 
 
 def _derive_allocation(equity_ratio, current_allocation):
@@ -191,98 +115,49 @@ def _derive_allocation(equity_ratio, current_allocation):
     }
 
 
-def _build_case_result(
-    allocation,
-    deterministic_pipeline_result,
-    historical_pipeline_result,
-    *,
-    is_current_allocation=False,
-    highlight_only=False,
-):
-    deterministic_core = deterministic_pipeline_result["core"]
-    historical_core = historical_pipeline_result["core"]
-    historical_portfolio_plot_data = historical_pipeline_result["portfolio_plot_data"]
-
-    # ---------------------------------------------------------
-    # Deterministic financial quantities
-    # ---------------------------------------------------------
-
-    deterministic_total_assets = np.asarray(deterministic_core["total_assets"], dtype=float)
-    deterministic_ending_portfolio = float(deterministic_total_assets[0, -1])
-
-    # ---------------------------------------------------------
-    # Historical Window risk quantities
-    # ---------------------------------------------------------
-
-    historical_total_assets = np.asarray(historical_core["total_assets"], dtype=float)
-    historical_years = np.asarray(historical_core["year"][0])
-    historical_ending_portfolios = historical_total_assets[:, -1]
+def _build_case_result(allocation, deterministic_result, mc_result, *, is_current_allocation, highlight_only):
+    deterministic_assets = deterministic_result["core"]["total_assets"]
+    mc_assets = mc_result["core"]["total_assets"]
 
     return {
         "equity_percentage": 100.0 * allocation["equity"],
         "bond_percentage": 100.0 * allocation["bonds"],
         "cash_percentage": 100.0 * allocation["cash"],
-        "is_current_allocation": bool(is_current_allocation),
-        "highlight_only": bool(highlight_only),
-
-        # Deterministic quantity
-        "deterministic_ending_portfolio": deterministic_ending_portfolio,
-
-        # Historical Window risk quantities
-        "depletion": _build_depletion_statistics(historical_total_assets, historical_years),
-        "ending_portfolio": _distribution(historical_ending_portfolios),
-        "historical_portfolio_plot_data": historical_portfolio_plot_data,
+        "is_current_allocation": is_current_allocation,
+        "highlight_only": highlight_only,
+        "deterministic_ending_portfolio": float(deterministic_assets[0, -1]),
+        "depletion": mc_result["depletion_statistics"],
+        "ending_portfolio": _distribution(mc_assets[:, -1]),
+        "portfolio_plot_data": mc_result["portfolio_plot_data"],
     }
 
 
-def _find_historical_plot_cases(cases, current_equity_percentage, sim_config=None):
-    target_percentages = {
-        "minus_20": max(0.0, current_equity_percentage - 20.0),
-        "current": current_equity_percentage,
-        "plus_20": min(100.0, current_equity_percentage + 20.0),
-    }
-
+def _find_plot_cases(cases, current_equity_percentage, sim_config=None):
     plot_cases = {}
 
-    for key, target_percentage in target_percentages.items():
-        if key == "current":
-            matching_case = next(
-                (case for case in cases if case.get("is_current_allocation", False)),
-                None,
-            )
+    for key, target in _plot_targets(current_equity_percentage).items():
+        for case in cases:
+            if abs(case["equity_percentage"] - target) < 1e-9:
+                plot_cases[key] = case
+                break
         else:
-            matching_case = next(
-                (
-                    case
-                    for case in cases
-                    if not case.get("is_current_allocation", False)
-                    and abs(float(case["equity_percentage"]) - target_percentage) < 1e-9
-                ),
-                None,
-            )
-
-        if matching_case is None:
-            diagnosticEngine.raise_internal_error("Could not find requested historical asset-allocation plot case.", sim_config,
-                                                  context={"target_percentage": target_percentage, "case_key": key,
-                                                           "current_equity_percentage": current_equity_percentage,
-                                                           "available_case_count": len(cases)})
-
-        plot_cases[key] = matching_case
+            diagnosticEngine.raise_internal_error("Missing asset allocation plot case.", sim_config,
+                context={"case_key": key, "target_percentage": target})
 
     return plot_cases
 
 
-def _build_shared_historical_plot_limits(plot_cases, sim_config=None):
+def _build_shared_plot_limits(plot_cases, sim_config=None):
     x_min = None
     x_max = None
     y_max = 0.0
 
     for case in plot_cases.values():
-        plot_data = case["historical_portfolio_plot_data"]
+        plot_data = case["portfolio_plot_data"]
         years = np.asarray(plot_data.years, dtype=float)
 
         if years.size == 0:
-            diagnosticEngine.raise_internal_error("Historical asset-allocation plot data contains no years.", sim_config,
+            diagnosticEngine.raise_internal_error("Asset-allocation plot data contains no years.", sim_config,
                                                   context={"case_equity_percentage": case.get("equity_percentage")})
 
         case_x_min = float(np.min(years))
@@ -294,7 +169,7 @@ def _build_shared_historical_plot_limits(plot_cases, sim_config=None):
         pct99 = np.asarray(plot_data.percentiles["pct99"], dtype=float)
 
         if pct99.size == 0:
-            diagnosticEngine.raise_internal_error("Historical asset-allocation plot data contains no 99th percentile values.", sim_config,
+            diagnosticEngine.raise_internal_error("Asset-allocation plot data contains no 99th percentile values.", sim_config,
                                                   context={"case_equity_percentage": case.get("equity_percentage")})
 
         y_max = max(y_max, float(np.max(pct99)))
@@ -313,7 +188,7 @@ def _build_shared_historical_plot_limits(plot_cases, sim_config=None):
     }
 
 
-def _generate_historical_allocation_plots(
+def _generate_allocation_plots(
     cases,
     current_equity_percentage,
     sim_config,
@@ -321,8 +196,8 @@ def _generate_historical_allocation_plots(
     wife,
     report_id,
 ):
-    plot_cases = _find_historical_plot_cases(cases, current_equity_percentage, sim_config)
-    shared_limits = _build_shared_historical_plot_limits(plot_cases, sim_config)
+    plot_cases = _find_plot_cases(cases, current_equity_percentage, sim_config)
+    shared_limits = _build_shared_plot_limits(plot_cases, sim_config)
 
     output_folder = get_report_output_folder()
     safe_id = safe_report_id(report_id)
@@ -331,21 +206,21 @@ def _generate_historical_allocation_plots(
     plot_assets = {}
 
     filenames = {
-        "current": "historical_windows_current.png",
-        "minus_20": "historical_windows_minus_20.png",
-        "plus_20": "historical_windows_plus_20.png",
+        "current": "monte_carlo_current.png",
+        "minus_20": "monte_carlo_minus_20.png",
+        "plus_20": "monte_carlo_plus_20.png",
     }
 
     for key in ("current", "minus_20", "plus_20"):
         case = plot_cases[key]
-        plot_data = case["historical_portfolio_plot_data"]
+        plot_data = case["portfolio_plot_data"]
 
         image_path = save_portfolio_projection_report_plot(
             output_folder=assets_folder,
             filename=filenames[key],
             years_list=plot_data.years,
             portfolio_plot_data=plot_data,
-            sim_config=sim_config,
+            sim_config=build_comparison_mc_config(sim_config, case["is_current_allocation"]),
             husband=husband,
             wife=wife,
             x_min=shared_limits["x_min"],
@@ -370,114 +245,72 @@ def run_sim_asset_allocation_comparison_report(
     expenses,
     sim_config,
 ):
-    report_options = getattr(sim_config, "report_options", {})
+    report_options = sim_config.report_options or {}
 
-    equity_percentages = report_options.get("equity_percentages", [])
-    requested_equity_percentages = [float(value) for value in equity_percentages]
+    portfolios = {"husband": husband_portfolio}
+    if sim_config.second_person_enabled and wife_portfolio is not None:
+        portfolios["wife"] = wife_portfolio
 
-    current_allocation = _current_household_allocation(husband_portfolio, wife_portfolio, sim_config)
+    # The GUI has already applied the selected starting allocation.
+    current_allocation = _current_household_allocation(portfolios)
     current_equity_percentage = 100.0 * current_allocation["equity"]
 
-    highlight_equity_percentages = [max(0.0, current_equity_percentage - 20.0), min(100.0, current_equity_percentage + 20.0)]
+    # Add table cases first. Extra plot targets should not create extra table rows.
+    targets = {current_equity_percentage: False}
 
-    simulation_equity_percentages = list(requested_equity_percentages)
+    for value in report_options.get("equity_percentages", []):
+        _add_target(targets, float(value), highlight_only=False)
 
-    for equity_percentage in highlight_equity_percentages:
-        if not any((abs(equity_percentage - existing_percentage) < 1e-09 for existing_percentage in simulation_equity_percentages)):
-            simulation_equity_percentages.append(equity_percentage)
+    for equity in _plot_targets(current_equity_percentage).values():
+        _add_target(targets, equity, highlight_only=True)
 
+    # Portfolio copies contain the desired starting allocations for each account.
+    deterministic_config = replace(sim_config, sim_type="portfolio_sim", results_mode="fill",
+        sim_initial_allocation_mode="original-allocation", include_realestate=False,
+        show_simulated_shortfall_rate=False, calculate_simulated_shortfall_rate=False,
+        overlay_tax_impacts=False, overlay_fund_expense_impacts=False)
 
     cases = []
+    effective_years = None
 
-    # Asset Allocation Comparison operates on the investable portfolio.
-    # Real estate is excluded from both deterministic and Historical Window comparisons.
-    sim_config = replace(sim_config, include_realestate=False)
+    for equity, highlight_only in targets.items():
+        case_portfolios = deepcopy(portfolios)
+        is_current = equity == current_equity_percentage
+        allocation = current_allocation
 
-    # Depletion is calculated directly from the Historical Window results.
-    sim_config = replace(sim_config, show_simulated_shortfall_rate=False, calculate_simulated_shortfall_rate=False,
-        risk_analysis_plot_style='fill')
+        # Preserve the actual household portfolio for the baseline.
+        # Apply alternative allocations using the Scenario Explorer methodology.
+        if not is_current:
+            allocation = _derive_allocation(equity / 100.0, current_allocation)
+            apply_household_allocation(case_portfolios, equity, 100.0 * allocation["bonds"])
 
-    # Prevent run_pipeline() from performing unrelated overlay simulations for every case.
-    sim_config = replace(sim_config, overlay_tax_impacts=False, overlay_fund_expense_impacts=False)
+        case_husband = case_portfolios["husband"]
+        case_wife = case_portfolios.get("wife")
 
-    # All comparison cases use the same custom allocation semantics.
-    sim_config = replace(sim_config, sim_initial_allocation_mode="custom")
+        deterministic_result = run_pipeline(case_husband, case_wife, husband, wife, expenses,
+            deterministic_config, force_num_sims=1)
 
-    for equity_percentage in simulation_equity_percentages:
-        allocation = _derive_allocation(float(equity_percentage) / 100.0, current_allocation)
+        mc_config = build_comparison_mc_config(deterministic_config, is_current)
 
-        sim_config = replace(sim_config, custom_stock=allocation["equity"], custom_bonds=allocation["bonds"], custom_cash=allocation["cash"])
+        mc_result = run_pipeline(case_husband, case_wife, husband, wife, expenses,
+            mc_config, depletion_num_sims=mc_config.num_sims)
 
-        # -------------------------------------------------
-        # Deterministic projection
-        # -------------------------------------------------
+        if is_current:
+            effective_years = deterministic_result["years"]
 
-        sim_config = replace(sim_config, results_mode="fill", sim_type="portfolio_sim")
+        cases.append(_build_case_result(allocation, deterministic_result, mc_result,
+            is_current_allocation=is_current, highlight_only=highlight_only))
 
-        deterministic_pipeline_result = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, force_num_sims=1)
+    report_metadata = _build_report_metadata(sim_config, effective_years)
 
-        # -------------------------------------------------
-        # Historical Window risk analysis
-        # -------------------------------------------------
-
-        sim_config = replace(sim_config, results_mode="risk_analysis", sim_type="portfolio_sim", risk_analysis_mode="historical_windows")
-
-        # Comparison allocations use a subset of Historical Windows for speed.
-        sim_config = replace(sim_config, historical_window_stride=2)
-        #sim_config.historical_window_stride = 4
-
-        historical_pipeline_result = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, force_num_sims=None)
-
-        highlight_only = not any(
-            abs(float(equity_percentage) - requested_percentage) < 1e-9
-            for requested_percentage in requested_equity_percentages
-        )
-
-        cases.append(
-            _build_case_result(
-                allocation,
-                deterministic_pipeline_result,
-                historical_pipeline_result,
-                is_current_allocation=False,
-                highlight_only=highlight_only,
-            )
-        )
-
-    # -----------------------------------------------------
-    # User's actual current allocation
-    # -----------------------------------------------------
-
-    sim_config = replace(sim_config, custom_stock=current_allocation['equity'],
-        custom_bonds=current_allocation['bonds'], custom_cash=current_allocation['cash'])
-
-    # Deterministic projection
-
-    sim_config = replace(sim_config, results_mode="fill", sim_type="portfolio_sim")
-
-    deterministic_pipeline_result = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, force_num_sims=1)
-
-    # Historical Window risk analysis
-
-    sim_config = replace(sim_config, results_mode="risk_analysis", sim_type="portfolio_sim", risk_analysis_mode="historical_windows")
-
-    # Current allocation is the baseline and uses all Historical Windows.
-    sim_config = replace(sim_config, historical_window_stride=1)
-
-    historical_pipeline_result = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, force_num_sims=None)
-
-    cases.append(_build_case_result(current_allocation, deterministic_pipeline_result, historical_pipeline_result, is_current_allocation=True))
-
-    report_metadata = _build_report_metadata(sim_config, deterministic_pipeline_result["years"])
-
-    historical_plot_assets = _generate_historical_allocation_plots(
+    plot_assets = _generate_allocation_plots(
         cases=cases,
         current_equity_percentage=current_equity_percentage,
-        sim_config=sim_config,
+        sim_config=deterministic_config,
         husband=husband,
         wife=wife,
         report_id=report_metadata["Report ID"],
     )
-
 
     cases.sort(key=lambda case: (case["equity_percentage"], 1 if case["is_current_allocation"] else 0))
 
@@ -492,7 +325,7 @@ def run_sim_asset_allocation_comparison_report(
         report_metadata=report_metadata,
         current_allocation=report_current_allocation,
         comparison_cases=cases,
-        historical_plot_assets=historical_plot_assets,
+        plot_assets=plot_assets,
         warnings=[],
     )
 

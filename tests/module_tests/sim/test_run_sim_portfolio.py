@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+import pytest
+
 
 @dataclass
 class DummySimConfig:
@@ -89,14 +91,15 @@ def test_run_sim_portfolio_risk_analysis_excludes_real_estate_without_changing_o
     assert sim_config.include_realestate is True
 
 
-def test_run_sim_portfolio_caps_snapshot_at_100000_without_changing_origin(monkeypatch):
+@pytest.mark.parametrize("num_sims", [1, 249, 250, 20000])
+def test_run_sim_portfolio_leaves_simulation_count_policy_to_pipeline(monkeypatch, num_sims):
     from src.warpsimlab.sim import run_sim_portfolio as mod
 
-    captured = {"sim_config_seen": None, "force_num_sims": None, "plot_args": None}
+    captured = {"sim_config_seen": None, "kwargs": None, "plot_args": None}
 
     def fake_run_pipeline(*args, **kwargs):
         captured["sim_config_seen"] = args[5]
-        captured["force_num_sims"] = kwargs.get("force_num_sims")
+        captured["kwargs"] = kwargs
         return _fake_pipeline_result()
 
     def fake_plot(*args, **kwargs):
@@ -104,10 +107,7 @@ def test_run_sim_portfolio_caps_snapshot_at_100000_without_changing_origin(monke
 
     monkeypatch.setattr(mod, "run_pipeline", fake_run_pipeline, raising=True)
     monkeypatch.setattr(mod, "plot_portfolio_projection", fake_plot, raising=True)
-
-    messages = []
-    monkeypatch.setattr(mod.messagebox, "showinfo", lambda *args: messages.append(args))
-    sim_config = DummySimConfig(num_sims=100001)
+    sim_config = DummySimConfig(num_sims=num_sims, results_mode="risk_analysis")
 
     mod.run_sim_portfolio(
         DummyPortfolio(),
@@ -118,45 +118,11 @@ def test_run_sim_portfolio_caps_snapshot_at_100000_without_changing_origin(monke
         sim_config,
     )
 
-    assert sim_config.num_sims == 100001
-    assert captured["sim_config_seen"] is not sim_config
-    assert captured["sim_config_seen"].num_sims == 100000
-    assert messages == [("Simulation Limit", "Number of simulations limited to 100000.")]
-    assert captured["force_num_sims"] is None
-    assert captured["plot_args"] is not None
-
-
-def test_run_sim_portfolio_does_not_show_limit_message_when_under_cap(monkeypatch):
-    from src.warpsimlab.sim import run_sim_portfolio as mod
-
-    captured = {"message": None}
-
-    def fake_run_pipeline(*args, **kwargs):
-        return _fake_pipeline_result()
-
-    def fake_plot(*args, **kwargs):
-        return None
-
-    def fake_showinfo(title, msg):
-        captured["message"] = (title, msg)
-
-    monkeypatch.setattr(mod, "run_pipeline", fake_run_pipeline, raising=True)
-    monkeypatch.setattr(mod, "plot_portfolio_projection", fake_plot, raising=True)
-    monkeypatch.setattr(mod.messagebox, "showinfo", fake_showinfo, raising=True)
-
-    sim_config = DummySimConfig(num_sims=20000)
-
-    mod.run_sim_portfolio(
-        DummyPortfolio(),
-        DummyPortfolio(),
-        DummyPerson(),
-        DummyPerson(),
-        DummyExpenses(),
-        sim_config,
-    )
-
-    assert sim_config.num_sims == 20000
-    assert captured["message"] is None
+    # The runner neither caps the requested count nor requests extra depletion paths itself.
+    assert sim_config.num_sims == num_sims
+    assert captured["sim_config_seen"].num_sims == num_sims
+    assert captured["kwargs"] == {"force_num_sims": None}
+    assert captured["plot_args"][1]["sim_config"].num_sims == num_sims
 
 
 def test_run_sim_portfolio_writes_csv_and_prints_path(monkeypatch, capsys):

@@ -7,6 +7,8 @@ from tkinter import ttk, messagebox
 from src.warpsimlab.gui.gui_validation import mark_validation_failed, parse_finite_float, parse_integer
 from src.warpsimlab.utils.tooltip import Tooltip
 from src.warpsimlab.gui.gui_scaling import ScalableFrameMixin
+from src.warpsimlab.utils.constants import MAX_SIMULATIONS
+from src.warpsimlab.gui.gui_utils import bind_entry_commit_on_return
 
 
 class PortfolioSimulationEditFrame(ScalableFrameMixin, ttk.Frame):
@@ -17,7 +19,7 @@ class PortfolioSimulationEditFrame(ScalableFrameMixin, ttk.Frame):
     sim_vars["_settings_dict"] dictionary.
 
     Boolean and radiobutton controls update immediately using Tkinter
-    variable traces. Numeric entry fields validate and save on focus-out.
+    variable traces. Numeric entry fields validate and save on Enter or focus loss.
     There is no separate save step.
 
     Settings include:
@@ -303,6 +305,14 @@ class PortfolioSimulationEditFrame(ScalableFrameMixin, ttk.Frame):
             validate="focusout", validatecommand=vcmd
         )
 
+        # Commit numeric entry changes on Enter as well as focus loss.
+        bind_entry_commit_on_return(self.start_year_entry)
+        bind_entry_commit_on_return(self.sims_entry)
+        bind_entry_commit_on_return(self.fund_expense_entry)
+        bind_entry_commit_on_return(self.custom_stock_entry)
+        bind_entry_commit_on_return(self.custom_bonds_entry)
+        bind_entry_commit_on_return(self.custom_cash_entry)
+
         self._custom_tooltips_created = False
 
         self.initial_allocation_mode_var.trace_add(
@@ -402,8 +412,12 @@ class PortfolioSimulationEditFrame(ScalableFrameMixin, ttk.Frame):
 
 
     def _parse_sim_field(self, field, value):
-        if field in {"start_year", "num_sims"}:
+        if field == "start_year":
             return parse_integer(value, minimum=1)
+
+        if field == "num_sims":
+            return parse_integer(value, minimum=1, maximum=MAX_SIMULATIONS)
+
         if field == "fund_expense":
             return parse_finite_float(value, minimum=0)
 

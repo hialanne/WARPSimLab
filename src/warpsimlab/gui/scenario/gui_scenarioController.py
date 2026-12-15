@@ -70,7 +70,9 @@ class ScenarioController(ScalableClientMixin):
         self.results_frame = None
 
         self._pending_job_id = None
-        self._debounce_ms = 150  # adjust if desired (200-400)
+
+        self._deterministic_debounce_ms = 20
+        self._historical_debounce_ms = 200
 
         self._is_redrawing = False
         self._needs_redraw = False
@@ -551,8 +553,8 @@ class ScenarioController(ScalableClientMixin):
 
     def schedule_update(self):
         """
-        Debounce updates: schedule run_and_redraw in ~self._debounce_ms.
-        If another change happens before it fires, reschedule.
+        Debounce simulation updates using a plot-style-dependent delay.
+        Additional changes restart the timer.
         """
         if not self.session_active or self.window is None:
             return
@@ -571,8 +573,13 @@ class ScenarioController(ScalableClientMixin):
             self._pending_job_id = None
             self.run_and_redraw()
 
+        if self.plot_style == SCENARIO_PLOT_STYLE_HISTORICAL_RISK:
+            delay_ms = self._historical_debounce_ms
+        else:
+            delay_ms = self._deterministic_debounce_ms
+
         try:
-            self._pending_job_id = self.window.after(self._debounce_ms, _run)
+            self._pending_job_id = self.window.after(delay_ms, _run)
         except Exception:
             self._pending_job_id = None
 

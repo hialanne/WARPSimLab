@@ -3,6 +3,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from src.warpsimlab.reports import retirement_ss_comparison_report as mod
+from src.warpsimlab.reports.report_common import COMPARISON_SAMPLE_NOTE
 
 
 def make_case(
@@ -32,7 +33,7 @@ def make_case(
         "deterministic_lifetime_cash_flow_shortfall": 100000.0,
         "deterministic_lifetime_funding_gap": 0.0,
         "depletion": {
-            "reaching_zero_percent": depletion_percent,
+            "depletion_percent": depletion_percent,
         },
         "husband": {
             "social_security_amount": husband_ss,
@@ -187,9 +188,9 @@ def test_render_retirement_comparison_marks_current_and_zero():
     assert "ending-portfolio-zero" in html
     assert "$0" in html
 
-    assert "Scenarios" in html
-    assert "That Depleted Portfolio shows the percentage" in html
-    assert "lower is better" in html
+    assert "Scenarios That Depleted Portfolio" in html
+    assert "percentage of Monte Carlo scenarios in which the portfolio" in html
+    assert "10.0%" in html
 
 
 def test_render_social_security_comparison_uses_monthly_values():
@@ -334,6 +335,7 @@ def test_interaction_matrix_marks_positive_portfolio():
 
     assert "matrix-portfolio-positive" in html
     assert "$100,000" in html
+    assert "<div class='matrix-depletion'>10.0%</div>" in html
 
 
 def test_interaction_matrix_missing_case_renders_na():
@@ -349,7 +351,7 @@ def test_interaction_matrix_missing_case_renders_na():
     assert "<td>N/A</td>" in html
 
 
-def test_methodology_contains_historical_window_sampling_explanation():
+def test_methodology_contains_monte_carlo_sampling_explanation():
     report_data = make_report_data([])
 
     html = mod._render_methodology(
@@ -357,10 +359,12 @@ def test_methodology_contains_historical_window_sampling_explanation():
     )
 
     assert "ages 62 through 70" in html
-    assert "every fourth valid historical starting year" in html
-
-    assert "current" in html
-    assert "retirement and Social Security ages use all available historical" in html
+    assert COMPARISON_SAMPLE_NOTE in html
+    assert "uses 250 Monte Carlo simulations" in html
+    assert "the first 100 simulated market paths" in html
+    assert "reached zero or below during the Monte Carlo" in html
+    assert "Real estate is excluded." in html
+    assert "historical" not in html.lower()
 
 
 def _compact(html):

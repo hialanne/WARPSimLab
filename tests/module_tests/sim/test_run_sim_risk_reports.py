@@ -5,19 +5,21 @@ import numpy as np
 import pytest
 
 from src.warpsimlab.sim import run_sim_risk_reports as mod
+from src.warpsimlab.sim.engines.statsCollector import compute_depletion_statistics
 from src.warpsimlab.sim.simulationObject import RunContext
 
 
 def test_failure_statistics_counts_first_depletion_even_after_recovery():
     assets = np.array([[100, 110, 120], [100, 0, 10], [100, 20, -1], [0, 10, 20]])
-    stats = mod._build_failure_statistics(assets, [2025, 2026, 2027])
+    stats = mod._build_failure_statistics(compute_depletion_statistics(assets, [2025, 2026, 2027]))
     assert stats == {"Scenario Count": 4, "Portfolio Survived Count": 1,
         "Portfolio Depleted Count": 3, "Portfolio Survival Rate": 25,
         "Simulated Shortfall Rate": 75, "Earliest Portfolio Depletion Year": 2025,
         "Median Portfolio Depletion Year": 2026, "Latest Portfolio Depletion Year": 2027}
-    assert mod._first_failure_year(np.array([1, 0]), []) == 1
-    assert mod._build_failure_statistics([[1, 2]], [2025, 2026])["Median Portfolio Depletion Year"] is None
-    assert mod._rate(0, 0) == 0
+    no_depletion = mod._build_failure_statistics(compute_depletion_statistics([[1, 2]], [2025, 2026]))
+    assert no_depletion["Median Portfolio Depletion Year"] is None
+    assert no_depletion["Earliest Portfolio Depletion Year"] is None
+    assert no_depletion["Simulated Shortfall Rate"] == 0
 
 
 def test_percentiles_use_each_year_across_paths():
@@ -55,7 +57,8 @@ def test_risk_runner_temporary_modes_restored(monkeypatch, scenario_builders, ru
         assert actual_config.sim_type == "portfolio_sim"
         assert actual_config.risk_analysis_mode == mode
         assert actual_config.include_realestate is False
-        assert actual_config.calculate_simulated_shortfall_rate is False
+        # The pipeline supplies standard depletion statistics without annotating the report plot.
+        assert actual_config.calculate_simulated_shortfall_rate is True
         assert actual_config.show_simulated_shortfall_rate is False
         assert kwargs == {"force_num_sims": None, "return_run_context": True}
         if failure_stage == "pipeline":
@@ -83,7 +86,9 @@ def test_risk_runner_temporary_modes_restored(monkeypatch, scenario_builders, ru
 def test_report_assembly_selects_options_and_effective_horizon(monkeypatch, scenario_builders):
     config = scenario_builders.make_config(years_to_simulate=30,
         report_options={"monte_carlo_risk": {"include_csv": True}})
-    pipeline = {"core": {"total_assets": np.array([[100, 200], [100, 0]]), "year": np.array([[2025, 2026], [2025, 2026]])}}
+    assets = np.array([[100, 200], [100, 0]])
+    pipeline = {"core": {"total_assets": assets, "year": np.array([[2025, 2026], [2025, 2026]])},
+                "depletion_statistics": compute_depletion_statistics(assets, [2025, 2026])}
     monkeypatch.setattr(mod, "_build_risk_plot_assets", Mock(return_value={}))
     generate = Mock(return_value="risk.html")
     monkeypatch.setattr(mod, "generate_risk_report", generate)
@@ -94,6 +99,60 @@ def test_report_assembly_selects_options_and_effective_horizon(monkeypatch, scen
     assert report.analysis_summary["Median Ending Portfolio"] == 100
     assert report.failure_statistics["Simulated Shortfall Rate"] == 50
     assert report.simulation_snapshot["Configured Years"] == 30
+    # Equal path counts need no separate standard depletion result.
+    assert "Standard Simulation Count" not in report.analysis_summary
+    assert "Standard Portfolio Depletion Rate" not in report.analysis_summary
+
+
+def test_monte_carlo_report_distinguishes_selected_simulations_from_standard_depletion(monkeypatch, scenario_builders):
+    config = scenario_builders.make_config(years_to_simulate=2)
+    years = [2025, 2026, 2027]
+    # The report shows four selected paths; standard depletion used a different, six-path sample.
+    report_assets = np.array([[100, 50, 0], [100, 110, 120], [100, 90, 80], [100, 70, 60]])
+    standard_assets = np.array([[100, 50, 0], [100, 110, 120], [100, 0, 5], [100, -1, 0],
+                                [100, 90, 80], [100, 70, 60]])
+    pipeline = {"core": {"total_assets": report_assets, "year": np.array([years, years, years, years])},
+                "depletion_statistics": compute_depletion_statistics(standard_assets, years)}
+    monkeypatch.setattr(mod, "_build_risk_plot_assets", Mock(return_value={}))
+    generate = Mock(return_value="risk.html")
+    monkeypatch.setattr(mod, "generate_risk_report", generate)
+
+    mod._build_and_generate_risk_report(pipeline, config, None, None, risk_analysis_mode="monte_carlo")
+    report = generate.call_args.args[0]
+
+    # Selected-count results use every report path.
+    assert report.failure_statistics["Scenario Count"] == 4
+    assert report.failure_statistics["Portfolio Depleted Count"] == 1
+    assert report.analysis_summary["Scenario Count"] == 4
+    assert report.analysis_summary["Simulated Shortfall Rate"] == 25
+    # Standard depletion is reported separately from the pipeline statistics.
+    assert report.analysis_summary["Standard Simulation Count"] == 6
+    assert report.analysis_summary["Standard Portfolio Depletion Rate"] == 50
+
+
+def test_historical_report_uses_pipeline_statistics_for_every_window(monkeypatch, scenario_builders):
+    config = scenario_builders.make_config(years_to_simulate=2)
+    years = [2025, 2026, 2027]
+    assets = np.array([[100, 50, 0], [100, 110, 120], [100, 0, 5]])
+    stats = compute_depletion_statistics(assets, years)
+    pipeline = {"core": {"total_assets": assets, "year": np.array([years, years, years]),
+                         "historical_window_start_year": np.array([1990, 1991, 1992]),
+                         "historical_window_end_year": np.array([1992, 1993, 1994])},
+                "depletion_statistics": stats}
+    monkeypatch.setattr(mod, "_build_risk_plot_assets", Mock(return_value={}))
+    generate = Mock(return_value="risk.html")
+    monkeypatch.setattr(mod, "generate_risk_report", generate)
+
+    mod._build_and_generate_risk_report(pipeline, config, None, None, risk_analysis_mode="historical_windows")
+    report = generate.call_args.args[0]
+
+    assert report.failure_statistics == mod._build_failure_statistics(stats)
+    assert report.failure_statistics["Scenario Count"] == 3
+    assert report.failure_statistics["Portfolio Depleted Count"] == 2
+    assert report.analysis_summary["Historical Window Count"] == 3
+    assert report.analysis_summary["Earliest Simulation Start Year"] == 1990
+    assert report.analysis_summary["Latest Simulation Start Year"] == 1992
+    assert "Standard Simulation Count" not in report.analysis_summary
 
 
 def test_plot_failures_become_warnings_and_use_safe_asset_path(monkeypatch, tmp_path):

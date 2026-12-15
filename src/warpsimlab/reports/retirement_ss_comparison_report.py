@@ -15,6 +15,7 @@ from src.warpsimlab.reports.report_common import (
     render_footer,
     render_base_css,
     open_html_report_in_browser,
+    COMPARISON_SAMPLE_NOTE,
 )
 
 
@@ -176,6 +177,7 @@ def _render_methodology(report_data):
     <h2>Comparison Method</h2>
 
     <div class="explanation-card">
+        <p>{COMPARISON_SAMPLE_NOTE}</p>
         <p>
             Retirement timing and Social Security claiming timing are
             modeled as independent variables. A household may retire before,
@@ -193,20 +195,16 @@ def _render_methodology(report_data):
         </p>
 
         <p>
-            Each timing combination uses the same household assumptions and
-            deterministic market-return assumptions. Historical return
-            sequences are evaluated separately for portfolio depletion risk.
-            Only retirement timing and Social Security claiming timing are
-            changed.
+            Each case changes retirement timing, Social Security claiming
+            ages, or both. The other household and market assumptions stay
+            the same. Deterministic projections provide the portfolio
+            balances and income amounts shown in the tables.
         </p>
+
         <p>
-            Portfolio depletion risk is evaluated using historical windows,
-            where each window represents a different historical market starting
-            year over the full simulation period. To reduce report generation
-            time, the Retirement and Social Security Interaction comparison uses
-            every fourth valid historical starting year. The household's current
-            retirement and Social Security ages use all available historical
-            windows.
+            The depletion percentage shows how often the investment
+            portfolio reached zero or below during the Monte Carlo
+            simulations. Real estate is excluded.
         </p>
     </div>
 </section>
@@ -254,7 +252,7 @@ def _render_retirement_comparison(report_data):
                 ))}</td>
                 <td>{_safe(_fmt_percent(
                     case["depletion"][
-                        "reaching_zero_percent"
+                        "depletion_percent"
                     ]
                 ))}</td>
                 <td class="{ending_class}">{_safe(_fmt_currency(ending_portfolio))}</td>
@@ -267,10 +265,10 @@ def _render_retirement_comparison(report_data):
     <h2>Retirement Timing Comparison</h2>
 
     <p class="section-intro">
-        This comparison changes the household retirement age while holding
-        Social Security claiming ages at their current settings. Scenarios
-        That Depleted Portfolio shows the percentage of historical market
-        scenarios in which the portfolio reached zero; lower is better.
+        This table compares retirement ages while holding Social Security
+        claiming ages at their current settings. The depletion column shows
+        the percentage of Monte Carlo scenarios in which the portfolio
+        reached zero or below.
     </p>
 
     <table class="wide-table comparison-table">
@@ -452,7 +450,7 @@ def _render_interaction_matrix(report_data):
 
             value = _fmt_percent(
                 case["depletion"][
-                    "reaching_zero_percent"
+                    "depletion_percent"
                 ]
             )
 
@@ -729,13 +727,7 @@ def generate_retirement_ss_comparison_report(
 <body>
     <main class="report-page">
 
-        {render_report_header(
-            report_data,
-            title=(
-                "Retirement & Social Security Comparison Report"
-            ),
-            market_wording="historical market conditions",
-        )}
+        {render_report_header(report_data, title="Retirement & Social Security Comparison Report")}
 
         {_render_current_timing(
             report_data

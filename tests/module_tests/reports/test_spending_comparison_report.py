@@ -3,6 +3,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from src.warpsimlab.reports import spending_comparison_report as mod
+from src.warpsimlab.reports.report_common import COMPARISON_SAMPLE_NOTE
 
 
 def make_case(
@@ -27,7 +28,7 @@ def make_case(
         "deterministic_lifetime_cash_flow_shortfall": cash_flow_shortfall,
         "deterministic_lifetime_uncovered_expense": uncovered_expense,
         "depletion": {
-            "windows_reaching_zero_percent": depletion_percent,
+            "depletion_percent": depletion_percent,
         },
         "ending_portfolio": {
             "minimum": 0.0,
@@ -100,13 +101,19 @@ def test_render_highlights_marks_current_spending_and_zero_portfolio():
 def test_render_portfolio_durability_marks_baseline_row():
     report_data = make_report_data(
         [
-            make_case(80.0),
-            make_case(100.0, current=True),
-            make_case(120.0),
+            make_case(80.0, depletion_percent=4.0),
+            make_case(100.0, current=True, depletion_percent=12.5),
+            make_case(120.0, depletion_percent=37.25),
         ]
     )
 
     html = mod._render_portfolio_durability(report_data)
+
+    # Each row shows its Monte Carlo depletion percentage.
+    assert "4.0%" in html
+    assert "12.5%" in html
+    assert "37.2%" in html
+    assert "N/A" not in html
 
     assert "Spending and Portfolio Health" in html
     assert "Lower depletion percentages are better." in html
@@ -210,3 +217,17 @@ def test_render_warnings_escapes_html():
 
     assert "Warnings" in html
     assert "Bad &lt;value&gt;" in html
+
+
+def test_method_note_describes_monte_carlo_comparison():
+    html = mod._render_method_note(SimpleNamespace())
+
+    assert COMPARISON_SAMPLE_NOTE in html
+    assert "Deterministic projections are used to calculate household expenses" in html
+    assert "evaluated using Monte Carlo simulations" in html
+    assert "historical" not in html.lower()
+
+
+def test_comparison_sample_note_states_monte_carlo_simulation_counts():
+    assert "uses 250 Monte Carlo simulations" in COMPARISON_SAMPLE_NOTE
+    assert "the first 100 simulated market paths" in COMPARISON_SAMPLE_NOTE

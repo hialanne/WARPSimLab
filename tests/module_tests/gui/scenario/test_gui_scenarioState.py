@@ -68,7 +68,7 @@ def _make_control_values(**overrides):
     return SimpleNamespace(**values)
 
 
-def _make_summary(total_assets=100000, depletion_rate=5.0, net_cash_flow=1000, funding_gap=None, taxes=None,
+def _make_summary(total_assets=100000, net_cash_flow=1000, funding_gap=None, taxes=None,
                   pre_tax=40000, post_tax=30000, roth=20000, hsa=10000):
     if funding_gap is None:
         funding_gap = [100, 200]
@@ -77,7 +77,7 @@ def _make_summary(total_assets=100000, depletion_rate=5.0, net_cash_flow=1000, f
 
     return {
         "total_assets": [90000, total_assets],
-        "simulated_shortfall_rate": depletion_rate,
+        "simulated_shortfall_rate": None,
         "net_cash_flow": [500, net_cash_flow],
         "funding_gap": funding_gap,
         "taxes": taxes,
@@ -316,7 +316,9 @@ def test_compute_results_from_inputs_uses_copies_and_explicit_options(monkeypatc
     persons = {"husband": _make_person()}
     portfolios = {"husband": _make_portfolio(equity_pre=100)}
     retirement = SimpleNamespace(fund_expense=0.5, custom_stock_percent=60, custom_bonds_percent=30)
-    sim_config = make_simulation(second_person_enabled=False)
+    # The main GUI requests portfolio depletion; Scenario Explorer must override that request.
+    sim_config = make_simulation(second_person_enabled=False, show_simulated_shortfall_rate=True,
+                                 calculate_simulated_shortfall_rate=True)
     pipeline_args = {}
 
     def build_simulation_from_gui(**kwargs):
@@ -348,6 +350,9 @@ def test_compute_results_from_inputs_uses_copies_and_explicit_options(monkeypatc
     assert sim_config.include_realestate is False
     assert result["sim_config"] is not sim_config
     assert result["sim_config"].include_realestate is True
+    # Scenario Explorer does not request supplementary depletion calculations.
+    assert result["sim_config"].calculate_simulated_shortfall_rate is False
+    assert result["sim_config"].show_simulated_shortfall_rate is False
     assert pipeline_args["sim_config"] is result["sim_config"]
 
     assert pipeline_args["husband_portfolio"] is not portfolios["husband"]
@@ -361,7 +366,8 @@ def test_compute_results_from_inputs_uses_copies_and_explicit_options(monkeypatc
 def test_compute_results_from_inputs_configures_historical_risk(monkeypatch):
     manager, main_gui, _ = _make_manager()
     manager.build_snapshots_from_truth()
-    main_gui.build_simulation_from_gui = lambda **kwargs: make_simulation(second_person_enabled=False)
+    main_gui.build_simulation_from_gui = lambda **kwargs: make_simulation(
+        second_person_enabled=False, show_simulated_shortfall_rate=True, calculate_simulated_shortfall_rate=True)
     monkeypatch.setattr(mod, "run_pipeline", lambda *args: {"result": 42})
 
     persons = {"husband": _make_person()}
@@ -375,6 +381,8 @@ def test_compute_results_from_inputs_configures_historical_risk(monkeypatch):
     assert sim_config.risk_analysis_mode == "historical_windows"
     assert sim_config.risk_analysis_plot_style == "fill"
     assert sim_config.include_realestate is False
+    assert sim_config.calculate_simulated_shortfall_rate is False
+    assert sim_config.show_simulated_shortfall_rate is False
 
 
 def test_compute_results_from_inputs_passes_wife_when_enabled(monkeypatch):
@@ -473,12 +481,12 @@ def test_build_results_view_model_extracts_metrics_and_assumptions():
     manager, _, state = _make_manager()
 
     state.baseline_results = _make_result(
-        summary=_make_summary(total_assets=100000, depletion_rate=5.0, net_cash_flow=1000, funding_gap=[100, 200],
+        summary=_make_summary(total_assets=100000, net_cash_flow=1000, funding_gap=[100, 200],
                               taxes=[1000, 2000], pre_tax=40000, post_tax=30000, roth=20000, hsa=10000),
         expense_mode=True, dynamic_value=1.0
     )
     state.scenario_results = _make_result(
-        summary=_make_summary(total_assets=200000, depletion_rate=2.0, net_cash_flow=3000, funding_gap=[10, 20],
+        summary=_make_summary(total_assets=200000, net_cash_flow=3000, funding_gap=[10, 20],
                               taxes=[2000, 3000], pre_tax=80000, post_tax=60000, roth=40000, hsa=20000),
         wife=_make_person(age=58, retire_age=64, ss_age=67), expense_mode=True, dynamic_value=1.25
     )
@@ -488,7 +496,10 @@ def test_build_results_view_model_extracts_metrics_and_assumptions():
     assert isinstance(view_model, mod.ScenarioResultsViewModel)
 
     assert view_model.original_metrics.ending_portfolio == 100000
-    assert view_model.original_metrics.depletion_rate == 5.0
+    assert view_model.original_metrics.ending_cash_flow == 1000
+    # Portfolio depletion percentages were removed from Scenario Explorer.
+    assert not hasattr(view_model.original_metrics, "depletion_rate")
+    assert not hasattr(view_model.changed_metrics, "depletion_rate")
     assert view_model.original_metrics.lifetime_funding_gap == 300
     assert view_model.original_metrics.lifetime_taxes == 3000
 

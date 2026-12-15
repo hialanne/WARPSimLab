@@ -1,8 +1,6 @@
-from dataclasses import replace
-
 # run_sim_portfolio.py
 
-from tkinter import messagebox
+from dataclasses import replace
 
 from .simulation import run_pipeline
 from src.warpsimlab.plots.plotPortfolioProjection import plot_portfolio_projection
@@ -13,13 +11,6 @@ def run_sim_portfolio(husband_portfolio, wife_portfolio, husband, wife, expenses
 
     if sim_config.results_mode == "risk_analysis":
         sim_config = replace(sim_config, include_realestate=False)
-
-    # --------------------------
-    # Simulation count limits (preserve existing behavior)
-    # --------------------------
-    if sim_config.num_sims > 100000:
-        sim_config = replace(sim_config, num_sims=100000)
-        messagebox.showinfo("Simulation Limit", "Number of simulations limited to 100000.")
 
     # --------------------------
     # Canonical pipeline

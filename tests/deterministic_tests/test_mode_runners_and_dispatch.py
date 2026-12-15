@@ -9,6 +9,7 @@ from src.warpsimlab.sim.run_sim_operating_balance import run_sim_operating_balan
 from src.warpsimlab.sim.run_sim_portfolio import run_sim_portfolio
 from src.warpsimlab.sim.run_sim_summary import run_sim_summary
 from src.warpsimlab.sim.simulation import run_simulation
+from src.warpsimlab.utils.constants import MAX_SIMULATIONS
 
 
 def _fake_pipeline_output():
@@ -179,7 +180,8 @@ def test_run_sim_summary_returns_summary_results_and_constructs_dialog(monkeypat
     assert captured["title"] == "Simulation Summary"
 
 
-def test_run_sim_portfolio_caps_num_sims_and_calls_plotter(monkeypatch, scenario_builders):
+def test_run_sim_portfolio_passes_num_sims_to_pipeline_and_calls_plotter(monkeypatch, scenario_builders):
+    # Simulation limits are enforced by input validation; the runner no longer caps or notifies.
     Portfolio = scenario_builders.Portfolio
     Person = scenario_builders.Person
     DynamicExpenses = scenario_builders.DynamicExpenses
@@ -187,7 +189,12 @@ def test_run_sim_portfolio_caps_num_sims_and_calls_plotter(monkeypatch, scenario
 
     captured = {}
 
-    monkeypatch.setattr("src.warpsimlab.sim.run_sim_portfolio.run_pipeline", lambda *a, **k: _fake_pipeline_output())
+    def fake_run_pipeline(*args, **kwargs):
+        captured["pipeline_num_sims"] = args[5].num_sims
+        captured["force_num_sims"] = kwargs["force_num_sims"]
+        return _fake_pipeline_output()
+
+    monkeypatch.setattr("src.warpsimlab.sim.run_sim_portfolio.run_pipeline", fake_run_pipeline)
 
     def fake_plot(years_list, simulation_data, sim_config, annotate_plots, sim_rebalance_string, husband, wife, *, root=None):
         captured["years_list"] = years_list
@@ -196,14 +203,7 @@ def test_run_sim_portfolio_caps_num_sims_and_calls_plotter(monkeypatch, scenario
 
     monkeypatch.setattr("src.warpsimlab.sim.run_sim_portfolio.plot_portfolio_projection", fake_plot)
 
-    messagebox_calls = []
-
-    def fake_showinfo(title, message):
-        messagebox_calls.append((title, message))
-
-    monkeypatch.setattr("src.warpsimlab.sim.run_sim_portfolio.messagebox.showinfo", fake_showinfo)
-
-    sim_config = make_config(sim_type="portfolio_sim", num_sims=50000)
+    sim_config = make_config(sim_type="portfolio_sim", num_sims=MAX_SIMULATIONS)
 
     run_sim_portfolio(
         Portfolio(),
@@ -214,6 +214,8 @@ def test_run_sim_portfolio_caps_num_sims_and_calls_plotter(monkeypatch, scenario
         sim_config,
     )
 
-    assert sim_config.num_sims == 50000
+    assert sim_config.num_sims == MAX_SIMULATIONS
+    assert captured["pipeline_num_sims"] == MAX_SIMULATIONS
+    assert captured["force_num_sims"] is None
     assert np.array_equal(captured["years_list"], np.array([0, 1, 2]))
     assert captured["sim_rebalance_string"] == sim_config.sim_initial_allocation_mode

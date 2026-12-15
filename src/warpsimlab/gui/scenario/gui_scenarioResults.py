@@ -124,7 +124,6 @@ class ScenarioResultsFrame(ScalableFrameMixin, ttk.LabelFrame):
         row = 1
         row = self._add_section(table, row, "Key Results")
         row = self._add_metric_row(table, row, "ending_portfolio", "Ending Portfolio")
-        row = self._add_metric_row(table, row, "depletion_rate", "Portfolio Depletion Rate")
 
         row = self._add_section(table, row, "Cash Flow Results")
         row = self._add_metric_row(table, row, "ending_cash_flow", "Ending Net Cash Flow")
@@ -172,7 +171,6 @@ class ScenarioResultsFrame(ScalableFrameMixin, ttk.LabelFrame):
         changed = view_model.changed_metrics
 
         self._set_currency_row("ending_portfolio", original.ending_portfolio, changed.ending_portfolio)
-        self._set_percent_row("depletion_rate", original.depletion_rate, changed.depletion_rate)
 
         self._set_currency_row("ending_cash_flow", original.ending_cash_flow, changed.ending_cash_flow)
         self._set_currency_row(
@@ -334,25 +332,3 @@ class ScenarioResultsFrame(ScalableFrameMixin, ttk.LabelFrame):
         self._apply_result_style(changed_label, changed_style)
 
 
-    def _set_percent_row(self, key, original, changed):
-        original_label = self.metric_rows[key]["original"]
-        changed_label = self.metric_rows[key]["changed"]
-
-        if original is None or changed is None:
-            original_label.configure(text="-")
-            changed_label.configure(text="-")
-            self._apply_result_style(original_label, "TLabel")
-            self._apply_result_style(changed_label, "TLabel")
-            return
-
-        is_changed = abs(float(changed) - float(original)) > 1e-9
-        changed_style = "TLabel"
-
-        if is_changed:
-            changed_style = "ScenarioChangedResult.TLabel"
-
-        original_label.configure(text=f"{original:.1f}%")
-        changed_label.configure(text=f"{changed:.1f}%")
-
-        self._apply_result_style(original_label, "TLabel")
-        self._apply_result_style(changed_label, changed_style)

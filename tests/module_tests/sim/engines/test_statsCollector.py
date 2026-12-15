@@ -1,9 +1,11 @@
 # test_statsCollector.py
 
 import numpy as np
+import pytest
 import types
 
 from src.warpsimlab.sim.engines.statsCollector import (
+    compute_depletion_statistics,
     compute_portfolio_statistics,
     optional_stats,
     aggregate_year_end_values
@@ -144,3 +146,103 @@ def test_aggregate_year_end_values_couple():
     assert cash == (30 + 60 + 3 + 6)
     assert bonds == (20 + 50 + 2 + 5)
     assert realestate == 0
+
+
+# ---------------------------------------------------------
+# compute_depletion_statistics
+# ---------------------------------------------------------
+
+def test_compute_depletion_statistics_counts_first_depletion_once_after_recovery_and_repeats():
+    # Path 0 survives, path 1 recovers after zero, path 2 goes negative,
+    # path 3 starts at zero, path 4 stays at zero for several years.
+    assets = np.array([
+        [100.0, 110.0, 120.0, 130.0],
+        [100.0, 0.0, 10.0, 20.0],
+        [100.0, 20.0, -1.0, -5.0],
+        [0.0, 10.0, 20.0, 30.0],
+        [100.0, 50.0, 0.0, 0.0],
+    ])
+    years = [2025, 2026, 2027, 2028]
+
+    stats = compute_depletion_statistics(assets, years)
+
+    assert stats == {
+        "scenario_count": 5,
+        "depleted_count": 4,
+        "depletion_percent": 80.0,
+        "survived_count": 1,
+        "survival_percent": 20.0,
+        "earliest_depletion_year": 2025,
+        "median_depletion_year": 2026.5,
+        "latest_depletion_year": 2027,
+    }
+    assert isinstance(stats["earliest_depletion_year"], int)
+    assert isinstance(stats["latest_depletion_year"], int)
+
+
+def test_compute_depletion_statistics_tiny_positive_balance_is_not_depleted():
+    assets = np.array([
+        [100.0, 0.01, 0.01],
+        [100.0, 1.0e-9, 5.0],
+    ])
+
+    stats = compute_depletion_statistics(assets, [2026, 2027, 2028])
+
+    assert stats["depleted_count"] == 0
+    assert stats["survived_count"] == 2
+    assert stats["depletion_percent"] == 0.0
+    assert stats["survival_percent"] == 100.0
+    assert stats["earliest_depletion_year"] is None
+    assert stats["median_depletion_year"] is None
+    assert stats["latest_depletion_year"] is None
+
+
+def test_compute_depletion_statistics_odd_count_median_and_year_mapping():
+    # First depletion years are 2028, 2029 and 2028.
+    assets = np.array([
+        [100.0, 80.0, 0.0, 0.0],
+        [100.0, 90.0, 70.0, 60.0],
+        [100.0, 90.0, 70.0, -1.0],
+        [100.0, 40.0, -10.0, 5.0],
+    ])
+
+    stats = compute_depletion_statistics(assets, np.array([2026, 2027, 2028, 2029]))
+
+    assert stats["depleted_count"] == 3
+    assert stats["depletion_percent"] == 75.0
+    assert stats["earliest_depletion_year"] == 2028
+    assert stats["median_depletion_year"] == 2028.0
+    assert stats["latest_depletion_year"] == 2029
+
+
+def test_compute_depletion_statistics_all_paths_depleted():
+    assets = np.array([
+        [0.0, 0.0],
+        [-1.0, 5.0],
+    ])
+
+    stats = compute_depletion_statistics(assets, [2030, 2031])
+
+    assert stats["scenario_count"] == 2
+    assert stats["depleted_count"] == 2
+    assert stats["survived_count"] == 0
+    assert stats["depletion_percent"] == 100.0
+    assert stats["survival_percent"] == 0.0
+    assert stats["earliest_depletion_year"] == 2030
+    assert stats["median_depletion_year"] == 2030.0
+    assert stats["latest_depletion_year"] == 2030
+
+
+def test_compute_depletion_statistics_rejects_invalid_inputs():
+    invalid_cases = [
+        (np.array([100.0, 0.0]), [2026, 2027], "nonempty 2D"),
+        (np.zeros((0, 2)), [2026, 2027], "nonempty 2D"),
+        (np.array([[100.0, 0.0]]), [2026], "one year per"),
+        (np.array([[100.0, np.nan]]), [2026, 2027], "finite"),
+        (np.array([[100.0, np.inf]]), [2026, 2027], "finite"),
+        (np.array([[100.0, 0.0]]), [2026, np.nan], "finite"),
+    ]
+
+    for assets, years, message in invalid_cases:
+        with pytest.raises(ValueError, match=message):
+            compute_depletion_statistics(assets, years)

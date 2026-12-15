@@ -253,11 +253,32 @@ def test_render_executive_summary_contains_cards_and_negative_risk_class():
     html = mod._render_executive_summary(report_data)
 
     assert "Executive Summary" in html
-    assert "Scenario Count" in html
-    assert "100" in html
-    assert "Simulated Shortfall Rate" in html
+    assert "Monte Carlo Report Results Using the Selected Number of Simulations" in html
+    assert '<div class="highlight-label">Simulations</div>' in html
+    assert '<div class="highlight-value">100</div>' in html
+    assert "Portfolio Depletion Rate" in html
     assert "10.00%" in html
     assert "10th Percentile Ending Portfolio" in html
+    # The separate standard depletion section appears only when the path counts differ.
+    assert "Standard Monte Carlo Portfolio Depletion Calculation" not in html
+
+
+def test_render_executive_summary_shows_standard_depletion_separately():
+    summary = dict(make_report_data().analysis_summary)
+    summary["Scenario Count"] = 1000
+    summary["Simulated Shortfall Rate"] = 12.0
+    summary["Standard Simulation Count"] = 250
+    summary["Standard Portfolio Depletion Rate"] = 14.4
+    report_data = make_report_data(analysis_summary=summary)
+
+    html = mod._render_executive_summary(report_data)
+
+    selected, standard = html.split("Standard Monte Carlo Portfolio Depletion Calculation Used Throughout WARPSimLab")
+    assert '<div class="highlight-value">1,000</div>' in selected
+    assert "12.00%" in selected
+    assert '<div class="highlight-value">250</div>' in standard
+    assert "14.40%" in standard
+    assert "12.00%" not in standard
 
 
 def test_render_method_explanation_historical_and_monte_carlo():

@@ -7,6 +7,14 @@ from datetime import datetime
 from pathlib import Path
 import webbrowser
 
+from src.warpsimlab.utils.constants import MONTE_CARLO_DEPLETION_RUNS, MONTE_CARLO_COMPARISON_RUNS
+
+COMPARISON_SAMPLE_NOTE = (
+    f"The current household scenario uses {MONTE_CARLO_DEPLETION_RUNS} Monte Carlo simulations. "
+    f"All other scenarios use the first {MONTE_CARLO_COMPARISON_RUNS} simulated market paths "
+    "to reduce report generation time. "
+    "Small differences between outcomes should be interpreted with caution."
+)
 
 def safe(text):
     return html.escape(str(text))

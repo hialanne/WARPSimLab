@@ -1,6 +1,6 @@
-from dataclasses import replace
-
 # gui_scenarioState.py
+
+from dataclasses import replace
 
 import copy
 
@@ -17,7 +17,6 @@ from dataclasses import dataclass
 @dataclass
 class ScenarioResultMetrics:
     ending_portfolio: float
-    depletion_rate: float | None
     ending_cash_flow: float
     lifetime_funding_gap: float
     lifetime_taxes: float
@@ -223,7 +222,8 @@ class ScenarioStateManager:
 
             apply_scenario_allocation(portfolios_copy, target_stocks, target_bonds)
 
-        sim_config = replace(sim_config, sim_initial_allocation_mode="original-allocation")
+        sim_config = replace(sim_config, sim_initial_allocation_mode="original-allocation",
+            show_simulated_shortfall_rate=False, calculate_simulated_shortfall_rate=False)
 
         if plot_style == "historical_risk":
             sim_config = replace(sim_config, results_mode='risk_analysis', risk_analysis_mode='historical_windows',
@@ -276,7 +276,6 @@ class ScenarioStateManager:
 
         return ScenarioResultMetrics(
             ending_portfolio=summary["total_assets"][-1],
-            depletion_rate=summary["simulated_shortfall_rate"],
             ending_cash_flow=summary["net_cash_flow"][flow_end_index],
             lifetime_funding_gap=sum(summary["funding_gap"]),
             lifetime_taxes=sum(summary["taxes"]),

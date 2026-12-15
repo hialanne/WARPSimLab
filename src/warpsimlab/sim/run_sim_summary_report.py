@@ -1,6 +1,6 @@
-from dataclasses import replace
-
 # run_sim_summary_report.py
+
+from dataclasses import replace
 
 import os
 from datetime import datetime
@@ -14,6 +14,7 @@ from src.warpsimlab.reports.report_plot_helpers import (
     save_income_projection_report_plot,
     save_portfolio_projection_report_plot,
 )
+from src.warpsimlab.utils.constants import MONTE_CARLO_DEPLETION_RUNS
 
 
 def _get_report_option(report_options, path, default=False):
@@ -672,6 +673,7 @@ def _save_portfolio_plot(
     calculate_simulated_shortfall_rate=True,
     simulated_shortfall_rate=None,
     save_plot=True,
+    warnings=None,
 ):
 
     sim_config = replace(sim_config, results_mode=results_mode, sim_type=sim_type,
@@ -694,16 +696,15 @@ def _save_portfolio_plot(
     image_path = None
 
     if save_plot:
-        image_path = save_portfolio_projection_report_plot(
-            output_folder=output_folder,
-            filename=filename,
-            years_list=p["years_list"],
-            portfolio_plot_data=p["portfolio_plot_data"],
-            sim_config=sim_config,
-            husband=husband,
-            wife=wife,
-            summary_results=None,
-        )
+        try:
+            image_path = save_portfolio_projection_report_plot(
+                output_folder=output_folder, filename=filename, years_list=p["years_list"],
+                portfolio_plot_data=p["portfolio_plot_data"], sim_config=sim_config,
+                husband=husband, wife=wife, summary_results=None)
+        except Exception as exc:
+            if warnings is None:
+                raise
+            warnings.append(f"Could not save {filename}: {exc}")
 
     return {
         "image_path": image_path,
@@ -793,43 +794,53 @@ def _build_report_plot_assets(
     plot_assets = {}
     report_shortfall_rate = None
 
-    include_historical_windows = _get_report_option(report_options, ['portfolio_visuals', 'include_historical_windows_analysis'], False)
+    show_rate = sim_config.show_simulated_shortfall_rate
+    include_mc = _get_report_option(report_options, ["portfolio_visuals", "include_monte_carlo_analysis"], False)
+    include_hw = _get_report_option(report_options, ["portfolio_visuals", "include_historical_windows_analysis"], False)
 
-    # Run Historical Windows once if needed either for the shortfall rate or the plot.
-    if sim_config.show_simulated_shortfall_rate or include_historical_windows:
+    # Run Monte Carlo once for depletion statistics and the optional projection.
+    if show_rate or include_mc:
         try:
             plot_result = _save_portfolio_plot(
-                husband_portfolio,
-                wife_portfolio,
-                husband,
-                wife,
-                expenses,
-                sim_config,
-                output_folder=assets_folder,
-                filename="historical_windows_analysis.png",
-                results_mode="risk_analysis",
-                sim_type="portfolio_sim",
-                risk_analysis_mode="historical_windows",
-                force_num_sims=None,
-                calculate_simulated_shortfall_rate=True,
-                save_plot=include_historical_windows,
-            )
+                husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config,
+                output_folder=assets_folder, filename="monte_carlo_analysis.png",
+                results_mode="risk_analysis", sim_type="portfolio_sim", risk_analysis_mode="monte_carlo",
+                force_num_sims=None if include_mc else MONTE_CARLO_DEPLETION_RUNS,
+                calculate_simulated_shortfall_rate=show_rate, save_plot=include_mc, warnings=warnings)
 
-            if sim_config.show_simulated_shortfall_rate:
-                report_shortfall_rate = plot_result["simulated_shortfall_rate"]
+            report_shortfall_rate = plot_result["simulated_shortfall_rate"]
 
-            if include_historical_windows:
-                plot_assets["historical_windows_analysis"] = {
+            if include_mc and plot_result["image_path"] is not None:
+                plot_assets["monte_carlo_analysis"] = {
                     "path": plot_result["image_path"],
-                    "title": "Historical Windows Analysis",
-                    "alt": "Historical rolling-window portfolio projection range",
+                    "title": "Monte Carlo Analysis",
+                    "alt": "Monte Carlo portfolio projection range",
                 }
 
         except Exception as exc:
-            if include_historical_windows:
-                warnings.append(f"Historical Windows plot could not be generated: {exc}")
-            else:
-                warnings.append(f"Historical Windows depletion rate could not be calculated: {exc}")
+            warnings.append(f"Monte Carlo analysis could not be calculated: {exc}")
+
+    # Historical Windows retains its independent historical depletion statistics.
+    if include_hw:
+        try:
+            plot_result = _save_portfolio_plot(
+                husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config,
+                output_folder=assets_folder, filename="historical_windows_analysis.png",
+                results_mode="risk_analysis", sim_type="portfolio_sim", risk_analysis_mode="historical_windows",
+                calculate_simulated_shortfall_rate=show_rate)
+
+            plot_assets["historical_windows_analysis"] = {
+                "path": plot_result["image_path"],
+                "title": "Historical Windows Analysis",
+                "alt": "Historical rolling-window portfolio projection range",
+            }
+
+        except Exception as exc:
+            warnings.append(f"Historical Windows plot could not be generated: {exc}")
+
+    # Allow deterministic plots to render if depletion statistics are unavailable.
+    if report_shortfall_rate is None:
+        sim_config = replace(sim_config, show_simulated_shortfall_rate=False)
 
     if _get_report_option(report_options, ["portfolio_visuals", "include_normal_projection"], False):
         try:
@@ -1014,32 +1025,6 @@ def _build_report_plot_assets(
 
         except Exception as exc:
             warnings.append(f"Cumulative operating balance plot could not be generated: {exc}")
-
-    if _get_report_option(report_options, ["portfolio_visuals", "include_monte_carlo_analysis"], False):
-        try:
-            plot_result = _save_portfolio_plot(
-                husband_portfolio,
-                wife_portfolio,
-                husband,
-                wife,
-                expenses,
-                sim_config,
-                output_folder=assets_folder,
-                filename="monte_carlo_analysis.png",
-                results_mode="risk_analysis",
-                sim_type="portfolio_sim",
-                risk_analysis_mode="monte_carlo",
-                force_num_sims=None,
-            )
-
-            plot_assets["monte_carlo_analysis"] = {
-                "path": plot_result["image_path"],
-                "title": "Monte Carlo Analysis",
-                "alt": "Monte Carlo portfolio projection range",
-            }
-
-        except Exception as exc:
-            warnings.append(f"Monte Carlo plot could not be generated: {exc}")
 
     return plot_assets, report_shortfall_rate
 

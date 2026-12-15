@@ -543,18 +543,33 @@ def test_schedule_update_marks_followup_when_redrawing(main_gui):
     assert controller.window.after_calls == []
 
 
-def test_schedule_update_cancels_existing_job_and_schedules_new_one(monkeypatch, main_gui):
+@pytest.mark.parametrize("plot_style,delay_attribute", [
+    (mod.SCENARIO_PLOT_STYLE_FILL, "_deterministic_debounce_ms"),
+    (mod.SCENARIO_PLOT_STYLE_SUB_CATEGORIES, "_deterministic_debounce_ms"),
+    (mod.SCENARIO_PLOT_STYLE_HISTORICAL_RISK, "_historical_debounce_ms"),
+])
+def test_schedule_update_cancels_existing_job_and_schedules_new_one(monkeypatch, main_gui, plot_style,
+                                                                   delay_attribute):
     controller = mod.ScenarioController(main_gui)
     controller.window = DummyWindow()
     controller.session_active = True
+    controller.plot_style = plot_style
     controller._pending_job_id = "old-job"
 
     controller.schedule_update()
 
     assert controller.window.cancelled_jobs == ["old-job"]
     assert len(controller.window.after_calls) == 1
-    assert controller.window.after_calls[0][0] == controller._debounce_ms
+    assert controller.window.after_calls[0][0] == getattr(controller, delay_attribute)
     assert controller._pending_job_id == "job-1"
+
+
+def test_historical_windows_updates_wait_longer_than_deterministic_updates(main_gui):
+    controller = mod.ScenarioController(main_gui)
+
+    # Historical Windows runs every window, so slider changes are debounced longer.
+    assert controller._deterministic_debounce_ms > 0
+    assert controller._historical_debounce_ms > controller._deterministic_debounce_ms
 
 
 def test_scheduled_callback_clears_job_before_redraw(monkeypatch, main_gui):

@@ -20,7 +20,6 @@ def tk_root():
 
 def _make_metrics(
     ending_portfolio=100000,
-    depletion_rate=5.0,
     ending_cash_flow=1000,
     lifetime_funding_gap=500,
     lifetime_taxes=10000,
@@ -31,7 +30,6 @@ def _make_metrics(
 ):
     return SimpleNamespace(
         ending_portfolio=ending_portfolio,
-        depletion_rate=depletion_rate,
         ending_cash_flow=ending_cash_flow,
         lifetime_funding_gap=lifetime_funding_gap,
         lifetime_taxes=lifetime_taxes,
@@ -113,9 +111,9 @@ def _assumption_texts(frame):
 def test_results_frame_builds_expected_metric_rows(tk_root):
     frame = mod.ScenarioResultsFrame(tk_root)
 
+    # Portfolio depletion percentages were removed from Scenario Explorer.
     assert set(frame.metric_rows) == {
         "ending_portfolio",
-        "depletion_rate",
         "ending_cash_flow",
         "lifetime_funding_gap",
         "lifetime_taxes",
@@ -144,7 +142,6 @@ def test_update_results_formats_all_metrics(tk_root):
 
     original = _make_metrics(
         ending_portfolio=123456,
-        depletion_rate=4.25,
         ending_cash_flow=2345,
         lifetime_funding_gap=500,
         lifetime_taxes=12345,
@@ -155,7 +152,6 @@ def test_update_results_formats_all_metrics(tk_root):
     )
     changed = _make_metrics(
         ending_portfolio=234567,
-        depletion_rate=1.5,
         ending_cash_flow=3456,
         lifetime_funding_gap=100,
         lifetime_taxes=15000,
@@ -169,8 +165,6 @@ def test_update_results_formats_all_metrics(tk_root):
 
     assert frame.metric_rows["ending_portfolio"]["original"].cget("text") == "$123,456"
     assert frame.metric_rows["ending_portfolio"]["changed"].cget("text") == "$234,567"
-    assert frame.metric_rows["depletion_rate"]["original"].cget("text") == "4.2%"
-    assert frame.metric_rows["depletion_rate"]["changed"].cget("text") == "1.5%"
     assert frame.metric_rows["ending_cash_flow"]["original"].cget("text") == "$2,345"
     assert frame.metric_rows["ending_cash_flow"]["changed"].cget("text") == "$3,456"
     assert frame.metric_rows["lifetime_funding_gap"]["original"].cget("text") == "$500"
@@ -181,17 +175,6 @@ def test_update_results_formats_all_metrics(tk_root):
     assert frame.metric_rows["ending_after_tax"]["changed"].cget("text") == "$50,000"
     assert frame.metric_rows["ending_roth"]["changed"].cget("text") == "$70,000"
     assert frame.metric_rows["ending_hsa"]["changed"].cget("text") == "$24,567"
-
-    frame.destroy()
-
-
-def test_set_percent_row_displays_dash_when_value_missing(tk_root):
-    frame = mod.ScenarioResultsFrame(tk_root)
-
-    frame._set_percent_row("depletion_rate", None, 5.0)
-
-    assert frame.metric_rows["depletion_rate"]["original"].cget("text") == "-"
-    assert frame.metric_rows["depletion_rate"]["changed"].cget("text") == "-"
 
     frame.destroy()
 

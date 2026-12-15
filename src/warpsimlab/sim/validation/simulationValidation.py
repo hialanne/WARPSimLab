@@ -1,7 +1,10 @@
+# simulationValidation.py
+
 import math
 from numbers import Integral, Real
 
 from .validationError import SimulationValidationError
+from src.warpsimlab.utils.constants import MAX_SIMULATIONS
 
 
 ROTH_FLOW_TYPES = {
@@ -467,7 +470,8 @@ def _validate_sim_config(sim_config):
         strictly_positive=True,
     )
     _require_integer("sim_config.num_sims", getattr(sim_config, "num_sims", None), strictly_positive=True)
-
+    _require(sim_config.num_sims <= MAX_SIMULATIONS,
+        f"Number of simulations must not exceed {MAX_SIMULATIONS:,}.")
     _require(
         isinstance(sim_config.market_period_selection, dict),
         "Market period selection must be a dictionary.",

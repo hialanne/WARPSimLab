@@ -1,13 +1,14 @@
+# run_sim_retirement_ss_comparision_report.py
+
 from dataclasses import replace
 
 import copy
 import cProfile
 import pstats
+import numpy as np
 from datetime import datetime
 
-import numpy as np
-
-from .simulation import run_pipeline
+from .simulation import run_pipeline, build_comparison_mc_config
 from src.warpsimlab.reports.report_data import RetirementSSComparisonReportData
 from src.warpsimlab.reports.retirement_ss_comparison_report import generate_retirement_ss_comparison_report
 
@@ -26,72 +27,6 @@ SS_FACTORS = {
     69: 1.16,
     70: 1.24,
 }
-
-
-def _distribution(values):
-    values = np.asarray(values, dtype=float)
-
-    if values.size == 0:
-        return {
-            "minimum": 0.0,
-            "p10": 0.0,
-            "p25": 0.0,
-            "median": 0.0,
-            "p75": 0.0,
-            "p90": 0.0,
-            "maximum": 0.0,
-        }
-
-    return {
-        "minimum": float(np.min(values)),
-        "p10": float(np.percentile(values, 10)),
-        "p25": float(np.percentile(values, 25)),
-        "median": float(np.median(values)),
-        "p75": float(np.percentile(values, 75)),
-        "p90": float(np.percentile(values, 90)),
-        "maximum": float(np.max(values)),
-    }
-
-
-def _build_depletion_statistics(total_assets, years):
-    total_assets = np.asarray(total_assets, dtype=float)
-    years = np.asarray(years)
-
-    reaches_zero = np.any(total_assets <= 0.0, axis=1)
-    zero_indices = []
-
-    for path in total_assets[reaches_zero]:
-        zero_locations = np.flatnonzero(path <= 0.0)
-
-        if zero_locations.size > 0:
-            zero_indices.append(int(zero_locations[0]))
-
-    reaching_zero_count = int(np.sum(reaches_zero))
-    historical_window_count = int(total_assets.shape[0])
-
-    if historical_window_count > 0:
-        reaching_zero_percent = reaching_zero_count / historical_window_count * 100.0
-    else:
-        reaching_zero_percent = 0.0
-
-    if zero_indices:
-        zero_years = np.asarray([years[index] for index in zero_indices], dtype=float)
-        earliest_zero_year = float(np.min(zero_years))
-        median_zero_year = float(np.median(zero_years))
-        latest_zero_year = float(np.max(zero_years))
-    else:
-        earliest_zero_year = None
-        median_zero_year = None
-        latest_zero_year = None
-
-    return {
-        "historical_window_count": historical_window_count,
-        "reaching_zero_count": reaching_zero_count,
-        "reaching_zero_percent": float(reaching_zero_percent),
-        "earliest_reaching_zero_year": earliest_zero_year,
-        "median_reaching_zero_year": median_zero_year,
-        "latest_reaching_zero_year": latest_zero_year,
-    }
 
 
 def _years_until_event(person, age_attribute):
@@ -225,20 +160,10 @@ def _deterministic_lifetime_total(values):
     return float(np.sum(values[0]))
 
 
-def _build_case_result(
-    deterministic_pipeline_result,
-    historical_pipeline_result,
-    case_husband,
-    case_wife,
-    second_person_enabled,
-    requested_retirement_age,
-    requested_ss_age,
-    baseline_retirement_age,
-    baseline_ss_age,
-):
-    deterministic_core = deterministic_pipeline_result["core"]
-    historical_core = historical_pipeline_result["core"]
+def _build_case_result(deterministic_pipeline_result, depletion_statistics, case_husband, case_wife,
+    second_person_enabled, requested_retirement_age, requested_ss_age, baseline_retirement_age, baseline_ss_age):
 
+    deterministic_core = deterministic_pipeline_result["core"]
     actual_retirement_age = _household_event_age(case_husband, case_wife, second_person_enabled, "retire_age")
     actual_ss_age = _household_event_age(case_husband, case_wife, second_person_enabled, "ss_age")
 
@@ -299,13 +224,7 @@ def _build_case_result(
             deterministic_core["funding_gap"]
         ),
 
-        # -----------------------------------------------------
-        # Historical Window risk quantity
-        # -----------------------------------------------------
-
-        "depletion": _build_depletion_statistics(
-            historical_core["total_assets"], historical_pipeline_result["years_list"]
-        ),
+        "depletion": depletion_statistics,
     }
 
 
@@ -317,7 +236,6 @@ def run_sim_retirement_ss_comparison_report(
     expenses,
     sim_config,
 ):
-    original_config = sim_config
     report_options = getattr(sim_config, "report_options", {}) or {}
 
     retirement_ages = sorted({int(value) for value in report_options.get("retirement_ages", [])})
@@ -355,91 +273,40 @@ def run_sim_retirement_ss_comparison_report(
     cases = []
     effective_years = None
 
-    # This report compares the investment portfolio.
-    # Keep real estate excluded, matching the existing
-    # Retirement / Social Security comparison semantics.
-    sim_config = replace(sim_config, include_realestate=False)
-
-    # Historical Window depletion is calculated directly.
-    sim_config = replace(sim_config, show_simulated_shortfall_rate=False, calculate_simulated_shortfall_rate=False)
-
-    # Prevent unrelated overlay runs for every timing case.
-    sim_config = replace(sim_config, overlay_tax_impacts=False, overlay_fund_expense_impacts=False)
+    # Compare investable portfolios without supplementary simulations or overlays.
+    deterministic_config = replace(sim_config, sim_type="portfolio_sim", results_mode="fill",
+        include_realestate=False, show_simulated_shortfall_rate=False, calculate_simulated_shortfall_rate=False,
+        overlay_tax_impacts=False, overlay_fund_expense_impacts=False)
 
     if PROFILE_RETIREMENT_SS_REPORT:
         profiler = cProfile.Profile()
         profiler.enable()
 
     for retirement_age in retirement_ages:
-        retirement_shift = int(retirement_age) - int(baseline_retirement_age)
+        retirement_shift = retirement_age - baseline_retirement_age
 
         for ss_age in social_security_ages:
-            social_security_shift = int(ss_age) - int(baseline_ss_age)
+            ss_shift = ss_age - baseline_ss_age
 
-            # ---------------------------------------------
-            # Deterministic case
-            # ---------------------------------------------
+            case_husband, case_wife = _build_case_persons(husband, wife, second_person_enabled,
+                retirement_shift, ss_shift)
 
-            deterministic_husband, deterministic_wife = _build_case_persons(
-                husband, wife, second_person_enabled, retirement_shift, social_security_shift
-            )
+            deterministic_result = run_pipeline(husband_portfolio, wife_portfolio, case_husband, case_wife,
+                expenses, deterministic_config, force_num_sims=1)
 
-            sim_config = replace(sim_config, results_mode="fill", sim_type="portfolio_sim")
+            is_current = retirement_shift == 0 and ss_shift == 0
 
-            deterministic_pipeline_result = run_pipeline(
-                husband_portfolio,
-                wife_portfolio,
-                deterministic_husband,
-                deterministic_wife,
-                expenses,
-                sim_config,
-                force_num_sims=1,
-            )
-            if effective_years is None:
-                effective_years = deterministic_pipeline_result["years"]
+            if is_current:
+                effective_years = deterministic_result["years"]
 
-            # ---------------------------------------------
-            # Historical Window case
-            # ---------------------------------------------
+            mc_config = build_comparison_mc_config(deterministic_config, is_current)
 
-            historical_husband, historical_wife = _build_case_persons(
-                husband, wife, second_person_enabled, retirement_shift, social_security_shift
-            )
+            mc_result = run_pipeline(husband_portfolio, wife_portfolio, case_husband, case_wife,
+                expenses, mc_config, depletion_num_sims=mc_config.num_sims)
 
-            sim_config = replace(sim_config, results_mode="risk_analysis", sim_type="portfolio_sim", risk_analysis_mode="historical_windows")
-
-            # We are going to create a 6x6 matrix of percents portfolio goes to zero.
-            # This is very computational heavy. Lets use stride 4 except on our
-            # baseline, where we will use stride 1.
-            if int(retirement_age) == int(baseline_retirement_age) and int(ss_age) == int(baseline_ss_age):
-                sim_config = replace(sim_config, historical_window_stride=1)
-            else:
-                # sim_config.historical_window_stride = 2
-                sim_config = replace(sim_config, historical_window_stride=4)
-
-            historical_pipeline_result = run_pipeline(
-                husband_portfolio,
-                wife_portfolio,
-                historical_husband,
-                historical_wife,
-                expenses,
-                sim_config,
-                force_num_sims=None,
-            )
-
-            cases.append(
-                _build_case_result(
-                    deterministic_pipeline_result,
-                    historical_pipeline_result,
-                    deterministic_husband,
-                    deterministic_wife,
-                    second_person_enabled,
-                    retirement_age,
-                    ss_age,
-                    baseline_retirement_age,
-                    baseline_ss_age,
-                )
-            )
+            cases.append(_build_case_result(deterministic_result, mc_result["depletion_statistics"],
+                case_husband, case_wife, second_person_enabled, retirement_age, ss_age,
+                baseline_retirement_age, baseline_ss_age))
 
     if PROFILE_RETIREMENT_SS_REPORT:
         profiler.disable()
@@ -448,8 +315,6 @@ def run_sim_retirement_ss_comparison_report(
         stats.strip_dirs()
         stats.sort_stats("cumulative")
         stats.print_stats(40)
-
-    sim_config = original_config
 
     generated_timestamp = datetime.now()
     visible_report_id = generated_timestamp.strftime("%Y-%m-%d %H:%M:%S")

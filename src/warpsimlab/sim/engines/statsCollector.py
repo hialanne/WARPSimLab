@@ -6,6 +6,45 @@ import numpy as np
 # Actual Stats Collector Function
 # ----------------------------
 
+def compute_depletion_statistics(total_assets, years):
+    """Count each path once, at its first nonpositive balance. Rates are percentages."""
+    assets = np.asarray(total_assets, dtype=float)
+    years = np.asarray(years, dtype=float)
+
+    if assets.ndim != 2 or assets.size == 0:
+        raise ValueError("Expected a nonempty 2D array of portfolio paths.")
+    if years.shape != (assets.shape[1],):
+        raise ValueError("Expected one year per portfolio path column.")
+    if not np.isfinite(assets).all() or not np.isfinite(years).all():
+        raise ValueError("Portfolio balances and years must be finite.")
+
+    scenario_count = assets.shape[0]
+    depleted = assets <= 0.0
+    depleted_paths = np.any(depleted, axis=1)
+    depleted_count = int(np.count_nonzero(depleted_paths))
+    survived_count = scenario_count - depleted_count
+
+    earliest_year = median_year = latest_year = None
+    if depleted_count:
+        # Exclude surviving paths because argmax returns zero for an all-False row.
+        first_indices = np.argmax(depleted, axis=1)[depleted_paths]
+        first_years = years[first_indices]
+        earliest_year = int(np.min(first_years))
+        median_year = float(np.median(first_years))
+        latest_year = int(np.max(first_years))
+
+    return {
+        "scenario_count": scenario_count,
+        "depleted_count": depleted_count,
+        "depletion_percent": 100.0 * depleted_count / scenario_count,
+        "survived_count": survived_count,
+        "survival_percent": 100.0 * survived_count / scenario_count,
+        "earliest_depletion_year": earliest_year,
+        "median_depletion_year": median_year,
+        "latest_depletion_year": latest_year,
+    }
+
+
 def compute_portfolio_statistics(total_results):
     """Calculate portfolio percentiles across simulation paths."""
 

@@ -7,6 +7,8 @@ from copy import deepcopy
 
 from .simulation import run_pipeline
 from src.warpsimlab.utils.longevity import conditional_survival_curve, resolve_estate_report_horizon
+from src.warpsimlab.utils.constants import DEFAULT_SIMULATIONS
+
 
 def build_estate_report_data_from_pipeline(
     husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config
@@ -196,7 +198,7 @@ def _build_monte_carlo_analysis(
     mc_config = replace(
         sim_config, results_mode="risk_analysis", sim_type="portfolio_sim",
         risk_analysis_mode="monte_carlo", include_realestate=False,
-        num_sims=500, calculate_simulated_shortfall_rate=False,
+        num_sims=DEFAULT_SIMULATIONS, calculate_simulated_shortfall_rate=False,
         show_simulated_shortfall_rate=False
     )
 

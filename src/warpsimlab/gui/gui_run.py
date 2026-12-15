@@ -1,6 +1,6 @@
-from dataclasses import replace
-
 # gui_run.py
+
+from dataclasses import replace
 
 import json
 from tkinter import filedialog, messagebox
@@ -121,7 +121,7 @@ class PortfolioSimulatorGUI_RunMixin:
             start_year=self._simulation_int("Simulation start year", sim_cfg["start_year"]),
             years_to_simulate=self._simulation_int("Years to simulate", sim_cfg.get("years_to_simulate", 30)),
             inflation_delta=inflation_delta / 100,
-            num_sims=self._simulation_int("Number of simulations", sim_cfg.get("num_sims", 500)),
+            num_sims=self._simulation_int("Number of simulations", sim_cfg.get("num_sims", DEFAULT_SIMULATIONS)),
             fund_expense=self._simulation_float("Fund expense", fund_expense) / 100,
             use_fund_expenses=sim_cfg.get("use_fund_expenses", True),
 

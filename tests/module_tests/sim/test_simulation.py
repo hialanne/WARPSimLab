@@ -445,84 +445,155 @@ def test_run_overlay_total_assets_line_returns_first_sim_total_assets(monkeypatc
 
 
 
-def test_calculate_shortfall_rate_from_total_assets_counts_any_non_positive_year():
-    from src.warpsimlab.sim import simulation as mod
+def _core_with_paths(total_assets):
+    """Repeat the single-path extract core so every per-path array has one row per total_assets row."""
+    total_assets = np.asarray(total_assets, dtype=float)
+    path_count = total_assets.shape[0]
+    core = {}
+    for key, value in _core_for_extracts().items():
+        if key == "breakdown_by_class":
+            core[key] = {}
+            for name, series in value.items():
+                core[key][name] = np.repeat(series, path_count, axis=0)
+        elif isinstance(value, np.ndarray) and value.ndim > 0:
+            core[key] = np.repeat(value, path_count, axis=0)
+        else:
+            core[key] = value
+    core["total_assets"] = total_assets
+    return core
 
-    total_assets = np.array(
-        [
-            [100.0, 50.0, 10.0, 1.0],
-            [100.0, 0.0, 10.0, 1.0],
-            [100.0, 50.0, -1.0, 1.0],
-            [100.0, 50.0, 10.0, 1.0],
-        ]
+
+# Zero-based rows 1 and 2 deplete; row 1 recovers after reaching zero. Rows 4 and 5 deplete but lie beyond
+# a four-path depletion sample, so they reveal whether the depletion calculation used extra paths.
+SIX_PATH_ASSETS = np.array(
+    [
+        [100.0, 50.0, 10.0, 1.0],
+        [100.0, 0.0, 10.0, 1.0],
+        [100.0, 50.0, -1.0, 1.0],
+        [100.0, 50.0, 10.0, 1.0],
+        [100.0, 0.0, 0.0, 0.0],
+        [100.0, -5.0, -5.0, -5.0],
+    ]
+)
+
+
+def _install_path_count_core(monkeypatch, mod, calls):
+    """Fake core execution that records each call and returns exactly the requested path count."""
+    def fake_simulate_yearly_portfolios(*args, **kwargs):
+        calls.append({"sim_config": args[5], "num_sims": kwargs["num_sims"]})
+        return _core_with_paths(SIX_PATH_ASSETS[:kwargs["num_sims"]])
+
+    def fake_compute_portfolio_statistics(*args, **kwargs):
+        return {"median": [0, 0, 0, 0]}
+
+    monkeypatch.setattr(mod, "simulate_yearly_portfolios", fake_simulate_yearly_portfolios, raising=True)
+    monkeypatch.setattr(mod, "compute_portfolio_statistics", fake_compute_portfolio_statistics, raising=True)
+    monkeypatch.setattr(mod, "PortfolioPlotData", FakePortfolioPlotData, raising=True)
+
+
+def _run_dummy_pipeline(mod, sim_config, **kwargs):
+    return mod.run_pipeline(
+        DummyPortfolio(), DummyPortfolio(), DummyPerson(), DummyPerson(), DummyExpenses(), sim_config, **kwargs
     )
 
-    assert mod._calculate_shortfall_rate_from_total_assets(total_assets) == 50.0
+
+def test_pipeline_uses_production_monte_carlo_policy_constants():
+    from src.warpsimlab.sim import simulation as mod
+    from src.warpsimlab.utils import constants
+
+    assert constants.DEFAULT_SIMULATIONS == 500
+    assert constants.MONTE_CARLO_DEPLETION_RUNS == 250
+    assert constants.MONTE_CARLO_COMPARISON_RUNS == 100
+    assert constants.MAX_SIMULATIONS == 20000
+    assert constants.MONTE_CARLO_SEED == 12345
+
+    defaults = mod.run_pipeline.__kwdefaults__
+    assert defaults["depletion_num_sims"] == constants.MONTE_CARLO_DEPLETION_RUNS
 
 
-
-def test_calculate_shortfall_rate_from_total_assets_requires_2d_input():
+def test_run_pipeline_monte_carlo_depletion_reuses_first_paths_of_single_run(monkeypatch):
     from src.warpsimlab.sim import simulation as mod
 
-    with pytest.raises(ValueError, match="Expected 2D total_assets array"):
-        mod._calculate_shortfall_rate_from_total_assets(np.array([1.0, 2.0, 3.0]))
+    _disable_simulation_validation(monkeypatch, mod)
+    calls = []
+    _install_path_count_core(monkeypatch, mod, calls)
+
+    sim_config = DummySimConfig(num_sims=6, calculate_simulated_shortfall_rate=True)
+    result = _run_dummy_pipeline(mod, sim_config, depletion_num_sims=4)
+
+    assert len(calls) == 1
+    assert calls[0]["num_sims"] == 6
+    assert calls[0]["sim_config"] is sim_config
+
+    stats = result["depletion_statistics"]
+    assert stats["scenario_count"] == 4
+    assert stats["depleted_count"] == 2
+    assert stats["depletion_percent"] == pytest.approx(50.0)
+    assert result["summary_results"]["simulated_shortfall_rate"] == pytest.approx(50.0)
+    assert result["portfolio_plot_data"].simulated_shortfall_rate == pytest.approx(50.0)
+
+    # The displayed projection keeps every requested path.
+    np.testing.assert_array_equal(result["core"]["total_assets"], SIX_PATH_ASSETS)
 
 
-
-def test_compute_simulated_shortfall_rate_runs_monte_carlo_and_restores_subplot_mode(monkeypatch):
+def test_run_pipeline_monte_carlo_below_depletion_count_generates_extra_paths_once_and_trims_projection(monkeypatch):
     from src.warpsimlab.sim import simulation as mod
 
-    observed = {"subplot_mode_during_call": None, "num_sims": None}
+    _disable_simulation_validation(monkeypatch, mod)
+    calls = []
+    _install_path_count_core(monkeypatch, mod, calls)
+
+    sim_config = DummySimConfig(num_sims=2, calculate_simulated_shortfall_rate=True)
+    result = _run_dummy_pipeline(mod, sim_config, depletion_num_sims=4)
+
+    assert len(calls) == 1
+    assert calls[0]["num_sims"] == 4
+
+    stats = result["depletion_statistics"]
+    assert stats["scenario_count"] == 4
+    assert stats["depleted_count"] == 2
+    assert stats["depletion_percent"] == pytest.approx(50.0)
+
+    # Every per-path result keeps only the requested projection paths.
+    np.testing.assert_array_equal(result["core"]["total_assets"], SIX_PATH_ASSETS[:2])
+    for key, value in result["core"].items():
+        if key == "breakdown_by_class":
+            for series in value.values():
+                assert series.shape[0] == 2
+        elif isinstance(value, np.ndarray) and value.ndim > 0:
+            assert value.shape[0] == 2, key
+    np.testing.assert_array_equal(result["portfolio_plot_data"].raw_total_assets, SIX_PATH_ASSETS[:2])
+    assert sim_config.num_sims == 2
+
+
+def test_run_pipeline_rejects_core_with_too_few_depletion_paths(monkeypatch):
+    from src.warpsimlab.sim import simulation as mod
+
+    _disable_simulation_validation(monkeypatch, mod)
 
     def fake_simulate_yearly_portfolios(*args, **kwargs):
-        sim_config = args[5]
-        observed["subplot_mode_during_call"] = sim_config.results_mode
-        observed["num_sims"] = kwargs["num_sims"]
-        return {
-            "total_assets": np.array(
-                [
-                    [100.0, 50.0, 10.0, 1.0],
-                    [100.0, 0.0, 10.0, 1.0],
-                    [100.0, 50.0, -1.0, 1.0],
-                    [100.0, 50.0, 10.0, 1.0],
-                ]
-            )
-        }
+        return _core_with_paths(SIX_PATH_ASSETS[:3])
 
     monkeypatch.setattr(mod, "simulate_yearly_portfolios", fake_simulate_yearly_portfolios, raising=True)
 
-    sim_config = DummySimConfig(results_mode="pre_post_tax")
-    rate = mod._compute_simulated_shortfall_rate(
-        DummyPortfolio(),
-        DummyPortfolio(),
-        DummyPerson(),
-        DummyPerson(),
-        DummyExpenses(),
-        sim_config,
-        num_sims=4,
-    )
-
-    assert rate == 50.0
-    assert observed["subplot_mode_during_call"] == "risk_analysis"
-    assert observed["num_sims"] == 4
-    assert sim_config.results_mode == "pre_post_tax"
+    sim_config = DummySimConfig(num_sims=3, calculate_simulated_shortfall_rate=True)
+    with pytest.raises(ValueError, match="Insufficient Monte Carlo paths for depletion statistics"):
+        _run_dummy_pipeline(mod, sim_config, depletion_num_sims=4)
 
 
-
-def test_compute_simulated_shortfall_rate_rejects_non_positive_num_sims():
+@pytest.mark.parametrize("depletion_num_sims", [0, -1, 20001, 4.0, True, "250"])
+def test_run_pipeline_rejects_invalid_depletion_simulation_counts(monkeypatch, depletion_num_sims):
     from src.warpsimlab.sim import simulation as mod
 
-    with pytest.raises(ValueError, match="num_sims must be > 0"):
-        mod._compute_simulated_shortfall_rate(
-            DummyPortfolio(),
-            DummyPortfolio(),
-            DummyPerson(),
-            DummyPerson(),
-            DummyExpenses(),
-            DummySimConfig(),
-            num_sims=0,
-        )
+    _disable_simulation_validation(monkeypatch, mod)
+    calls = []
+    _install_path_count_core(monkeypatch, mod, calls)
 
+    sim_config = DummySimConfig(num_sims=6, calculate_simulated_shortfall_rate=True)
+    with pytest.raises(ValueError, match="Depletion simulation count"):
+        _run_dummy_pipeline(mod, sim_config, depletion_num_sims=depletion_num_sims)
+
+    assert calls == []
 
 
 def test_run_pipeline_sim_count_policy_forces_one_when_not_monte_carlo(monkeypatch):
@@ -638,140 +709,107 @@ def test_run_pipeline_returns_expected_top_level_views(monkeypatch):
 
 
 
-def test_run_pipeline_monte_carlo_shortfall_rate_uses_existing_core(monkeypatch):
+def test_run_pipeline_deterministic_depletion_runs_one_supplementary_monte_carlo_execution(monkeypatch):
     from src.warpsimlab.sim import simulation as mod
 
     _disable_simulation_validation(monkeypatch, mod)
-
-    core = _core_for_extracts()
-    core["total_assets"] = np.array(
-        [
-            [100.0, 50.0, 10.0, 1.0],
-            [100.0, 0.0, 10.0, 1.0],
-            [100.0, 50.0, -1.0, 1.0],
-            [100.0, 50.0, 10.0, 1.0],
-        ]
-    )
-
-    called = {"compute_simulated_shortfall_rate": 0}
-
-    def fake_simulate_yearly_portfolios(*args, **kwargs):
-        return core
-
-    def fake_compute_portfolio_statistics(*args, **kwargs):
-        return {"median": [0, 0, 0, 0]}
-
-    def fake_compute_simulated_shortfall_rate(*args, **kwargs):
-        called["compute_simulated_shortfall_rate"] += 1
-        return 99.0
-
-    monkeypatch.setattr(mod, "simulate_yearly_portfolios", fake_simulate_yearly_portfolios, raising=True)
-    monkeypatch.setattr(mod, "compute_portfolio_statistics", fake_compute_portfolio_statistics, raising=True)
-    monkeypatch.setattr(mod, "PortfolioPlotData", FakePortfolioPlotData, raising=True)
-    monkeypatch.setattr(mod, "_compute_simulated_shortfall_rate", fake_compute_simulated_shortfall_rate, raising=True)
-
-    sim_config = DummySimConfig(results_mode="risk_analysis", calculate_simulated_shortfall_rate=True, sim_type="portfolio_sim")
-
-    result = mod.run_pipeline(
-        DummyPortfolio(),
-        DummyPortfolio(),
-        DummyPerson(),
-        DummyPerson(),
-        DummyExpenses(),
-        sim_config,
-    )
-
-    assert called["compute_simulated_shortfall_rate"] == 0
-    assert result["summary_results"]["simulated_shortfall_rate"] == 50.0
-    assert result["portfolio_plot_data"].simulated_shortfall_rate == 50.0
-
-
-
-def test_run_pipeline_non_monte_carlo_shortfall_rate_runs_secondary_sim_except_cashflow(monkeypatch):
-    from src.warpsimlab.sim import simulation as mod
-
-    _disable_simulation_validation(monkeypatch, mod)
-
-    called = {"compute_simulated_shortfall_rate": 0}
-
-    def fake_simulate_yearly_portfolios(*args, **kwargs):
-        return _core_for_extracts()
-
-    def fake_compute_portfolio_statistics(*args, **kwargs):
-        return {"median": [0, 0, 0, 0]}
-
-    def fake_compute_simulated_shortfall_rate(*args, **kwargs):
-        called["compute_simulated_shortfall_rate"] += 1
-        assert kwargs["num_sims"] == 1000
-        return 23.5
-
-    monkeypatch.setattr(mod, "simulate_yearly_portfolios", fake_simulate_yearly_portfolios, raising=True)
-    monkeypatch.setattr(mod, "compute_portfolio_statistics", fake_compute_portfolio_statistics, raising=True)
-    monkeypatch.setattr(mod, "PortfolioPlotData", FakePortfolioPlotData, raising=True)
-    monkeypatch.setattr(mod, "_compute_simulated_shortfall_rate", fake_compute_simulated_shortfall_rate, raising=True)
+    calls = []
+    _install_path_count_core(monkeypatch, mod, calls)
 
     sim_config = DummySimConfig(
         results_mode="pre_post_tax",
+        num_sims=99,
+        include_realestate=True,
         calculate_simulated_shortfall_rate=True,
         sim_type="summary_sim",
     )
+    result = _run_dummy_pipeline(mod, sim_config, depletion_num_sims=4)
 
-    result = mod.run_pipeline(
-        DummyPortfolio(),
-        DummyPortfolio(),
-        DummyPerson(),
-        DummyPerson(),
-        DummyExpenses(),
-        sim_config,
-    )
+    assert len(calls) == 2
+    assert calls[0]["sim_config"] is sim_config
+    assert calls[0]["num_sims"] == 1
 
-    assert called["compute_simulated_shortfall_rate"] == 1
-    assert result["summary_results"]["simulated_shortfall_rate"] == 23.5
-    assert result["portfolio_plot_data"].simulated_shortfall_rate == 23.5
+    depletion_config = calls[1]["sim_config"]
+    assert calls[1]["num_sims"] == 4
+    assert depletion_config.num_sims == 4
+    assert depletion_config.results_mode == "risk_analysis"
+    assert depletion_config.risk_analysis_mode == "monte_carlo"
+    assert depletion_config.sim_type == "portfolio_sim"
+    assert depletion_config.include_realestate is False
+
+    assert result["depletion_statistics"]["scenario_count"] == 4
+    assert result["summary_results"]["simulated_shortfall_rate"] == pytest.approx(50.0)
+    assert result["portfolio_plot_data"].simulated_shortfall_rate == pytest.approx(50.0)
+
+    # The deterministic projection itself is unchanged by the supplementary run.
+    np.testing.assert_array_equal(result["core"]["total_assets"], SIX_PATH_ASSETS[:1])
+    assert sim_config.results_mode == "pre_post_tax"
+    assert sim_config.include_realestate is True
+    assert sim_config.num_sims == 99
 
 
-
-def test_run_pipeline_cashflow_sim_does_not_compute_secondary_shortfall_rate(monkeypatch):
+@pytest.mark.parametrize("sim_type", ["cashflow_sim", "income_sim"])
+def test_run_pipeline_non_portfolio_consumers_do_not_calculate_depletion(monkeypatch, sim_type):
     from src.warpsimlab.sim import simulation as mod
 
     _disable_simulation_validation(monkeypatch, mod)
+    calls = []
+    _install_path_count_core(monkeypatch, mod, calls)
 
-    called = {"compute_simulated_shortfall_rate": 0}
+    sim_config = DummySimConfig(results_mode="pre_post_tax", calculate_simulated_shortfall_rate=True, sim_type=sim_type)
+    result = _run_dummy_pipeline(mod, sim_config)
 
-    def fake_simulate_yearly_portfolios(*args, **kwargs):
-        return _core_for_extracts()
-
-    def fake_compute_portfolio_statistics(*args, **kwargs):
-        return {"median": [0, 0, 0, 0]}
-
-    def fake_compute_simulated_shortfall_rate(*args, **kwargs):
-        called["compute_simulated_shortfall_rate"] += 1
-        return 23.5
-
-    monkeypatch.setattr(mod, "simulate_yearly_portfolios", fake_simulate_yearly_portfolios, raising=True)
-    monkeypatch.setattr(mod, "compute_portfolio_statistics", fake_compute_portfolio_statistics, raising=True)
-    monkeypatch.setattr(mod, "PortfolioPlotData", FakePortfolioPlotData, raising=True)
-    monkeypatch.setattr(mod, "_compute_simulated_shortfall_rate", fake_compute_simulated_shortfall_rate, raising=True)
-
-    sim_config = DummySimConfig(
-        results_mode="pre_post_tax",
-        calculate_simulated_shortfall_rate=True,
-        sim_type="cashflow_sim",
-    )
-
-    result = mod.run_pipeline(
-        DummyPortfolio(),
-        DummyPortfolio(),
-        DummyPerson(),
-        DummyPerson(),
-        DummyExpenses(),
-        sim_config,
-    )
-
-    assert called["compute_simulated_shortfall_rate"] == 0
+    assert len(calls) == 1
+    assert calls[0]["num_sims"] == 1
+    assert result["depletion_statistics"] is None
     assert result["summary_results"]["simulated_shortfall_rate"] is None
     assert result["portfolio_plot_data"].simulated_shortfall_rate is None
 
+
+@pytest.mark.parametrize("results_mode", ["fill", "risk_analysis"])
+def test_run_pipeline_without_depletion_request_runs_only_requested_paths(monkeypatch, results_mode):
+    from src.warpsimlab.sim import simulation as mod
+
+    _disable_simulation_validation(monkeypatch, mod)
+    calls = []
+    _install_path_count_core(monkeypatch, mod, calls)
+
+    sim_config = DummySimConfig(results_mode=results_mode, num_sims=2, calculate_simulated_shortfall_rate=False)
+    result = _run_dummy_pipeline(mod, sim_config)
+
+    expected_sims = 1
+    if results_mode == "risk_analysis":
+        expected_sims = 2
+
+    assert len(calls) == 1
+    assert calls[0]["num_sims"] == expected_sims
+    assert result["depletion_statistics"] is None
+    assert result["summary_results"]["simulated_shortfall_rate"] is None
+
+
+def test_run_pipeline_historical_windows_depletion_uses_every_window(monkeypatch):
+    from src.warpsimlab.sim import simulation as mod
+
+    _disable_simulation_validation(monkeypatch, mod)
+    calls = []
+    _install_path_count_core(monkeypatch, mod, calls)
+
+    sim_config = DummySimConfig(
+        num_sims=6,
+        risk_analysis_mode="historical_windows",
+        include_realestate=False,
+        calculate_simulated_shortfall_rate=True,
+    )
+    result = _run_dummy_pipeline(mod, sim_config, depletion_num_sims=4)
+
+    assert len(calls) == 1
+    assert calls[0]["sim_config"] is sim_config
+
+    stats = result["depletion_statistics"]
+    assert stats["scenario_count"] == 6
+    assert stats["depleted_count"] == 4
+    assert stats["depletion_percent"] == pytest.approx(400.0 / 6.0)
+    np.testing.assert_array_equal(result["core"]["total_assets"], SIX_PATH_ASSETS)
 
 
 def test_run_pipeline_overlay_tax_impacts_calls_overlay_with_flag_toggled_and_restored(monkeypatch):

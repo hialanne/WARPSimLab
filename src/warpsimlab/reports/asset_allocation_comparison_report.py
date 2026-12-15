@@ -16,6 +16,7 @@ from src.warpsimlab.reports.report_common import (
     render_footer,
     render_base_css,
     open_html_report_in_browser,
+    COMPARISON_SAMPLE_NOTE,
 )
 
 def _fmt_currency(value):
@@ -215,7 +216,7 @@ def _render_current_allocation_highlights(
 
                 <div class="highlight-card">
                     <div class="highlight-label">
-                        Ending Portfolio
+                        Deterministic Ending Portfolio
                     </div>
                     <div class="highlight-value {ending_class}">
                         {_safe(_fmt_currency(
@@ -231,7 +232,7 @@ def _render_current_allocation_highlights(
                     <div class="highlight-value">
                         {_safe(_fmt_percent(
                             depletion.get(
-                                "windows_reaching_zero_percent"
+                                "depletion_percent"
                             )
                         ))}
                     </div>
@@ -283,7 +284,7 @@ def _render_portfolio_durability(
                 ))}</td>
                 <td>{_safe(_fmt_percent(
                     depletion.get(
-                        "windows_reaching_zero_percent"
+                        "depletion_percent"
                     )
                 ))}</td>
 
@@ -311,7 +312,7 @@ def _render_portfolio_durability(
                 <th>Bonds</th>
                 <th>Cash</th>
                 <th>Scenarios That Depleted Portfolio</th>
-                <th>Ending Portfolio</th>
+                <th>Deterministic Ending Portfolio</th>
             </tr>
         </thead>
         <tbody>
@@ -388,11 +389,11 @@ def _render_portfolio_outcomes(
 """
 
 
-def _render_historical_window_risk_visualization(
+def _render_allocation_risk_visualization(
     report_data,
     output_folder,
 ):
-    plot_assets = report_data.historical_plot_assets
+    plot_assets = report_data.plot_assets
 
     current = plot_assets.get("current")
     minus_20 = plot_assets.get("minus_20")
@@ -433,86 +434,67 @@ def _render_historical_window_risk_visualization(
     )
 
     return f"""
-<section class="historical-allocation-risk">
-    <h2>Historical-Window Risk Visualization</h2>
+<section class="allocation-risk">
+    <h2>Monte Carlo Portfolio Projections by Allocation</h2>
 
     <p class="section-intro">
-        These charts compare historical portfolio outcomes under three asset
-        allocations centered on the household's current allocation.
-        The current allocation uses all available historical windows.
-        Comparison allocations use every second valid historical starting year.
+        The charts show the current equity allocation and alternatives up to
+        20 percentage points lower and higher. All charts use the same scales.
     </p>
 
     <div class="allocation-risk-primary">
-        <div class="allocation-risk-heading">
-            Current Allocation - {_safe(current_equity)} Equity
-        </div>
-
-        <img
-            src="{_safe(current_src)}"
-            alt="Historical-window portfolio outcomes for the current asset allocation"
-        >
+        <div class="allocation-risk-heading">Current Allocation - {_safe(current_equity)} Equity</div>
+        <img src="{_safe(current_src)}" alt="Current Monte Carlo projection at {_safe(current_equity)} equity">
     </div>
 
     <div class="allocation-risk-comparisons">
-
         <div class="allocation-risk-secondary">
-            <div class="allocation-risk-heading">
-                Current -20 Points Equity -
-                {_safe(minus_20_equity)} Equity
-            </div>
-
-            <img
-                src="{_safe(minus_20_src)}"
-                alt="Historical-window portfolio outcomes for current allocation minus 20 percentage points equity"
-            >
+            <div class="allocation-risk-heading">{_safe(minus_20_equity)} Equity</div>
+            <img src="{_safe(minus_20_src)}" alt="Monte Carlo projection at {_safe(minus_20_equity)} equity">
         </div>
 
         <div class="allocation-risk-secondary">
-            <div class="allocation-risk-heading">
-                Current +20 Points Equity -
-                {_safe(plus_20_equity)} Equity
-            </div>
-
-            <img
-                src="{_safe(plus_20_src)}"
-                alt="Historical-window portfolio outcomes for current allocation plus 20 percentage points equity"
-            >
+            <div class="allocation-risk-heading">{_safe(plus_20_equity)} Equity</div>
+            <img src="{_safe(plus_20_src)}" alt="Monte Carlo projection at {_safe(plus_20_equity)} equity">
         </div>
-
     </div>
 </section>
 """
 
 
 def _render_method_note(report_data):
-    return """
+    return f"""
 <section>
     <h2>Comparison Method</h2>
+    <p class="section-intro">{COMPARISON_SAMPLE_NOTE}</p>
 
     <p class="section-intro">
-        Each allocation case uses the same household assumptions and
-        deterministic market-return assumptions. Portfolio risk is
-        evaluated using rolling historical return windows.
-        Only the modeled Stock/Bond/Cash allocation is changed.
+        Each allocation uses the same household and market assumptions.
+        Only the modeled allocation between stocks, bonds and cash is changed.
     </p>
 
     <p class="section-intro">
-        To reduce report generation time, comparison allocations use
-        every second valid historical starting year. The household's
-        current allocation uses all available Historical Windows.
+        The deterministic projection uses the assumed annual returns.
+        Monte Carlo simulations estimate how often the portfolio reaches
+        zero and show the range of ending portfolio values.
+        Each allocation is evaluated using the same simulated market sequences.
     </p>
 
     <p class="section-intro">
-        For comparison equity levels, the remaining non-equity
-        allocation is divided between bonds and cash using the
-        current household bond-to-cash ratio.
+        Each comparison starts with the current holdings. The model shifts
+        investments within accounts to reach the target household allocation
+        while preserving each account's starting balance.
+    </p>
+
+    <p class="section-intro">
+        For comparison equity levels, the remaining non-equity allocation
+        is divided between bonds and cash using the current household
+        bond-to-cash ratio.
     </p>
 
     <p class="section-intro">
         Investable assets include tax-deferred, taxable, Roth, and HSA
-        assets. Real estate is not included in the allocation being
-        compared.
+        assets. Real estate is excluded from the comparison.
     </p>
 </section>
 """
@@ -621,7 +603,7 @@ def generate_asset_allocation_comparison_report(
         overflow-x: auto;
     }}
 
-    .historical-allocation-risk {{
+    .allocation-risk {{
         margin-top: 34px;
     }}
 
@@ -691,13 +673,7 @@ def generate_asset_allocation_comparison_report(
 <body>
     <main class="report-page">
 
-        {render_report_header(
-            report_data,
-            title=(
-                "Asset Allocation Comparison Report"
-            ),
-            market_wording="historical market conditions",
-        )}
+        {render_report_header(report_data, title="Asset Allocation Comparison Report")}
 
         {_render_current_allocation_highlights(
             report_data
@@ -711,7 +687,7 @@ def generate_asset_allocation_comparison_report(
             report_data
         )}
 
-        {_render_historical_window_risk_visualization(
+        {_render_allocation_risk_visualization(
             report_data,
             output_folder,
         )}

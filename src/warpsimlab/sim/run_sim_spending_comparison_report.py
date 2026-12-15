@@ -1,12 +1,12 @@
-from dataclasses import replace
-
 # run_sim_spending_comparison_report.py
+
+from dataclasses import replace
 
 from datetime import datetime
 
 import numpy as np
 
-from .simulation import run_pipeline
+from .simulation import run_pipeline, build_comparison_mc_config
 from src.warpsimlab.reports.report_data import SpendingComparisonReportData
 from src.warpsimlab.reports.spending_comparison_report import generate_spending_comparison_report
 
@@ -60,52 +60,10 @@ def _distribution(values):
     }
 
 
-def _build_depletion_statistics(total_assets, years):
-    total_assets = np.asarray(total_assets, dtype=float)
-    years = np.asarray(years)
-
-    scenario_count = int(total_assets.shape[0])
-    depleted_mask = np.any(total_assets <= 0.0, axis=1)
-    depleted_count = int(np.sum(depleted_mask))
-    depleted_percent = 100.0 * depleted_count / scenario_count if scenario_count > 0 else 0.0
-
-    depletion_years = []
-
-    for path in total_assets[depleted_mask]:
-        indices = np.where(path <= 0.0)[0]
-
-        if len(indices) == 0:
-            continue
-
-        index = int(indices[0])
-
-        try:
-            depletion_years.append(int(years[index]))
-        except (IndexError, TypeError, ValueError):
-            pass
-
-    if depletion_years:
-        earliest_year = int(min(depletion_years))
-        median_year = int(np.median(depletion_years))
-        latest_year = int(max(depletion_years))
-    else:
-        earliest_year = None
-        median_year = None
-        latest_year = None
-
-    return {
-        "historical_window_count": scenario_count,
-        "windows_reaching_zero_count": depleted_count,
-        "windows_reaching_zero_percent": float(depleted_percent),
-        "earliest_reaching_zero_year": earliest_year,
-        "median_reaching_zero_year": median_year,
-        "latest_reaching_zero_year": latest_year,
-    }
 
 
-def _build_case_result(spending_percentage, deterministic_pipeline_result, historical_pipeline_result):
+def _build_case_result(spending_percentage, deterministic_pipeline_result, mc_result):
     deterministic_core = deterministic_pipeline_result["core"]
-    historical_core = historical_pipeline_result["core"]
 
     # ---------------------------------------------------------
     # Deterministic financial quantities
@@ -124,13 +82,8 @@ def _build_case_result(spending_percentage, deterministic_pipeline_result, histo
     deterministic_lifetime_cash_flow_shortfall = float(np.sum(deterministic_cash_flow_shortfall[0]))
     deterministic_lifetime_uncovered_expense = float(np.sum(deterministic_uncovered_expense[0]))
 
-    # ---------------------------------------------------------
-    # Historical Window risk quantities
-    # ---------------------------------------------------------
-
-    historical_total_assets = np.asarray(historical_core["total_assets"], dtype=float)
-    historical_years = np.asarray(historical_core["year"][0])
-    historical_ending_portfolios = historical_total_assets[:, -1]
+    # Monte Carlo risk quantities
+    mc_total_assets = mc_result["core"]["total_assets"]
 
     return {
         "spending_percentage": float(spending_percentage),
@@ -145,9 +98,9 @@ def _build_case_result(spending_percentage, deterministic_pipeline_result, histo
         "deterministic_lifetime_cash_flow_shortfall": deterministic_lifetime_cash_flow_shortfall,
         "deterministic_lifetime_uncovered_expense": deterministic_lifetime_uncovered_expense,
 
-        # Historical Window risk quantities
-        "depletion": _build_depletion_statistics(historical_total_assets, historical_years),
-        "ending_portfolio": _distribution(historical_ending_portfolios),
+        # Monte Carlo risk quantities
+        "depletion": mc_result["depletion_statistics"],
+        "ending_portfolio": _distribution(mc_total_assets[:, -1]),
     }
 
 
@@ -159,7 +112,6 @@ def run_sim_spending_comparison_report(
     expenses,
     sim_config,
 ):
-    original_config = sim_config
     report_options = getattr(sim_config, "report_options", {})
     spending_percentages = report_options.get("spending_percentages", [])
 
@@ -167,47 +119,28 @@ def run_sim_spending_comparison_report(
     cases = []
     effective_years = None
 
-    # Spending Comparison evaluates the investment portfolio.
-    # Real estate is excluded to match the existing portfolio risk analysis.
-    sim_config = replace(sim_config, include_realestate=False)
-
-    # The report calculates depletion directly from the Historical Window run.
-    sim_config = replace(sim_config, show_simulated_shortfall_rate=False, calculate_simulated_shortfall_rate=False)
-
-    # Prevent run_pipeline() from launching unrelated overlay simulations for every comparison case.
-    sim_config = replace(sim_config, overlay_tax_impacts=False, overlay_fund_expense_impacts=False)
+    # Compare investable portfolios without supplementary simulations or overlays.
+    base_config = replace(sim_config, sim_type="portfolio_sim", include_realestate=False,
+        show_simulated_shortfall_rate=False, calculate_simulated_shortfall_rate=False,
+        overlay_tax_impacts=False, overlay_fund_expense_impacts=False)
 
     for spending_percentage in spending_percentages:
-        sim_config = replace(sim_config, scenario_expense_multiplier=float(spending_percentage) / 100.0)
+        deterministic_config = replace(base_config, results_mode="fill",
+            scenario_expense_multiplier=float(spending_percentage) / 100.0)
 
-        # -------------------------------------------------
-        # Deterministic projection
-        # -------------------------------------------------
+        deterministic_result = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses,
+            deterministic_config, force_num_sims=1)
 
-        sim_config = replace(sim_config, results_mode="fill", sim_type="portfolio_sim")
-
-        deterministic_pipeline_result = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, force_num_sims=1)
         if effective_years is None:
-            effective_years = deterministic_pipeline_result["years"]
+            effective_years = deterministic_result["years"]
 
-        # -------------------------------------------------
-        # Historical Window risk analysis
-        # -------------------------------------------------
+        is_current = float(spending_percentage) == 100.0
+        mc_config = build_comparison_mc_config(deterministic_config, is_current)
 
-        sim_config = replace(sim_config, results_mode="risk_analysis", sim_type="portfolio_sim", risk_analysis_mode="historical_windows")
+        mc_result = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses,
+            mc_config, depletion_num_sims=mc_config.num_sims)
 
-        # Use all Historical Windows for current spending and a subset for comparison cases.
-        if abs(float(spending_percentage) - 100.0) < 1e-9:
-            sim_config = replace(sim_config, historical_window_stride=1)
-        else:
-            #sim_config.historical_window_stride = 4
-            sim_config = replace(sim_config, historical_window_stride=2)
-
-        historical_pipeline_result = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, force_num_sims=None)
-
-        cases.append(_build_case_result(spending_percentage, deterministic_pipeline_result, historical_pipeline_result))
-
-    sim_config = original_config
+        cases.append(_build_case_result(spending_percentage, deterministic_result, mc_result))
 
     report_data = SpendingComparisonReportData(
         report_options=report_options,

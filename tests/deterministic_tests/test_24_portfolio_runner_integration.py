@@ -3,9 +3,11 @@
 import numpy as np
 
 from src.warpsimlab.sim import run_sim_portfolio
+from src.warpsimlab.utils.constants import MAX_SIMULATIONS
 
 
-def test_run_sim_portfolio_caps_num_sims_at_40000_and_sends_correct_plot_payload(monkeypatch):
+def test_run_sim_portfolio_passes_maximum_num_sims_unchanged_and_sends_correct_plot_payload(monkeypatch):
+    # Simulation limits are enforced by input validation; the runner no longer caps or notifies.
     simulation_data = type(
         "PortfolioPlotDataStub",
         (),
@@ -18,9 +20,7 @@ def test_run_sim_portfolio_caps_num_sims_at_40000_and_sends_correct_plot_payload
         "years_list": years_list,
     }
 
-    captured = {
-        "messagebox_calls": [],
-    }
+    captured = {}
 
     def fake_run_pipeline(
         husband_portfolio,
@@ -44,12 +44,8 @@ def test_run_sim_portfolio_caps_num_sims_at_40000_and_sends_correct_plot_payload
         captured["husband"] = husband
         captured["wife"] = wife
 
-    def fake_showinfo(title, message):
-        captured["messagebox_calls"].append((title, message))
-
     monkeypatch.setattr(run_sim_portfolio, "run_pipeline", fake_run_pipeline)
     monkeypatch.setattr(run_sim_portfolio, "plot_portfolio_projection", fake_plot_portfolio_projection)
-    monkeypatch.setattr(run_sim_portfolio.messagebox, "showinfo", fake_showinfo)
 
     husband = object()
     wife = object()
@@ -58,7 +54,7 @@ def test_run_sim_portfolio_caps_num_sims_at_40000_and_sends_correct_plot_payload
         "SimConfig",
         (),
         {
-            "num_sims": 50000,
+            "num_sims": MAX_SIMULATIONS,
             "results_mode": "fill",
             "annotate_plots": True,
             "sim_initial_allocation_mode": "annual",
@@ -75,10 +71,10 @@ def test_run_sim_portfolio_caps_num_sims_at_40000_and_sends_correct_plot_payload
         sim_config=sim_config,
     )
 
-    assert sim_config.num_sims == 50000
+    assert sim_config.num_sims == MAX_SIMULATIONS
 
     assert captured["run_pipeline_force_num_sims"] is None
-    assert captured["run_pipeline_sim_config_num_sims"] == 50000
+    assert captured["run_pipeline_sim_config_num_sims"] == MAX_SIMULATIONS
 
     np.testing.assert_array_equal(captured["years_list"], years_list)
     assert captured["simulation_data"] is simulation_data

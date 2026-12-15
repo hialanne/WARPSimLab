@@ -19,6 +19,8 @@ def _disable_simulation_validation(monkeypatch):
     )
 
 
+# These tests feed a few synthetic paths to verify percentile processing. Standard depletion
+# requires MONTE_CARLO_DEPLETION_RUNS paths and is covered by the depletion policy tests.
 def test_pipeline_median_matches_raw_path_median(monkeypatch):
     _disable_simulation_validation(monkeypatch)
     sim_config = make_sim_config(
@@ -26,6 +28,7 @@ def test_pipeline_median_matches_raw_path_median(monkeypatch):
         num_sims=5,
         results_mode="risk_analysis",
         sim_type="portfolio_sim",
+        calculate_simulated_shortfall_rate=False,
         overlay_tax_impacts=False,
         overlay_fund_expense_impacts=False,
     )
@@ -73,6 +76,7 @@ def test_pipeline_preserves_raw_total_assets_shape(monkeypatch):
         num_sims=4,
         results_mode="risk_analysis",
         sim_type="portfolio_sim",
+        calculate_simulated_shortfall_rate=False,
     )
 
     raw_total_assets = np.array(
@@ -115,6 +119,7 @@ def test_pipeline_does_not_assert_mean_equals_median(monkeypatch):
         num_sims=5,
         results_mode="risk_analysis",
         sim_type="portfolio_sim",
+        calculate_simulated_shortfall_rate=False,
     )
 
     raw_total_assets = np.array(

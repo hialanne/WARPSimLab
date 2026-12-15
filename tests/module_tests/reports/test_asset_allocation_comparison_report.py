@@ -3,6 +3,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from src.warpsimlab.reports import asset_allocation_comparison_report as mod
+from src.warpsimlab.reports.report_common import COMPARISON_SAMPLE_NOTE
 
 
 def make_case(
@@ -23,7 +24,7 @@ def make_case(
         "highlight_only": highlight_only,
         "deterministic_ending_portfolio": ending_portfolio,
         "depletion": {
-            "windows_reaching_zero_percent": depletion_percent,
+            "depletion_percent": depletion_percent,
         },
         "ending_portfolio": {
             "10th_percentile": 10000.0,
@@ -38,7 +39,7 @@ def make_case(
 def make_report_data(cases):
     return SimpleNamespace(
         comparison_cases=cases,
-        historical_plot_assets={},
+        plot_assets={},
         warnings=[],
     )
 
@@ -154,19 +155,25 @@ def test_render_highlights_marks_zero_ending_portfolio():
 def test_render_portfolio_results_marks_current_and_zero():
     report_data = make_report_data(
         [
-            make_case(40.0),
+            make_case(40.0, depletion_percent=3.0),
             make_case(
                 60.0,
                 current=True,
                 ending_portfolio=0.0,
+                depletion_percent=12.5,
             ),
-            make_case(80.0),
+            make_case(80.0, depletion_percent=20.0),
         ]
     )
 
     html = mod._render_portfolio_durability(
         report_data
     )
+
+    # Each row shows its Monte Carlo depletion percentage.
+    assert "3.0%" in html
+    assert "12.5%" in html
+    assert "20.0%" in html
 
     assert "Portfolio Results by Allocation" in html
     assert "60% - Current" in html
@@ -217,9 +224,9 @@ def test_render_portfolio_outcomes_marks_zero_percentiles():
     assert html.count("ending-portfolio-zero") == 2
 
 
-def test_historical_visualization_requires_all_three_plots():
+def test_monte_carlo_visualization_requires_all_three_plots():
     report_data = SimpleNamespace(
-        historical_plot_assets={
+        plot_assets={
             "current": {
                 "path": "current.png",
                 "equity_percentage": 60.0,
@@ -232,7 +239,7 @@ def test_historical_visualization_requires_all_three_plots():
     )
 
     assert (
-        mod._render_historical_window_risk_visualization(
+        mod._render_allocation_risk_visualization(
             report_data,
             ".",
         )
@@ -244,8 +251,34 @@ def test_method_note_describes_allocation_rules():
     html = mod._render_method_note(
         SimpleNamespace()
     )
+    # Compare text independently of the HTML source line wrapping.
+    html = " ".join(html.split())
 
-    assert "Only the modeled Stock/Bond/Cash" in html
+    assert COMPARISON_SAMPLE_NOTE in html
+    assert "Only the modeled allocation between stocks, bonds and cash is changed" in html
+    assert "Monte Carlo simulations estimate how often the portfolio reaches" in html
+    assert "same simulated market sequences" in html
     assert "current household bond-to-cash ratio" in html
     assert "tax-deferred, taxable, Roth, and HSA" in html
-    assert "Real estate is not included" in html
+    assert "Real estate is excluded from the comparison" in html
+    assert "historical" not in html.lower()
+
+
+def test_monte_carlo_visualization_renders_three_projections(tmp_path):
+    report_data = SimpleNamespace(
+        plot_assets={
+            "current": {"path": str(tmp_path / "assets" / "current.png"), "equity_percentage": 60.0},
+            "minus_20": {"path": str(tmp_path / "assets" / "minus.png"), "equity_percentage": 40.0},
+            "plus_20": {"path": str(tmp_path / "assets" / "plus.png"), "equity_percentage": 80.0},
+        }
+    )
+
+    html = mod._render_allocation_risk_visualization(report_data, str(tmp_path))
+
+    assert "Monte Carlo Portfolio Projections by Allocation" in html
+    assert "assets/current.png" in html
+    assert "assets/minus.png" in html
+    assert "assets/plus.png" in html
+    assert "Current Allocation - 60% Equity" in html
+    assert "Monte Carlo projection at 40% equity" in html
+    assert "Monte Carlo projection at 80% equity" in html

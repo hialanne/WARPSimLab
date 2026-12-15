@@ -174,7 +174,6 @@ def test_run_sim_portfolio_calls_expected_csv_writer(monkeypatch):
         },
     )
     monkeypatch.setattr(run_sim_portfolio, "plot_portfolio_projection", lambda *args, **kwargs: None)
-    monkeypatch.setattr(run_sim_portfolio.messagebox, "showinfo", lambda *args, **kwargs: None)
 
     def fake_writer(years, sim_data, sim_config, prefix):
         captured["args"] = (years, sim_data, sim_config, prefix)

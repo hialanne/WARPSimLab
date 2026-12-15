@@ -6,6 +6,8 @@ import numpy as np
 import pytest
 
 from src.warpsimlab.sim import run_sim_retirement_ss_comparison_report as mod
+from src.warpsimlab.utils.constants import MONTE_CARLO_COMPARISON_RUNS, MONTE_CARLO_DEPLETION_RUNS
+from tests.architectural_helpers import make_person
 
 
 def test_clamp_social_security_age_limits_range():
@@ -334,28 +336,80 @@ def test_deterministic_lifetime_total_rejects_non_2d_array():
         )
 
 
-def test_build_depletion_statistics_tracks_first_depletion():
-    total_assets = np.array(
-        [
-            [100.0, 80.0, 0.0, 0.0],
-            [100.0, 90.0, 70.0, 60.0],
-            [100.0, 0.0, 0.0, 0.0],
-            [100.0, 110.0, 120.0, 130.0],
-        ]
-    )
+def test_run_report_uses_one_deterministic_and_one_monte_carlo_execution_per_timing_case(monkeypatch, scenario_builders):
+    calls = []
 
-    years = np.array(
-        [2026, 2027, 2028, 2029]
-    )
+    def fake_run_pipeline(*args, **kwargs):
+        sim_config = args[5]
+        calls.append({"husband": args[2], "wife": args[3], "sim_config": sim_config, "kwargs": kwargs})
+        series = np.array([[0.0, 1200.0, 1200.0, 1200.0, 1200.0, 1200.0, 1200.0, 1200.0, 1200.0, 1200.0, 1200.0, 1200.0]])
+        zeros = np.zeros_like(series)
+        core = {
+            "total_assets": np.array([[100.0] * 12]),
+            "breakdown_by_class": {"ss": series, "pension": zeros, "annuity": zeros},
+            "funding_gap": zeros,
+            "terminal_year": np.array([-1]),
+        }
+        depletion_statistics = None
+        if sim_config.results_mode == "risk_analysis":
+            depletion_statistics = {"scenario_count": sim_config.num_sims, "depletion_percent": 12.0}
+        return {"years": 11, "core": core, "depletion_statistics": depletion_statistics}
 
-    result = mod._build_depletion_statistics(
-        total_assets,
-        years,
-    )
+    captured = {}
 
-    assert result["historical_window_count"] == 4
-    assert result["reaching_zero_count"] == 2
-    assert result["reaching_zero_percent"] == pytest.approx(50.0)
-    assert result["earliest_reaching_zero_year"] == pytest.approx(2027.0)
-    assert result["median_reaching_zero_year"] == pytest.approx(2027.5)
-    assert result["latest_reaching_zero_year"] == pytest.approx(2028.0)
+    def fake_generate(report_data):
+        captured["report_data"] = report_data
+        return "timing.html"
+
+    monkeypatch.setattr(mod, "run_pipeline", fake_run_pipeline)
+    monkeypatch.setattr(mod, "generate_retirement_ss_comparison_report", fake_generate)
+
+    husband = make_person(age=60, retire_age=65, ss=24000.0, ss_age=67)
+    config = scenario_builders.make_config(start_year=2026, years_to_simulate=11, num_sims=5000,
+        include_realestate=True, report_options={"retirement_ages": [63], "social_security_ages": [70]})
+
+    assert mod.run_sim_retirement_ss_comparison_report(None, None, husband, None, None, config) == "timing.html"
+
+    # Retirement ages 63 and 65 crossed with claiming ages 67 and 70.
+    expected_timing = [(63, 67), (63, 70), (65, 67), (65, 70)]
+    assert len(calls) == 8
+    for index in range(4):
+        deterministic = calls[2 * index]
+        monte_carlo = calls[2 * index + 1]
+        is_current = expected_timing[index] == (65, 67)
+
+        assert deterministic["kwargs"] == {"force_num_sims": 1}
+        assert deterministic["sim_config"].results_mode == "fill"
+        assert deterministic["sim_config"].calculate_simulated_shortfall_rate is False
+        assert deterministic["husband"].retire_age == expected_timing[index][0]
+        assert deterministic["husband"].ss_age == expected_timing[index][1]
+
+        expected_sims = MONTE_CARLO_COMPARISON_RUNS
+        if is_current:
+            expected_sims = MONTE_CARLO_DEPLETION_RUNS
+
+        mc_config = monte_carlo["sim_config"]
+        assert monte_carlo["kwargs"] == {"depletion_num_sims": expected_sims}
+        assert monte_carlo["husband"] is deterministic["husband"]
+        assert monte_carlo["wife"] is None
+        assert mc_config.num_sims == expected_sims
+        assert mc_config.results_mode == "risk_analysis"
+        assert mc_config.risk_analysis_mode == "monte_carlo"
+        assert mc_config.calculate_simulated_shortfall_rate is True
+        assert mc_config.include_realestate is False
+
+    cases = captured["report_data"].comparison_cases
+    current_flags = []
+    depletion_counts = []
+    for case in cases:
+        current_flags.append(case["is_current_timing"])
+        depletion_counts.append(case["depletion"]["scenario_count"])
+    assert current_flags == [False, False, True, False]
+    assert depletion_counts == [100, 100, 250, 100]
+    assert cases[2]["depletion"]["depletion_percent"] == pytest.approx(12.0)
+
+    # The caller's person and configuration are unchanged.
+    assert husband.retire_age == 65
+    assert husband.ss_age == 67
+    assert config.num_sims == 5000
+    assert config.include_realestate is True

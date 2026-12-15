@@ -3,6 +3,7 @@
 import numpy as np
 
 from src.warpsimlab.sim.simulationObject import RunContext
+from src.warpsimlab.utils.constants import MONTE_CARLO_SEED
 from src.warpsimlab.utils.io_utils import (
     load_historical_asset_returns_json,
     load_historical_inflation_json,
@@ -10,10 +11,6 @@ from src.warpsimlab.utils.io_utils import (
 from src.warpsimlab.utils.market_statistics import adjust_annual_rates
 
 from . import diagnosticEngine
-
-
-#MONTE_CARLO_SEED = 12345
-MONTE_CARLO_SEED = 56789
 
 
 def _adjust_historical_rates(rates, selected_indices, adjustment, series):
