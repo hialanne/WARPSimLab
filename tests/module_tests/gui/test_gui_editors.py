@@ -80,6 +80,11 @@ def _make_gui(advanced=True, second_person=True):
     gui.expensesDict = object()
     gui._on_second_person_changed = lambda: None
 
+    # Record the leaving-editor commit requested before an open editor is replaced.
+    gui.prepare_calls = []
+    gui.prepare_result = True
+    gui.prepare_gui_action = lambda leaving_editor=False: gui.prepare_calls.append(leaving_editor) or gui.prepare_result
+
     return gui
 
 
@@ -90,6 +95,7 @@ def test_edit_main_home(monkeypatch):
 
     gui.edit_main_home()
 
+    assert gui.prepare_calls == [True]
     assert gui.edit_frame_container.winfo_children() == []
     assert len(factory.instances) == 1
     assert factory.instances[0].kwargs["title"] == "Home"
@@ -317,40 +323,60 @@ def test_edit_withdrawal_strategies(monkeypatch):
 
 
 def test_edit_simulation_assumptions(monkeypatch):
-    # A class, not a factory instance: _clear_editor_frame checks isinstance(widget, HistoricalEditFrame).
-    class RecordingHistoricalFrame(DummyFrame):
-        instances = []
-
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, **kwargs)
-            RecordingHistoricalFrame.instances.append(self)
-
     gui = _make_gui()
-    monkeypatch.setattr(gui_editors, "HistoricalEditFrame", RecordingHistoricalFrame)
+    factory = FrameFactory()
+    monkeypatch.setattr(gui_editors, "HistoricalEditFrame", factory)
 
     gui.edit_simulation_assumptions()
 
-    frame = RecordingHistoricalFrame.instances[0]
+    frame = factory.instances[0]
     assert frame.kwargs["historical_data"] is gui
     assert frame.kwargs["title"] == "Assumptions"
 
 
 @pytest.mark.parametrize("committed", [True, False])
-def test_leaving_assumptions_editor_commits_pending_market_edits_first(monkeypatch, committed):
-    class OpenHistoricalFrame(DummyChild):
-        pass
-
+def test_leaving_any_editor_commits_pending_edits_first(committed):
     gui = _make_gui()
-    monkeypatch.setattr(gui_editors, "HistoricalEditFrame", OpenHistoricalFrame)
-    editor = OpenHistoricalFrame()
-    gui.edit_frame_container.children = [editor]
-    commits = []
-    gui.commit_pending_gui_edits = lambda: commits.append(True) or committed
+    editor = gui.edit_frame_container.children[0]
+    gui.prepare_result = committed
 
     assert gui._clear_editor_frame() is committed
 
-    assert commits == [True]
+    assert gui.prepare_calls == [True]
     assert editor.destroyed is committed
+
+
+def test_failed_commit_keeps_current_editor_and_skips_new_editor(monkeypatch):
+    gui = _make_gui()
+    factory = FrameFactory()
+    monkeypatch.setattr(gui_editors, "ExpensesEditFrame", factory)
+    gui.prepare_result = False
+
+    gui.edit_expenses()
+
+    assert factory.instances == []
+    assert len(gui.edit_frame_container.winfo_children()) == 1
+
+
+def test_empty_editor_area_does_not_require_commit():
+    gui = _make_gui()
+    gui.edit_frame_container.children = []
+
+    assert gui._clear_editor_frame() is True
+    assert gui.prepare_calls == []
+
+
+@pytest.mark.parametrize("can_leave", [True, False])
+def test_can_leave_callback_runs_after_commit_and_can_keep_editor(can_leave):
+    gui = _make_gui()
+    editor = gui.edit_frame_container.children[0]
+    order = []
+    gui.prepare_gui_action = lambda leaving_editor=False: order.append("prepare") or True
+
+    assert gui._clear_editor_frame(can_leave=lambda: order.append("can_leave") or can_leave) is can_leave
+
+    assert order == ["prepare", "can_leave"]
+    assert editor.destroyed is can_leave
 
 
 def test_edit_simulation_settings(monkeypatch):

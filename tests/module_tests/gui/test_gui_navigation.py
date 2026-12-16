@@ -155,7 +155,9 @@ def test_save_user_mode_ignores_invalid_mode(monkeypatch, tmp_path):
 
 def test_on_mode_changed_destroys_editor_children_and_calls_home():
     gui = _make_gui()
+    prepare_calls = []
     gui._clear_editor_frame = types.MethodType(PortfolioSimulatorGUI_EditorsMixin._clear_editor_frame, gui)
+    gui.prepare_gui_action = lambda leaving_editor=False: prepare_calls.append(leaving_editor) or True
     gui.edit_frame_container = DummyContainer()
     gui.guided_tutorial_controller = DummyTutorialController(active=False)
 
@@ -166,13 +168,16 @@ def test_on_mode_changed_destroys_editor_children_and_calls_home():
 
     gui._on_mode_changed()
 
+    assert prepare_calls == [True]
     assert gui.edit_frame_container.winfo_children() == []
     assert calls == ["save", "buttons", "home"]
 
 
 def test_on_mode_changed_refreshes_active_tutorial_instead_of_home():
     gui = _make_gui()
+    prepare_calls = []
     gui._clear_editor_frame = types.MethodType(PortfolioSimulatorGUI_EditorsMixin._clear_editor_frame, gui)
+    gui.prepare_gui_action = lambda leaving_editor=False: prepare_calls.append(leaving_editor) or True
     gui.edit_frame_container = DummyContainer()
     gui.guided_tutorial_controller = DummyTutorialController(active=True)
 
@@ -183,6 +188,7 @@ def test_on_mode_changed_refreshes_active_tutorial_instead_of_home():
 
     gui._on_mode_changed()
 
+    assert prepare_calls == [True]
     assert gui.guided_tutorial_controller.refresh_calls == 1
     assert home_calls == []
 

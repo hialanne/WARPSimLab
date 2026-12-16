@@ -63,6 +63,15 @@ class PortfolioSimulatorGUI(
     PortfolioSimulatorGUI_EditorsMixin, PortfolioSimulatorGUI_ReportsMixin,
     PortfolioSimulatorGUI_RunMixin, PortfolioSimulatorGUI_IOMixin
 ):
+    PORTFOLIO_SETTINGS_DEFAULTS = {
+        "use_fund_expenses": True,
+        "initial_allocation_mode": "dont-rebalance",
+        "rebalance_every_year": True,
+        "custom_stock": 0.0,
+        "custom_bonds": 0.0,
+        "custom_cash": 100.0,
+    }
+
     def _warn_legacy_xwayland_scaling(self):
         if sys.platform != "linux":
             return
@@ -335,6 +344,7 @@ class PortfolioSimulatorGUI(
         )
 
         # Default simulation settings
+        # Default simulation settings
         self.simulation_settings = {
             "start_year": datetime.now().year,
             "longevity_mode": "fixed_years",
@@ -342,14 +352,8 @@ class PortfolioSimulatorGUI(
             "years_to_simulate": DEFAULT_YEARS,
             "num_sims": DEFAULT_SIMULATIONS,
             "fund_expense": DEFAULT_FUND_EXPENSE,
-            "use_fund_expenses": True,
-            "initial_allocation_mode": "dont-rebalance",
-            "rebalance_every_year": True,
-            "custom_stock": 0.0,
-            "custom_bonds": 0.0,
-            "custom_cash": 100.0,
+            **self.PORTFOLIO_SETTINGS_DEFAULTS,
         }
-
         default_csv_dir = os.path.join(os.path.expanduser("~"), "Desktop", "WARPSimLab")
 
         self.simulation_controls = {

@@ -4,7 +4,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk, messagebox
 
-from src.warpsimlab.gui.gui_validation import mark_validation_failed, parse_finite_float
+from src.warpsimlab.gui.gui_validation import TrackedStringVar, mark_validation_failed, parse_finite_float
 from src.warpsimlab.utils.tooltip import Tooltip
 from src.warpsimlab.gui.gui_utils import bind_entry_commit_on_return
 from src.warpsimlab.gui.gui_scaling import ScalableFrameMixin
@@ -68,24 +68,28 @@ class RealEstateEditFrame(ScalableFrameMixin, ttk.Frame):
         self._build_fields()
         self._update_totals()
 
+
     def _format_money(self, value):
         return f"{float(value):,.0f}"
+
 
     def _parse_money(self, raw_value):
         return parse_finite_float(raw_value, allow_commas=True, allow_scientific=False, minimum=0)
 
+
     def _init_vars(self):
-        self.h_real_estate_var = tk.StringVar(
+        self.h_real_estate_var = TrackedStringVar(
             value=self._format_money(self.husband_portfolio.real_estate)
         )
 
         self.w_real_estate_var = None
         if self.wife_portfolio:
-            self.w_real_estate_var = tk.StringVar(
+            self.w_real_estate_var = TrackedStringVar(
                 value=self._format_money(self.wife_portfolio.real_estate)
             )
 
         self.total_real_estate_var = tk.StringVar(value="--")
+
 
     def _build_fields(self):
         row = 1
@@ -140,34 +144,39 @@ class RealEstateEditFrame(ScalableFrameMixin, ttk.Frame):
             state="readonly"
         ).grid(row=row, column=3, sticky="w", padx=5)
 
+
     def _validate_real_estate_on_focusout(self, proposed_value, person_key):
         if person_key == "husband":
             portfolio = self.husband_portfolio
             var = self.h_real_estate_var
-            person_label = person_display_name(person_key)
         else:
             portfolio = self.wife_portfolio
             var = self.w_real_estate_var
-            person_label = person_display_name(person_key)
+
+        if not var.dirty:
+            return True
+
+        person_label = person_display_name(person_key)
 
         try:
             parsed = self._parse_money(proposed_value)
             portfolio.real_estate = parsed
 
-            self.after_idle(lambda: var.set(self._format_money(parsed)))
+            var.schedule_display_value(self, self._format_money(parsed))
             self.after_idle(self._update_totals)
             return True
 
         except ValueError as exc:
             current_value = portfolio.real_estate
 
-            self.after_idle(lambda: var.set(self._format_money(current_value)))
+            var.schedule_display_value(self, self._format_money(current_value))
             self.after_idle(self._update_totals)
             mark_validation_failed(self)
             messagebox.showerror(
                 "Invalid Input", f"Real Estate / {person_label}: {exc}", parent=self.winfo_toplevel()
             )
             return True
+
 
     def _update_totals(self):
         husband_value = self.husband_portfolio.real_estate

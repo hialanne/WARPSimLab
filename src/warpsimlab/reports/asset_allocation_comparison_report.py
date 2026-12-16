@@ -477,7 +477,6 @@ def _render_method_note(report_data):
         The deterministic projection uses the assumed annual returns.
         Monte Carlo simulations estimate how often the portfolio reaches
         zero and show the range of ending portfolio values.
-        Each allocation is evaluated using the same simulated market sequences.
     </p>
 
     <p class="section-intro">

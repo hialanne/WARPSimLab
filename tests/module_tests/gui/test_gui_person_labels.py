@@ -192,6 +192,12 @@ def test_automatic_longevity_uses_each_persons_sex_not_internal_key(tk_root, mod
     assert wife_expected != modeled_death_age_for_survival(54, other[wife_sex], probability)
 
 
+def _type(var, raw):
+    """Write a user edit into a tracked field and return the proposed value for its validator."""
+    var.set(raw)
+    return raw
+
+
 class _Person:
     def __init__(self, **values):
         defaults = dict(age=60, income=100000.0, retire_age=65, ss=20000.0, ss_age=67, pension=0.0, pension_age=65,
@@ -208,12 +214,12 @@ def test_normal_income_validation_message_names_the_edited_person(tk_root, valid
     monkeypatch.setattr(gui_normalIncome, "Tooltip", lambda *args, **kwargs: None)
     persons = {"husband": _Person(income=120000.0), "wife": _Person(income=75000.0)}
     frame = gui_normalIncome.NormalIncomeEditFrame(tk_root, persons, mode="Advanced")
-    frame._validate_person_field_on_focusout("bad", person, "income")
+    frame._validate_person_field_on_focusout(_type(frame.vars[person]["income"], "bad"), person, "income")
     tk_root.update_idletasks()
     assert _messages(validation_errors)[0].startswith(f"Normal Income / {label} / Income: ")
     assert persons["husband"].income == 120000.0
     assert persons["wife"].income == 75000.0
-    frame._validate_person_field_on_focusout("80,000", person, "income")
+    frame._validate_person_field_on_focusout(_type(frame.vars[person]["income"], "80,000"), person, "income")
     tk_root.update_idletasks()
     assert persons[person].income == 80000.0
     assert frame.vars["husband"]["income"].get() == ("80,000" if person == "husband" else "120,000")
@@ -231,8 +237,8 @@ def test_medicare_headers_and_validation_messages_follow_the_person(tk_root, val
     _assert_no_old_labels(texts)
     assert frame.vars["husband"]["medicare_start_age"].get() == "65"
     assert frame.vars["wife"]["medicare_start_age"].get() == "66"
-    frame._validate_person_field("-1", "wife", "medicare_annual_cost")
-    frame._validate_person_field("121", "husband", "medicare_start_age")
+    frame._validate_person_field(_type(frame.vars["wife"]["medicare_annual_cost"], "-1"), "wife", "medicare_annual_cost")
+    frame._validate_person_field(_type(frame.vars["husband"]["medicare_start_age"], "121"), "husband", "medicare_start_age")
     tk_root.update_idletasks()
     messages = _messages(validation_errors)
     assert messages[0].startswith("Medicare & IRMAA / Spouse / Annual Medicare Cost: ")
@@ -265,11 +271,12 @@ def test_portfolio_dollar_validation_message_names_the_edited_person(tk_root, va
     husband = _portfolio(scenario_builders, equity_pre=1000.0)
     wife = _portfolio(scenario_builders, equity_pre=2000.0)
     frame = gui_portfolioDollars.PortfolioDollarsEditFrame(tk_root, husband, wife, mode="Advanced")
-    frame._validate_portfolio_field_on_focusout("-5", person, "equity_pre")
+    vars_dict = frame.h_vars if person == "husband" else frame.w_vars
+    frame._validate_portfolio_field_on_focusout(_type(vars_dict["equity_pre"], "-5"), person, "equity_pre")
     tk_root.update_idletasks()
     assert _messages(validation_errors)[0].startswith(f"Portfolio / {label} / Stocks Tax-Deferred: ")
     assert husband.equity_pre == 1000.0 and wife.equity_pre == 2000.0
-    frame._validate_portfolio_field_on_focusout("7,500", person, "equity_pre")
+    frame._validate_portfolio_field_on_focusout(_type(vars_dict["equity_pre"], "7,500"), person, "equity_pre")
     tk_root.update_idletasks()
     assert (husband.equity_pre, wife.equity_pre) == ((7500.0, 2000.0) if person == "husband" else (1000.0, 7500.0))
 
@@ -284,7 +291,8 @@ def test_real_estate_headers_and_validation_message_follow_the_person(tk_root, v
     _assert_no_old_labels(texts)
     assert frame.h_real_estate_var.get() == "100,000"
     assert frame.w_real_estate_var.get() == "250,000"
-    frame._validate_real_estate_on_focusout("bad", person)
+    var = frame.h_real_estate_var if person == "husband" else frame.w_real_estate_var
+    frame._validate_real_estate_on_focusout(_type(var, "bad"), person)
     tk_root.update_idletasks()
     assert _messages(validation_errors)[0].startswith(f"Real Estate / {label}: ")
     assert husband.real_estate == 100000.0 and wife.real_estate == 250000.0

@@ -2,6 +2,7 @@
 
 import pytest
 
+from src.warpsimlab.gui.gui_editors import PortfolioSimulatorGUI_EditorsMixin
 from src.warpsimlab.gui.reports import gui_reports
 
 
@@ -59,9 +60,29 @@ class FrameFactory:
         return frame
 
 
+REPORT_ENTRY_POINTS = [
+    ("edit_report_executive_summary", "ExecutiveSummaryReportFrame"),
+    ("edit_report_year_by_year_details", "YearByYearDetailsReportFrame"),
+    ("edit_report_taxes", "TaxReportFrame"),
+    ("edit_report_estate", "EstateReportFrame"),
+    ("edit_report_historical_window_risk", "HistoricalWindowRiskReportFrame"),
+    ("edit_report_monte_carlo_risk", "MonteCarloRiskReportFrame"),
+    ("edit_report_spending_comparison", "SpendingComparisonReportFrame"),
+    ("edit_report_asset_allocation_comparison", "AssetAllocationComparisonReportFrame"),
+    ("edit_report_retirement_ss_comparison", "RetirementSSComparisonReportFrame"),
+]
+
+
+class ReportsGUI(gui_reports.PortfolioSimulatorGUI_ReportsMixin, PortfolioSimulatorGUI_EditorsMixin):
+    """Combine the reports mixin with the production editor-clearing mechanism."""
+
+
 def _make_gui(advanced=True, use_mode="expenses"):
-    gui = gui_reports.PortfolioSimulatorGUI_ReportsMixin()
+    gui = ReportsGUI()
     gui._advanced_only = lambda: advanced
+    gui.prepare_calls = []
+    gui.prepare_result = True
+    gui.prepare_gui_action = lambda leaving_editor=False: gui.prepare_calls.append(leaving_editor) or gui.prepare_result
     gui.edit_frame_container = DummyContainer()
     gui.simulation_controls = {"use_mode": use_mode}
 
@@ -172,6 +193,7 @@ def test_report_editor_routes_to_correct_frame(monkeypatch, method_name, class_n
 
     getattr(gui, method_name)()
 
+    assert gui.prepare_calls == [True]
     assert gui.edit_frame_container.winfo_children() == []
     assert len(factory.instances) == 1
 
@@ -183,20 +205,7 @@ def test_report_editor_routes_to_correct_frame(monkeypatch, method_name, class_n
     assert frame.pack_calls == [{"padx": 10, "pady": 5, "fill": "x"}]
 
 
-@pytest.mark.parametrize(
-    "method_name,class_name",
-    [
-        ("edit_report_executive_summary", "ExecutiveSummaryReportFrame"),
-        ("edit_report_year_by_year_details", "YearByYearDetailsReportFrame"),
-        ("edit_report_taxes", "TaxReportFrame"),
-        ("edit_report_estate", "EstateReportFrame"),
-        ("edit_report_historical_window_risk", "HistoricalWindowRiskReportFrame"),
-        ("edit_report_monte_carlo_risk", "MonteCarloRiskReportFrame"),
-        ("edit_report_spending_comparison", "SpendingComparisonReportFrame"),
-        ("edit_report_asset_allocation_comparison", "AssetAllocationComparisonReportFrame"),
-        ("edit_report_retirement_ss_comparison", "RetirementSSComparisonReportFrame"),
-    ],
-)
+@pytest.mark.parametrize("method_name,class_name", REPORT_ENTRY_POINTS)
 def test_report_editors_do_nothing_in_basic_mode(monkeypatch, method_name, class_name):
     gui = _make_gui(advanced=False)
     factory = FrameFactory()
@@ -204,6 +213,20 @@ def test_report_editors_do_nothing_in_basic_mode(monkeypatch, method_name, class
 
     getattr(gui, method_name)()
 
+    assert factory.instances == []
+    assert len(gui.edit_frame_container.winfo_children()) == 1
+
+
+@pytest.mark.parametrize("method_name,class_name", REPORT_ENTRY_POINTS)
+def test_report_editors_keep_current_editor_when_pending_edits_fail(monkeypatch, method_name, class_name):
+    gui = _make_gui()
+    factory = FrameFactory()
+    monkeypatch.setattr(gui_reports, class_name, factory)
+    gui.prepare_result = False
+
+    getattr(gui, method_name)()
+
+    assert gui.prepare_calls == [True]
     assert factory.instances == []
     assert len(gui.edit_frame_container.winfo_children()) == 1
 

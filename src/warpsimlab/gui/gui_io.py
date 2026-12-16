@@ -237,6 +237,40 @@ class PortfolioSimulatorGUI_IOMixin:
         return result
 
 
+    def _parse_portfolio_settings(self, data):
+        settings = {}
+
+        for name, default in self.PORTFOLIO_SETTINGS_DEFAULTS.items():
+            key = "DEFAULT_" + name.upper()
+            settings[name] = data.get(key, default)
+
+        for name in ("use_fund_expenses", "rebalance_every_year"):
+            if not isinstance(settings[name], bool):
+                raise ValueError(f"{name} must be true or false.")
+
+        mode = settings["initial_allocation_mode"]
+        if mode not in ("dont-rebalance", "30-30-40", "50-30-20", "70-20-10", "custom"):
+            raise ValueError(f"Invalid initial allocation mode: {mode}")
+
+        total = 0.0
+        for name in ("custom_stock", "custom_bonds", "custom_cash"):
+            key = "DEFAULT_" + name.upper()
+            if mode == "custom" and key not in data:
+                raise ValueError(f"Missing custom allocation: {key}")
+
+            value = settings[name]
+            if type(value) not in (int, float) or not 0 <= value <= 100:
+                raise ValueError(f"{key} must be a number between 0 and 100.")
+
+            settings[name] = float(value)
+            total += settings[name]
+
+        if mode == "custom" and abs(total - 100.0) > 1.0e-9:
+            raise ValueError(f"Custom asset allocation must total 100%. Current total is {total:g}%.")
+
+        return settings
+
+
     def _load_from_json(self, file_path, remember_directory=True):
         try:
             # Load JSON
@@ -272,6 +306,7 @@ class PortfolioSimulatorGUI_IOMixin:
                 raise ValueError("Historical MAGI data is invalid.")
 
             qcd_settings = self._parse_qcd_settings(data)
+            portfolio_settings = self._parse_portfolio_settings(data)
             include_rmd = data.get("INCLUDE_RMD", True)
             if not isinstance(include_rmd, bool):
                 raise ValueError("Include RMD setting must be true or false.")
@@ -397,6 +432,7 @@ class PortfolioSimulatorGUI_IOMixin:
             loaded_years = data.get("DEFAULT_YEARS", DEFAULT_YEARS)
             fixed_years = data.get("DEFAULT_FIXED_YEARS", loaded_years)
 
+            self.simulation_settings.update(portfolio_settings)
             self.simulation_settings["start_year"] = data.get("DEFAULT_START_YEAR", LEGACY_SIMULATION_START_YEAR)
             self.simulation_settings["longevity_mode"] = longevity_mode
             self.simulation_settings["fixed_years_to_simulate"] = fixed_years
@@ -497,7 +533,7 @@ class PortfolioSimulatorGUI_IOMixin:
         to a JSON file using the DEFAULT_ keys convention.
         """
 
-        if not self._clear_editor_frame():
+        if not self.prepare_gui_action():
             return
 
         # --- Build the JSON structure using upper-case DEFAULT_ keys ---
@@ -647,6 +683,10 @@ class PortfolioSimulatorGUI_IOMixin:
             ],
             "STATE_OF_RESIDENCE": self.simulation_controls["state_of_residence"],
         })
+
+        # Portfolio allocation, rebalancing and fund expense settings
+        for name in self.PORTFOLIO_SETTINGS_DEFAULTS:
+            updated_values["DEFAULT_" + name.upper()] = self.simulation_settings[name]
 
         # --- Ask user where to save ---
         file_path = filedialog.asksaveasfilename(

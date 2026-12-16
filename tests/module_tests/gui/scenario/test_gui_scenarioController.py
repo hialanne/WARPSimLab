@@ -640,6 +640,7 @@ def test_resync_rebuilds_baseline_and_scenario_in_order(monkeypatch, main_gui):
 
     calls = []
 
+    main_gui.prepare_gui_action = lambda: calls.append("prepare") or True
     monkeypatch.setattr(controller, "_cancel_pending_update", lambda: calls.append("cancel"))
     monkeypatch.setattr(controller, "_build_snapshots_from_truth", lambda: calls.append("build_snapshots"))
     monkeypatch.setattr(controller, "_build_controls_ui", lambda: calls.append("build_ui"))
@@ -658,6 +659,7 @@ def test_resync_rebuilds_baseline_and_scenario_in_order(monkeypatch, main_gui):
     assert controller.plot_style == mod.SCENARIO_PLOT_STYLE_FILL
     assert controller._needs_redraw is False
     assert calls == [
+        "prepare",
         "cancel",
         "build_snapshots",
         "build_ui",
@@ -666,6 +668,64 @@ def test_resync_rebuilds_baseline_and_scenario_in_order(monkeypatch, main_gui):
         "baseline_results",
         "run",
     ]
+
+
+def test_resync_keeps_working_scenario_when_pending_edits_fail(monkeypatch, main_gui):
+    controller = mod.ScenarioController(main_gui)
+    controller.window = DummyWindow()
+    controller.session_active = True
+    controller.mode = mod.SCENARIO_MODE_PORTFOLIO_COMPARE
+    controller.plot_style = mod.SCENARIO_PLOT_STYLE_HISTORICAL_RISK
+    prepare_calls = []
+    main_gui.prepare_gui_action = lambda: prepare_calls.append(True) or False
+    monkeypatch.setattr(controller, "_rebuild_scenario_from_gui", lambda: pytest.fail("scenario should not be rebuilt"))
+
+    controller.resync()
+
+    assert prepare_calls == [True]
+    assert controller.mode == mod.SCENARIO_MODE_PORTFOLIO_COMPARE
+    assert controller.plot_style == mod.SCENARIO_PLOT_STYLE_HISTORICAL_RISK
+
+
+def test_resync_stops_when_session_closes_during_validation(monkeypatch, main_gui):
+    controller = mod.ScenarioController(main_gui)
+    controller.window = DummyWindow()
+    controller.session_active = True
+
+    def close_session():
+        controller.session_active = False
+        return True
+
+    main_gui.prepare_gui_action = close_session
+    monkeypatch.setattr(controller, "_rebuild_scenario_from_gui", lambda: pytest.fail("scenario should not be rebuilt"))
+
+    controller.resync()
+
+
+def test_new_session_does_not_start_when_pending_edits_fail(main_gui):
+    controller = mod.ScenarioController(main_gui)
+    prepare_calls = []
+    main_gui.prepare_gui_action = lambda: prepare_calls.append(True) or False
+
+    controller._start_session()
+
+    assert prepare_calls == [True]
+    assert controller.session_active is False
+    assert controller.window is None
+    assert main_gui.results_button.state is None
+    assert not hasattr(main_gui, "scenario_debug")
+
+
+def test_refocusing_existing_session_does_not_validate_or_rebuild(monkeypatch, main_gui):
+    controller = mod.ScenarioController(main_gui)
+    controller.window = DummyWindow()
+    controller.session_active = True
+    main_gui.prepare_gui_action = lambda: pytest.fail("refocus should not validate main GUI edits")
+    monkeypatch.setattr(controller, "_rebuild_scenario_from_gui", lambda: pytest.fail("scenario should not be rebuilt"))
+
+    controller.start_or_focus()
+
+    assert controller.window.lift_count == 1
 
 
 def test_mode_change_updates_mode_and_renders_only(monkeypatch, main_gui):

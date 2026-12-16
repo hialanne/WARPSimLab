@@ -4,7 +4,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk, messagebox
 
-from src.warpsimlab.gui.gui_validation import mark_validation_failed, parse_finite_float, parse_integer
+from src.warpsimlab.gui.gui_validation import TrackedStringVar, mark_validation_failed, parse_finite_float, parse_integer
 from src.warpsimlab.utils.tooltip import Tooltip
 from src.warpsimlab.gui.gui_utils import bind_entry_commit_on_return
 from src.warpsimlab.gui.gui_scaling import ScalableFrameMixin
@@ -106,9 +106,9 @@ class ExpensesEditFrame(ScalableFrameMixin, ttk.Frame):
         """
         row = self.next_row
 
-        start_var = tk.StringVar(value=str(expense["start_year"]))
-        end_var = tk.StringVar(value="" if expense["end_year"] is None else str(expense["end_year"]))
-        cost_var = tk.StringVar(value=self._format_expense_field("cost", expense["cost"]))
+        start_var = TrackedStringVar(value=str(expense["start_year"]))
+        end_var = TrackedStringVar(value="" if expense["end_year"] is None else str(expense["end_year"]))
+        cost_var = TrackedStringVar(value=self._format_expense_field("cost", expense["cost"]))
         comment_var = tk.StringVar(value=str(expense["comment"]))
         hsa_eligible_var = tk.BooleanVar(value=bool(expense.get("is_hsa_eligible", False)))
 
@@ -242,40 +242,33 @@ class ExpensesEditFrame(ScalableFrameMixin, ttk.Frame):
         if item is None:
             return True
 
-        expense = item["expense"]
+        if field_key == "start_year":
+            var = item["start_var"]
+        elif field_key == "end_year":
+            var = item["end_var"]
+        else:
+            var = item["cost_var"]
 
-        original_start = expense.get("start_year")
-        original_end = expense.get("end_year")
-        original_cost = expense.get("cost")
+        if not var.dirty:
+            return True
+
+        expense = item["expense"]
 
         try:
             parsed = self._parse_expense_field(field_key, proposed_value)
+
+            # Validate the proposed change before modifying the expense.
+            proposed_expense = expense.copy()
+            proposed_expense[field_key] = parsed
+            self._validate_expense_cross_fields(proposed_expense)
+
             expense[field_key] = parsed
-            self._validate_expense_cross_fields(expense)
-
-            if field_key == "start_year":
-                self.after_idle(lambda: item["start_var"].set(self._format_expense_field(field_key, parsed)))
-            elif field_key == "end_year":
-                self.after_idle(lambda: item["end_var"].set(self._format_expense_field(field_key, parsed)))
-            elif field_key == "cost":
-                self.after_idle(lambda: item["cost_var"].set(self._format_expense_field(field_key, parsed)))
-
+            var.schedule_display_value(self, self._format_expense_field(field_key, parsed))
             return True
 
         except ValueError as exc:
-            expense["start_year"] = original_start
-            expense["end_year"] = original_end
-            expense["cost"] = original_cost
-
-            self.after_idle(
-                lambda: item["start_var"].set(self._format_expense_field("start_year", original_start))
-            )
-            self.after_idle(
-                lambda: item["end_var"].set(self._format_expense_field("end_year", original_end))
-            )
-            self.after_idle(
-                lambda: item["cost_var"].set(self._format_expense_field("cost", original_cost))
-            )
+            current_value = expense[field_key]
+            var.schedule_display_value(self, self._format_expense_field(field_key, current_value))
 
             mark_validation_failed(self)
             messagebox.showerror(

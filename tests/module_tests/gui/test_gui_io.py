@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import json
 from unittest.mock import Mock
 import pytest
+from src.warpsimlab.gui.gui_init import PortfolioSimulatorGUI
 from src.warpsimlab.gui.gui_io import PortfolioSimulatorGUI_IOMixin
 from src.warpsimlab.utils.market_statistics import MarketStatistics
 
@@ -71,11 +72,16 @@ def test_load_financial_file_populates_health_assets_and_expenses(tmp_path, monk
 
 def _make_dummy_gui(tmp_path: Path):
     class DummyGUI(PortfolioSimulatorGUI_IOMixin):
-        pass
+        # The application class owns the authoritative portfolio setting defaults.
+        PORTFOLIO_SETTINGS_DEFAULTS = PortfolioSimulatorGUI.PORTFOLIO_SETTINGS_DEFAULTS
 
     gui = DummyGUI()
     gui._get_recent_data_dirs_file = lambda: tmp_path / "recent.json"
-    gui._clear_editor_frame = lambda: True
+
+    # Save commits pending GUI edits first; record the request and allow it to proceed.
+    gui.prepare_calls = []
+    gui.prepare_result = True
+    gui.prepare_gui_action = lambda leaving_editor=False: gui.prepare_calls.append(leaving_editor) or gui.prepare_result
     gui.warpsimlab_version = "4.3.0"
     gui.market_statistics = MarketStatistics()
     gui.market_period_selection = gui.market_statistics.calculate_effective_statistics("50_year_data", {"equities": -1.0})
@@ -194,7 +200,8 @@ def _make_dummy_gui(tmp_path: Path):
         "state_of_residence": "Colorado",
         "include_rmd": True,
     }
-    gui.simulation_settings = {"start_year": 2026, "years_to_simulate": 30, "num_sims": 500, "fund_expense": 0.0}
+    gui.simulation_settings = {"start_year": 2026, "years_to_simulate": 30, "num_sims": 500, "fund_expense": 0.0,
+                               **PortfolioSimulatorGUI.PORTFOLIO_SETTINGS_DEFAULTS}
 
     gui.second_person_enabled = SimpleNamespace(get=lambda: False)
     gui.root = SimpleNamespace(update_idletasks=lambda: None)
@@ -355,7 +362,21 @@ def test_save_values_to_json_cancel(monkeypatch, tmp_path):
 
     mod.PortfolioSimulatorGUI_IOMixin.save_values_to_json(gui)
 
+    assert gui.prepare_calls == [False]
     assert saved["n"] == 0
+
+
+def test_save_values_to_json_stops_when_pending_edits_fail_validation(monkeypatch, tmp_path):
+    from src.warpsimlab.gui import gui_io as mod
+
+    gui = _make_dummy_gui(tmp_path)
+    gui.prepare_result = False
+    monkeypatch.setattr(mod.filedialog, "asksaveasfilename", lambda **kwargs: pytest.fail("save dialog should not open"))
+    monkeypatch.setattr(mod, "save_financial_data_to_file", lambda *a, **k: pytest.fail("file should not be written"))
+
+    mod.PortfolioSimulatorGUI_IOMixin.save_values_to_json(gui)
+
+    assert gui.prepare_calls == [False]
 
 
 def test_save_values_to_json_writes_expected_keys(monkeypatch, tmp_path):
@@ -426,6 +447,14 @@ def test_save_values_to_json_writes_expected_keys(monkeypatch, tmp_path):
 
     assert data["DEFAULT_HUSBAND_HSA_CONTRIB"] == pytest.approx(3000.0)
     assert data["DEFAULT_HUSBAND_HSA_EMPLOYER_CONTRIB"] == pytest.approx(1000.0)
+
+    # Portfolio allocation, rebalancing and fund expense settings are saved with their current values.
+    assert data["DEFAULT_USE_FUND_EXPENSES"] is True
+    assert data["DEFAULT_INITIAL_ALLOCATION_MODE"] == "dont-rebalance"
+    assert data["DEFAULT_REBALANCE_EVERY_YEAR"] is True
+    assert data["DEFAULT_CUSTOM_STOCK"] == 0.0
+    assert data["DEFAULT_CUSTOM_BONDS"] == 0.0
+    assert data["DEFAULT_CUSTOM_CASH"] == 100.0
 
 
 def _valid_qcd(**overrides):
@@ -583,3 +612,89 @@ def test_example_financial_files_load_with_internal_person_data_unchanged(exampl
     assert gui.special_income_streams == raw.get("SPECIAL_INCOME_STREAMS", [])
     assert gui.roth_flows == raw.get("ROTH_FLOWS", [])
     assert set(gui.qcd_settings) == {"husband", "wife"}
+
+
+PORTFOLIO_SETTINGS = {
+    "use_fund_expenses": False,
+    "initial_allocation_mode": "custom",
+    "rebalance_every_year": False,
+    "custom_stock": 55.5,
+    "custom_bonds": 24.5,
+    "custom_cash": 20.0,
+}
+
+
+def _portfolio_settings(gui):
+    settings = {}
+    for name in PortfolioSimulatorGUI.PORTFOLIO_SETTINGS_DEFAULTS:
+        settings[name] = gui.simulation_settings[name]
+    return settings
+
+
+def test_portfolio_settings_round_trip_through_save_and_load(tmp_path, monkeypatch, scenario_builders):
+    from src.warpsimlab.gui import gui_io as mod
+
+    gui = _make_dummy_gui(tmp_path)
+    gui.simulation_settings.update(PORTFOLIO_SETTINGS)
+    path = tmp_path / "portfolio_settings.json"
+    errors = []
+    monkeypatch.setattr(mod.filedialog, "asksaveasfilename", lambda **kwargs: str(path))
+    monkeypatch.setattr(mod.messagebox, "showinfo", lambda *args, **kwargs: None)
+    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: errors.append(args))
+    gui.save_values_to_json()
+
+    loaded = _make_dummy_gui(tmp_path)
+    loaded.expensesDict = scenario_builders.DynamicExpenses()
+    loaded._sync_tax_status_from_second_person = Mock()
+    loaded._load_from_json(path, remember_directory=False)
+
+    assert errors == []
+    assert json.loads(path.read_text())["WARPSIMLAB_METADATA"]["schema_version"] == 4
+    assert _portfolio_settings(loaded) == PORTFOLIO_SETTINGS
+
+
+def test_older_file_without_portfolio_settings_receives_application_defaults(tmp_path, monkeypatch, scenario_builders):
+    from src.warpsimlab.gui import gui_io as mod
+
+    gui = _make_dummy_gui(tmp_path)
+    gui.expensesDict = scenario_builders.DynamicExpenses()
+    gui._sync_tax_status_from_second_person = Mock()
+    gui.simulation_settings.update(PORTFOLIO_SETTINGS)
+    errors = []
+    monkeypatch.setattr(mod.messagebox, "showinfo", lambda *args, **kwargs: None)
+    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: errors.append(args))
+    path = tmp_path / "older.json"
+    path.write_text(json.dumps({"WARPSIMLAB_METADATA": {"file_type": "financial_data", "schema_version": 2},
+                                "DEFAULT_HUSBAND_AGE": 61}), encoding="utf-8")
+
+    gui._load_from_json(path, remember_directory=False)
+
+    assert errors == []
+    assert _portfolio_settings(gui) == PortfolioSimulatorGUI.PORTFOLIO_SETTINGS_DEFAULTS
+
+
+@pytest.mark.parametrize("values", [
+    {"DEFAULT_INITIAL_ALLOCATION_MODE": "custom", "DEFAULT_CUSTOM_STOCK": 60.0, "DEFAULT_CUSTOM_BONDS": 30.0,
+     "DEFAULT_CUSTOM_CASH": 5.0},
+    {"DEFAULT_INITIAL_ALLOCATION_MODE": "custom", "DEFAULT_CUSTOM_STOCK": 60.0, "DEFAULT_CUSTOM_BONDS": 40.0},
+    {"DEFAULT_INITIAL_ALLOCATION_MODE": "60-40"},
+    {"DEFAULT_USE_FUND_EXPENSES": "yes"},
+    {"DEFAULT_CUSTOM_CASH": 101.0},
+])
+def test_invalid_portfolio_settings_are_rejected_without_changing_configuration(tmp_path, monkeypatch, values):
+    from src.warpsimlab.gui import gui_io as mod
+
+    gui = _make_dummy_gui(tmp_path)
+    before = dict(gui.simulation_settings)
+    errors = []
+    monkeypatch.setattr(mod.messagebox, "showinfo", lambda *args, **kwargs: pytest.fail("load should fail"))
+    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: errors.append(args))
+    path = tmp_path / "invalid_portfolio_settings.json"
+    path.write_text(json.dumps({"DEFAULT_HUSBAND_AGE": 71, **values}), encoding="utf-8")
+
+    gui._load_from_json(path)
+
+    assert len(errors) == 1
+    assert errors[0][0] == "Error"
+    assert gui.simulation_settings == before
+    assert gui.husband.age == 40

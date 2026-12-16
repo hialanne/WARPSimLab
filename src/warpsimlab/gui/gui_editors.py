@@ -1,7 +1,5 @@
 # gui_editors.py
 
-from tkinter import messagebox
-
 from src.warpsimlab.gui.gui_normalIncome import *
 from src.warpsimlab.gui.gui_specialIncome import SpecialIncomeEditFrame
 from src.warpsimlab.gui.gui_portfolioDollars import *
@@ -30,28 +28,20 @@ from src.warpsimlab.gui.gui_medicareIrmaa import MedicareIrmaaEditFrame
 
 
 class PortfolioSimulatorGUI_EditorsMixin:
-    def _clear_editor_frame(self):
-        for widget in self.edit_frame_container.winfo_children():
-            if isinstance(widget, HistoricalEditFrame):
-                if not self.commit_pending_gui_edits():
-                    return False
+    def _clear_editor_frame(self, can_leave=None):
+        container = self.edit_frame_container
 
-            if isinstance(widget, PortfolioPercentagesEditFrame) and widget.has_unapplied_changes():
-                leave = messagebox.askyesno(
-                    "Unapplied Portfolio Changes",
-                    "You have unapplied changes in Portfolio - Percentages.\n\n"
-                    "If you leave this screen without clicking Apply Percentages, those changes will be lost.\n\n"
-                    "Leave without applying the changes?",
-                    parent=self.root,
-                )
-                if not leave:
-                    return False
+        if container.winfo_children():
+            if not self.prepare_gui_action(leaving_editor=True):
+                return False
 
-        for widget in self.edit_frame_container.winfo_children():
+        if can_leave is not None and not can_leave():
+            return False
+
+        for widget in container.winfo_children():
             widget.destroy()
 
         return True
-
 
     def edit_main_home(self):
         if not self._clear_editor_frame():
@@ -78,17 +68,24 @@ class PortfolioSimulatorGUI_EditorsMixin:
 
 
     def _set_tutorial_mode(self, mode):
+        if not self._clear_editor_frame():
+            return False
+
         if self.mode_var.get() != mode:
             self.mode_var.set(mode)
             self._save_user_mode()
             self._apply_mode_to_top_buttons()
+
+        return True
 
 
     def start_basic_tutorial(self):
         """
         Start the Basic Tutorial.
         """
-        self._set_tutorial_mode("Basic")
+        if not self._set_tutorial_mode("Basic"):
+            return
+
         self.guided_tutorial_controller.start(
             tutorial_title="Basic Tutorial", steps=build_basic_tutorial_steps(self)
         )
@@ -98,7 +95,9 @@ class PortfolioSimulatorGUI_EditorsMixin:
         """
         Start Advanced Tutorial 1: Building the Simulation.
         """
-        self._set_tutorial_mode("Advanced")
+        if not self._set_tutorial_mode("Advanced"):
+            return
+
         self.guided_tutorial_controller.start(
             tutorial_title="Advanced Tutorial 1: Building the Simulation",
             steps=build_advanced_building_tutorial_steps(self),
@@ -109,7 +108,9 @@ class PortfolioSimulatorGUI_EditorsMixin:
         """
         Start Advanced Tutorial 2: Analyzing Results.
         """
-        self._set_tutorial_mode("Advanced")
+        if not self._set_tutorial_mode("Advanced"):
+            return
+
         self.guided_tutorial_controller.start(
             tutorial_title="Advanced Tutorial 2: Analyzing Results",
             steps=build_advanced_analysis_tutorial_steps(self),
@@ -149,7 +150,8 @@ class PortfolioSimulatorGUI_EditorsMixin:
 
         frame = AgeLongevityEditFrame(
             self.edit_frame_container, persons, self.simulation_controls, self.simulation_settings,
-            refresh_callback=self._on_second_person_changed
+            refresh_callback=self._on_second_person_changed,
+            commit_callback=self.commit_pending_gui_edits
         )
         frame.pack(padx=10, pady=5, fill="x")
 

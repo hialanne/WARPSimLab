@@ -4,7 +4,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk, messagebox
 
-from src.warpsimlab.gui.gui_validation import mark_validation_failed, parse_finite_float, parse_integer
+from src.warpsimlab.gui.gui_validation import TrackedStringVar, mark_validation_failed, parse_finite_float, parse_integer
 from src.warpsimlab.gui.gui_utils import bind_entry_commit_on_return
 from src.warpsimlab.gui.gui_scaling import ScalableFrameMixin
 from src.warpsimlab.utils.tooltip import Tooltip
@@ -50,14 +50,14 @@ class MedicareIrmaaEditFrame(ScalableFrameMixin, ttk.Frame):
         self.vars = {}
         for key, person in persons.items():
             self.vars[key] = {
-                "medicare_start_age": tk.StringVar(value=str(person.medicare_start_age)),
-                "medicare_annual_cost": tk.StringVar(value=self._format_money(person.medicare_annual_cost)),
+                "medicare_start_age": TrackedStringVar(value=str(person.medicare_start_age)),
+                "medicare_annual_cost": TrackedStringVar(value=self._format_money(person.medicare_annual_cost)),
             }
 
         self.irmaa_enabled_var = tk.BooleanVar(value=simulation_controls["irmaa_enabled"])
         self.magi_vars = {
-            "two_years_prior": tk.StringVar(value=self._format_optional_money(historical_magi["two_years_prior"])),
-            "one_year_prior": tk.StringVar(value=self._format_optional_money(historical_magi["one_year_prior"])),
+            "two_years_prior": TrackedStringVar(value=self._format_optional_money(historical_magi["two_years_prior"])),
+            "one_year_prior": TrackedStringVar(value=self._format_optional_money(historical_magi["one_year_prior"])),
         }
         self.magi_warning_var = tk.StringVar()
 
@@ -265,10 +265,15 @@ class MedicareIrmaaEditFrame(ScalableFrameMixin, ttk.Frame):
 
 
     def _validate_person_field(self, proposed_value, person_key, field):
-        person = self.persons[person_key]
         var = self.vars[person_key][field]
+
+        if not var.dirty:
+            return True
+
+        person = self.persons[person_key]
         person_label = person_display_name(person_key)
         field_label = "Medicare Start Age" if field == "medicare_start_age" else "Annual Medicare Cost"
+        current_value = getattr(person, field)
 
         try:
             if field == "medicare_start_age":
@@ -281,17 +286,19 @@ class MedicareIrmaaEditFrame(ScalableFrameMixin, ttk.Frame):
             setattr(person, field, value)
 
             if field == "medicare_start_age":
-                self.after_idle(lambda: var.set(str(value)))
-                self.after_idle(self._rebuild_fields)
+                var.schedule_display_value(self, str(value))
+
+                if value != current_value:
+                    self.after_idle(self._rebuild_fields)
             else:
-                self.after_idle(lambda: var.set(self._format_money(value)))
+                var.schedule_display_value(self, self._format_money(value))
 
             return True
 
         except ValueError as exc:
-            current_value = getattr(person, field)
             formatted = str(current_value) if field == "medicare_start_age" else self._format_money(current_value)
-            self.after_idle(lambda: var.set(formatted))
+            var.schedule_display_value(self, formatted)
+
             mark_validation_failed(self)
             messagebox.showerror(
                 "Invalid Input", f"Medicare & IRMAA / {person_label} / {field_label}: {exc}",
@@ -301,6 +308,11 @@ class MedicareIrmaaEditFrame(ScalableFrameMixin, ttk.Frame):
 
 
     def _validate_magi(self, proposed_value, key):
+        var = self.magi_vars[key]
+
+        if not var.dirty:
+            return True
+
         current_value = self.historical_magi[key]
 
         try:
@@ -310,14 +322,12 @@ class MedicareIrmaaEditFrame(ScalableFrameMixin, ttk.Frame):
             )
 
             self.historical_magi[key] = value
-            self.after_idle(lambda: self.magi_vars[key].set(self._format_optional_money(value)))
+            var.schedule_display_value(self, self._format_optional_money(value))
             self.after_idle(self._update_magi_warning)
             return True
 
         except ValueError as exc:
-            self.after_idle(
-                lambda: self.magi_vars[key].set(self._format_optional_money(current_value))
-            )
+            var.schedule_display_value(self, self._format_optional_money(current_value))
             mark_validation_failed(self)
             messagebox.showerror(
                 "Invalid Input", f"Medicare & IRMAA / Historical Household MAGI: {exc}",

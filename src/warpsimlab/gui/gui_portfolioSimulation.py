@@ -4,7 +4,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk, messagebox
 
-from src.warpsimlab.gui.gui_validation import mark_validation_failed, parse_finite_float, parse_integer
+from src.warpsimlab.gui.gui_validation import TrackedStringVar, mark_validation_failed, parse_finite_float, parse_integer
 from src.warpsimlab.utils.tooltip import Tooltip
 from src.warpsimlab.gui.gui_scaling import ScalableFrameMixin
 from src.warpsimlab.utils.constants import MAX_SIMULATIONS
@@ -101,7 +101,7 @@ class PortfolioSimulationEditFrame(ScalableFrameMixin, ttk.Frame):
             self, text="Start year to simulate:", font=self._body_font
         ).grid(row=row, column=0, sticky="w")
 
-        self.start_year_var = tk.StringVar(
+        self.start_year_var = TrackedStringVar(
             value=self._format_sim_field("start_year", settings["start_year"])
         )
         vcmd = self.register(self._validate_sim_field), "%P", "start_year"
@@ -123,7 +123,7 @@ class PortfolioSimulationEditFrame(ScalableFrameMixin, ttk.Frame):
             self, text="Number of Simulations:", font=self._body_font
         ).grid(row=row, column=0, sticky="w")
 
-        self.sims_var = tk.StringVar(
+        self.sims_var = TrackedStringVar(
             value=self._format_sim_field("num_sims", settings["num_sims"])
         )
         vcmd = self.register(self._validate_sim_field), "%P", "num_sims"
@@ -177,7 +177,7 @@ class PortfolioSimulationEditFrame(ScalableFrameMixin, ttk.Frame):
             self, text="Average fund expenses annual (%):", font=self._body_font
         ).grid(row=row, column=0, sticky="w")
 
-        self.fund_expense_var = tk.StringVar(
+        self.fund_expense_var = TrackedStringVar(
             value=self._format_sim_field("fund_expense", settings["fund_expense"])
         )
         vcmd = self.register(self._validate_sim_field), "%P", "fund_expense"
@@ -264,13 +264,13 @@ class PortfolioSimulationEditFrame(ScalableFrameMixin, ttk.Frame):
         )
 
         # --- Custom portfolio entries ---
-        self.custom_stock_var = tk.StringVar(
+        self.custom_stock_var = TrackedStringVar(
             value=self._format_sim_field("custom_stock", settings["custom_stock"])
         )
-        self.custom_bonds_var = tk.StringVar(
+        self.custom_bonds_var = TrackedStringVar(
             value=self._format_sim_field("custom_bonds", settings["custom_bonds"])
         )
-        self.custom_cash_var = tk.StringVar(
+        self.custom_cash_var = TrackedStringVar(
             value=self._format_sim_field("custom_cash", settings["custom_cash"])
         )
         self._custom_total_check_id = None
@@ -456,21 +456,36 @@ class PortfolioSimulationEditFrame(ScalableFrameMixin, ttk.Frame):
         )
 
 
-    def _validate_custom_allocation_total(self):
+    def validate_editor(self):
+        """
+        Validate relationships between fields before an explicit GUI action.
+        """
+        if self._custom_total_check_id is not None:
+            self.after_cancel(self._custom_total_check_id)
+            self._custom_total_check_id = None
+
+        if self.winfo_toplevel()._warpsimlab_validation_failed:
+            return
+
+        self._validate_custom_allocation_total(force=True)
+
+
+    def _validate_custom_allocation_total(self, force=False):
         self._custom_total_check_id = None
 
         if self.initial_allocation_mode_var.get() != "custom":
             return
 
-        focus_widget = self.focus_get()
-        custom_entries = {
-            self.custom_stock_entry,
-            self.custom_bonds_entry,
-            self.custom_cash_entry,
-        }
+        if not force:
+            focus_widget = self.focus_get()
+            custom_entries = {
+                self.custom_stock_entry,
+                self.custom_bonds_entry,
+                self.custom_cash_entry,
+            }
 
-        if focus_widget in custom_entries:
-            return
+            if focus_widget in custom_entries:
+                return
 
         settings = self.sim_vars["_settings_dict"]
         total = settings["custom_stock"] + settings["custom_bonds"] + settings["custom_cash"]
@@ -495,22 +510,33 @@ class PortfolioSimulationEditFrame(ScalableFrameMixin, ttk.Frame):
             var_name = f"{field}_var"
 
         var = getattr(self, var_name)
+        custom_allocation = field in {"custom_stock", "custom_bonds", "custom_cash"}
+
+        # Preserve the original value when the user has not edited it.
+        if not var.dirty:
+            if custom_allocation:
+                self._schedule_custom_allocation_check()
+
+            return True
+
         current_value = settings[field]
 
         try:
             parsed = self._parse_sim_field(field, proposed_value)
             settings[field] = parsed
-            self.after_idle(lambda: var.set(self._format_sim_field(field, parsed)))
 
-            if field in {"custom_stock", "custom_bonds", "custom_cash"}:
+            formatted_value = self._format_sim_field(field, parsed)
+            var.schedule_display_value(self, formatted_value)
+
+            if custom_allocation:
                 self._schedule_custom_allocation_check()
 
             return True
 
         except ValueError as exc:
-            self.after_idle(
-                lambda: var.set(self._format_sim_field(field, current_value))
-            )
+            formatted_value = self._format_sim_field(field, current_value)
+            var.schedule_display_value(self, formatted_value)
+
             mark_validation_failed(self)
             messagebox.showerror(
                 "Invalid Input",

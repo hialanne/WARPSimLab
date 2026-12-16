@@ -72,45 +72,40 @@ class GuidedTutorialController(ScalableClientMixin):
 
         self._show_current_step()
 
-    def next_step(self):
-        """
-        Move to the next tutorial step.
-
-        A step may provide an optional can_advance callback. If it returns
-        False, remain on the current step and display its validation message.
-        """
-        if not self.active:
-            return
-
+    def _can_advance(self):
         step = self.steps[self.current_step_index]
         can_advance = step.get("can_advance")
 
-        if can_advance is not None and not can_advance():
-            self.validation_message = step.get(
-                "validation_message",
-                "Complete the required action before continuing.",
-            )
-            self._show_current_step()
+        if can_advance is None or can_advance():
+            return True
+
+        self.validation_message = step.get("validation_message", "Complete the required action before continuing.")
+        self.instructions_visible = True
+        self._refresh_instructions()
+        return False
+
+
+    def next_step(self):
+        if not self.active:
             return
 
-        self.validation_message = ""
+        if not self.parent_gui._clear_editor_frame(can_leave=self._can_advance):
+            return
 
-        if self.current_step_index >= len(self.steps) - 1:
+        if self.current_step_index == len(self.steps) - 1:
             self.exit_tutorial()
             return
 
+        self.validation_message = ""
         self.current_step_index += 1
         self._show_current_step()
 
 
     def previous_step(self):
-        """
-        Move to the previous tutorial step.
-        """
-        if not self.active:
+        if not self.active or self.current_step_index == 0:
             return
 
-        if self.current_step_index <= 0:
+        if not self.parent_gui._clear_editor_frame():
             return
 
         self.validation_message = ""
@@ -119,18 +114,11 @@ class GuidedTutorialController(ScalableClientMixin):
 
 
     def refresh_current_step(self):
-        """
-        Rebuild the current tutorial step.
-
-        This is used when an existing simulator screen rebuilds itself,
-        such as when the mode or second-person setting changes.
-        """
-        if not self.active:
+        if not self.active or not self.parent_gui._clear_editor_frame():
             return
 
         step = self.steps[self.current_step_index]
         can_advance = step.get("can_advance")
-
         if can_advance is not None and can_advance():
             self.validation_message = ""
 
@@ -138,27 +126,35 @@ class GuidedTutorialController(ScalableClientMixin):
 
 
     def toggle_instructions(self):
-        """
-        Show or hide the right-side tutorial instruction panel.
+        if self.active:
+            self.instructions_visible = not self.instructions_visible
+            self._refresh_instructions()
 
-        The compact navigation bar remains visible in both states.
-        """
-        if not self.active:
-            return
 
-        self.instructions_visible = not self.instructions_visible
-        self._show_current_step()
+    def _refresh_instructions(self):
+        """Update tutorial controls without rebuilding the financial editor."""
+        if self.control_bar is not None:
+            self.control_bar.destroy()
+
+        if self.instruction_panel is not None:
+            self.instruction_panel.destroy()
+            self.instruction_panel = None
+
+        container = self.parent_gui.edit_frame_container
+        self._build_control_bar(container)
+
+        if self.instructions_visible:
+            self._build_instruction_panel(container, self.steps[self.current_step_index])
 
 
     def exit_tutorial(self):
-        """
-        End the tutorial and return to the Tutorials screen.
-        """
+        if not self.active or not self.parent_gui._clear_editor_frame():
+            return
+
         self.active = False
         self.tutorial_title = ""
         self.steps = []
         self.current_step_index = 0
-
         self.control_bar = None
         self.instruction_panel = None
         self.instructions_visible = True
@@ -168,32 +164,11 @@ class GuidedTutorialController(ScalableClientMixin):
 
 
     def _show_current_step(self):
-        """
-        Open the normal simulator screen for the current step and then
-        arrange the tutorial controls around that screen.
-        """
-        if not self.active:
-            return
-
-        if (
-            self.control_bar is not None
-            and self.control_bar.winfo_exists()
-        ):
-            self.control_bar.destroy()
-
-        if (
-            self.instruction_panel is not None
-            and self.instruction_panel.winfo_exists()
-        ):
-            self.instruction_panel.destroy()
-
         self.control_bar = None
         self.instruction_panel = None
 
         step = self.steps[self.current_step_index]
-        screen_callback = step["screen_callback"]
-
-        screen_callback()
+        step["screen_callback"]()
         self._build_tutorial_layout(step)
 
 

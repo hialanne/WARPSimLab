@@ -15,7 +15,7 @@ from src.warpsimlab.utils.constants import (
 from .run_sim_risk_reports import (run_sim_historical_window_risk_report,run_sim_monte_carlo_risk_report,)
 from .validation import validate_simulation_inputs
 
-TIME_TOTAL_SIMULATION = True
+TIME_TOTAL_SIMULATION = False
 
 
 

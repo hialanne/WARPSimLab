@@ -170,6 +170,9 @@ class ScenarioController(ScalableClientMixin):
         if self.session_active:
             return
 
+        if not self.main_gui.prepare_gui_action():
+            return
+
         self.session_active = True
         self.main_gui.scenario_debug = False
 
@@ -196,7 +199,7 @@ class ScenarioController(ScalableClientMixin):
         self._initialize_dashboard_scaling()
 
         # Build snapshots + controls UI + run once
-        self.resync()
+        self._rebuild_scenario_from_gui()
 
         self.plot_manager._layout_restored = self.plot_manager.restore_saved_layout(self.window)
 
@@ -462,14 +465,23 @@ class ScenarioController(ScalableClientMixin):
 
 
     def resync(self):
-        """
-        Discard current Scenario snapshots and rebuild from GUI truth.
-        Reset slider values to match truth, recompute baseline/original results,
-        and redraw using the scenario path so visible behavior stays unchanged.
-        """
-        if not self.session_active or self.window is None:
+        """Reset an active scenario using the current main GUI inputs."""
+        window = self.window
+        if not self.session_active or window is None:
             return
 
+        if not self.main_gui.prepare_gui_action():
+            return
+
+        # A validation dialog can process other window events.
+        if not self.session_active or self.window is not window:
+            return
+
+        self._rebuild_scenario_from_gui()
+
+
+    def _rebuild_scenario_from_gui(self):
+        """Rebuild snapshots, controls and results after input validation."""
         refresh_mac = sys.platform == "darwin" and self._dashboard_reference_width is not None
 
         self._cancel_pending_update()

@@ -1,10 +1,9 @@
 # gui_normalIncome.py
 
-import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk, messagebox
 
-from src.warpsimlab.gui.gui_validation import mark_validation_failed, parse_finite_float, parse_integer
+from src.warpsimlab.gui.gui_validation import TrackedStringVar, mark_validation_failed, parse_finite_float, parse_integer
 from src.warpsimlab.utils.tooltip import Tooltip
 from src.warpsimlab.gui.gui_utils import bind_entry_commit_on_return
 from src.warpsimlab.gui.gui_scaling import ScalableFrameMixin
@@ -51,27 +50,27 @@ class NormalIncomeEditFrame(ScalableFrameMixin, ttk.Frame):
         self.vars = {}
         for key, person in persons.items():
             self.vars[key] = {
-                "income": tk.StringVar(value=fmt_money(person.income)),
-                "retire_age": tk.StringVar(value=str(person.retire_age)),
-                "ss": tk.StringVar(value=fmt_money(person.ss)),
-                "ss_age": tk.StringVar(value=str(person.ss_age)),
-                "pension": tk.StringVar(value=fmt_money(person.pension)),
-                "pension_age": tk.StringVar(value=str(person.pension_age)),
-                "annuity": tk.StringVar(value=fmt_money(person.annuity)),
-                "annuity_age": tk.StringVar(value=str(person.annuity_age)),
-                "annual_401k_contribution": tk.StringVar(
+                "income": TrackedStringVar(value=fmt_money(person.income)),
+                "retire_age": TrackedStringVar(value=str(person.retire_age)),
+                "ss": TrackedStringVar(value=fmt_money(person.ss)),
+                "ss_age": TrackedStringVar(value=str(person.ss_age)),
+                "pension": TrackedStringVar(value=fmt_money(person.pension)),
+                "pension_age": TrackedStringVar(value=str(person.pension_age)),
+                "annuity": TrackedStringVar(value=fmt_money(person.annuity)),
+                "annuity_age": TrackedStringVar(value=str(person.annuity_age)),
+                "annual_401k_contribution": TrackedStringVar(
                     value=fmt_money(person.annual_401k_contribution)
                 ),
-                "annual_employer_match": tk.StringVar(
+                "annual_employer_match": TrackedStringVar(
                     value=fmt_money(person.annual_employer_match)
                 ),
-                "annual_hsa_contribution": tk.StringVar(
+                "annual_hsa_contribution": TrackedStringVar(
                     value=fmt_money(person.annual_hsa_contribution)
                 ),
-                "annual_hsa_employer_contribution": tk.StringVar(
+                "annual_hsa_employer_contribution": TrackedStringVar(
                     value=fmt_money(person.annual_hsa_employer_contribution)
                 ),
-                "pension_inflation_adjustment_pct": tk.StringVar(
+                "pension_inflation_adjustment_pct": TrackedStringVar(
                     value=str(getattr(person, "pension_inflation_adjustment_pct", 0.0))
                 ),
             }
@@ -308,20 +307,30 @@ class NormalIncomeEditFrame(ScalableFrameMixin, ttk.Frame):
 
 
     def _validate_person_field_on_focusout(self, proposed_value, person_key, field_key):
-        person = self.persons[person_key]
         var = self.vars[person_key][field_key]
+
+        # Preserve the original financial value when the user has not edited it.
+        if not var.dirty:
+            return True
+
+        person = self.persons[person_key]
         person_label = person_display_name(person_key)
         field_label = self._person_field_label(field_key)
 
         try:
             parsed = self._parse_person_field(field_key, proposed_value)
             setattr(person, field_key, parsed)
-            self.after_idle(lambda: var.set(self._format_person_field(field_key, parsed)))
+
+            formatted_value = self._format_person_field(field_key, parsed)
+            var.schedule_display_value(self, formatted_value)
+
             return True
 
         except ValueError as exc:
             current_value = getattr(person, field_key)
-            self.after_idle(lambda: var.set(self._format_person_field(field_key, current_value)))
+            formatted_value = self._format_person_field(field_key, current_value)
+            var.schedule_display_value(self, formatted_value)
+
             mark_validation_failed(self)
             messagebox.showerror(
                 "Invalid Input",

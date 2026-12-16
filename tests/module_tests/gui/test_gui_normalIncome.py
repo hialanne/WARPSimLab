@@ -79,6 +79,7 @@ def test_bind_var_updates_person_and_ignores_invalid(monkeypatch, tk_root, mod_n
     monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: shown_errors.append((args, kwargs)))
 
     # income is float
+    frame.vars["husband"]["income"].set("123456.78")
     assert frame._validate_person_field_on_focusout("123456.78", "husband", "income") is True
     tk_root.update()
     tk_root.update_idletasks()
@@ -87,6 +88,7 @@ def test_bind_var_updates_person_and_ignores_invalid(monkeypatch, tk_root, mod_n
 
     # invalid numeric input should be rejected without changing the model
     prev_retire = husband.retire_age
+    frame.vars["husband"]["retire_age"].set("not-a-number")
     assert frame._validate_person_field_on_focusout("not-a-number", "husband", "retire_age") is True
     tk_root.update()
     tk_root.update_idletasks()
@@ -95,6 +97,21 @@ def test_bind_var_updates_person_and_ignores_invalid(monkeypatch, tk_root, mod_n
     assert frame.vars["husband"]["retire_age"].get() == str(prev_retire)
     assert len(shown_errors) == 1
     assert shown_errors[0][0][0] == "Invalid Input"
+    assert tk_root._warpsimlab_validation_failed is True
+
+
+def test_untouched_income_retains_original_precision(monkeypatch, tk_root, mod_no_tooltip):
+    mod = mod_no_tooltip
+    husband = DummyPerson(age=40, income=123456.78, retire_age=65)
+    frame = mod.NormalIncomeEditFrame(tk_root, {"husband": husband}, mode="Basic")
+    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: pytest.fail("no error expected"))
+    var = frame.vars["husband"]["income"]
+
+    assert var.get() == "123,457"
+    assert frame._validate_person_field_on_focusout(var.get(), "husband", "income") is True
+    tk_root.update_idletasks()
+
+    assert husband.income == 123456.78
 
 
 def test_basic_mode_builds_basic_fields_only_single_person(tk_root, mod_no_tooltip):

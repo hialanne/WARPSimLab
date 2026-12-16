@@ -4,7 +4,7 @@ import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk, messagebox
 
-from src.warpsimlab.gui.gui_validation import mark_validation_failed, parse_finite_float
+from src.warpsimlab.gui.gui_validation import TrackedStringVar, mark_validation_failed, parse_finite_float
 from src.warpsimlab.utils.tooltip import Tooltip
 from src.warpsimlab.gui.gui_utils import bind_entry_commit_on_return
 from src.warpsimlab.gui.gui_scaling import ScalableFrameMixin
@@ -132,35 +132,35 @@ class PortfolioDollarsEditFrame(ScalableFrameMixin, ttk.Frame):
 
     def _init_vars(self):
         self.h_vars = {
-            "equity_pre": tk.StringVar(value=self._format_money(self.husband_portfolio.equity_pre)),
-            "equity_post": tk.StringVar(value=self._format_money(self.husband_portfolio.equity_post)),
-            "equity_roth": tk.StringVar(value=self._format_money(self.husband_portfolio.equity_roth)),
-            "bond_pre": tk.StringVar(value=self._format_money(self.husband_portfolio.bond_pre)),
-            "bond_post": tk.StringVar(value=self._format_money(self.husband_portfolio.bond_post)),
-            "bond_roth": tk.StringVar(value=self._format_money(self.husband_portfolio.bond_roth)),
-            "cash_pre": tk.StringVar(value=self._format_money(self.husband_portfolio.cash_pre)),
-            "cash_post": tk.StringVar(value=self._format_money(self.husband_portfolio.cash_post)),
-            "cash_roth": tk.StringVar(value=self._format_money(self.husband_portfolio.cash_roth)),
-            "hsa_equity": tk.StringVar(value=self._format_money(self.husband_portfolio.hsa_equity)),
-            "hsa_bond": tk.StringVar(value=self._format_money(self.husband_portfolio.hsa_bond)),
-            "hsa_cash": tk.StringVar(value=self._format_money(self.husband_portfolio.hsa_cash)),
+            "equity_pre": TrackedStringVar(value=self._format_money(self.husband_portfolio.equity_pre)),
+            "equity_post": TrackedStringVar(value=self._format_money(self.husband_portfolio.equity_post)),
+            "equity_roth": TrackedStringVar(value=self._format_money(self.husband_portfolio.equity_roth)),
+            "bond_pre": TrackedStringVar(value=self._format_money(self.husband_portfolio.bond_pre)),
+            "bond_post": TrackedStringVar(value=self._format_money(self.husband_portfolio.bond_post)),
+            "bond_roth": TrackedStringVar(value=self._format_money(self.husband_portfolio.bond_roth)),
+            "cash_pre": TrackedStringVar(value=self._format_money(self.husband_portfolio.cash_pre)),
+            "cash_post": TrackedStringVar(value=self._format_money(self.husband_portfolio.cash_post)),
+            "cash_roth": TrackedStringVar(value=self._format_money(self.husband_portfolio.cash_roth)),
+            "hsa_equity": TrackedStringVar(value=self._format_money(self.husband_portfolio.hsa_equity)),
+            "hsa_bond": TrackedStringVar(value=self._format_money(self.husband_portfolio.hsa_bond)),
+            "hsa_cash": TrackedStringVar(value=self._format_money(self.husband_portfolio.hsa_cash)),
         }
 
         self.w_vars = None
         if self.wife_portfolio:
             self.w_vars = {
-                "equity_pre": tk.StringVar(value=self._format_money(self.wife_portfolio.equity_pre)),
-                "equity_post": tk.StringVar(value=self._format_money(self.wife_portfolio.equity_post)),
-                "equity_roth": tk.StringVar(value=self._format_money(self.wife_portfolio.equity_roth)),
-                "bond_pre": tk.StringVar(value=self._format_money(self.wife_portfolio.bond_pre)),
-                "bond_post": tk.StringVar(value=self._format_money(self.wife_portfolio.bond_post)),
-                "bond_roth": tk.StringVar(value=self._format_money(self.wife_portfolio.bond_roth)),
-                "cash_pre": tk.StringVar(value=self._format_money(self.wife_portfolio.cash_pre)),
-                "cash_post": tk.StringVar(value=self._format_money(self.wife_portfolio.cash_post)),
-                "cash_roth": tk.StringVar(value=self._format_money(self.wife_portfolio.cash_roth)),
-                "hsa_equity": tk.StringVar(value=self._format_money(self.wife_portfolio.hsa_equity)),
-                "hsa_bond": tk.StringVar(value=self._format_money(self.wife_portfolio.hsa_bond)),
-                "hsa_cash": tk.StringVar(value=self._format_money(self.wife_portfolio.hsa_cash)),
+                "equity_pre": TrackedStringVar(value=self._format_money(self.wife_portfolio.equity_pre)),
+                "equity_post": TrackedStringVar(value=self._format_money(self.wife_portfolio.equity_post)),
+                "equity_roth": TrackedStringVar(value=self._format_money(self.wife_portfolio.equity_roth)),
+                "bond_pre": TrackedStringVar(value=self._format_money(self.wife_portfolio.bond_pre)),
+                "bond_post": TrackedStringVar(value=self._format_money(self.wife_portfolio.bond_post)),
+                "bond_roth": TrackedStringVar(value=self._format_money(self.wife_portfolio.bond_roth)),
+                "cash_pre": TrackedStringVar(value=self._format_money(self.wife_portfolio.cash_pre)),
+                "cash_post": TrackedStringVar(value=self._format_money(self.wife_portfolio.cash_post)),
+                "cash_roth": TrackedStringVar(value=self._format_money(self.wife_portfolio.cash_roth)),
+                "hsa_equity": TrackedStringVar(value=self._format_money(self.wife_portfolio.hsa_equity)),
+                "hsa_bond": TrackedStringVar(value=self._format_money(self.wife_portfolio.hsa_bond)),
+                "hsa_cash": TrackedStringVar(value=self._format_money(self.wife_portfolio.hsa_cash)),
             }
 
         self.bucket_total_vars = {}
@@ -452,24 +452,28 @@ class PortfolioDollarsEditFrame(ScalableFrameMixin, ttk.Frame):
 
 
     def _validate_portfolio_field_on_focusout(self, proposed_value, person_key, field_key):
-        portfolio = self.husband_portfolio if person_key == "husband" else self.wife_portfolio
         vars_dict = self.h_vars if person_key == "husband" else self.w_vars
         var = vars_dict[field_key]
+
+        if not var.dirty:
+            return True
+
+        portfolio = self.husband_portfolio if person_key == "husband" else self.wife_portfolio
         person_label = person_display_name(person_key)
         field_label = self._portfolio_field_label(field_key)
 
         try:
             parsed = self._parse_money(proposed_value)
-
             setattr(portfolio, field_key, parsed)
-            self.after_idle(lambda: var.set(self._format_money(parsed)))
+
+            var.schedule_display_value(self, self._format_money(parsed))
             self.after_idle(self._update_totals)
             return True
 
         except ValueError as exc:
             current_value = getattr(portfolio, field_key)
 
-            self.after_idle(lambda: var.set(self._format_money(current_value)))
+            var.schedule_display_value(self, self._format_money(current_value))
             self.after_idle(self._update_totals)
             mark_validation_failed(self)
             messagebox.showerror(

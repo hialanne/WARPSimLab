@@ -92,14 +92,17 @@ def test_stringvar_updates_model_values(tk_root, no_tooltip):
     frame.pack()
 
     expense_id_str = str(id(exp))
+    row = frame.row_vars[0]
 
+    # Type the new values, then validate them as focus-out would.
+    row["start_var"].set("2030")
+    row["cost_var"].set("1500")
     assert frame._validate_expense_field_on_focusout("2030", expense_id_str, "start_year") is True
     assert frame._validate_expense_field_on_focusout("1500", expense_id_str, "cost") is True
 
     tk_root.update()
     tk_root.update_idletasks()
 
-    row = frame.row_vars[0]
     comment_entry = row["widgets"][4]
 
     comment_entry.delete(0, "end")
@@ -112,6 +115,39 @@ def test_stringvar_updates_model_values(tk_root, no_tooltip):
     assert exp["start_year"] == 2030
     assert exp["cost"] == 1500.0
     assert exp["comment"] == "updated"
+
+
+def test_untouched_expense_cost_retains_original_precision(tk_root, no_tooltip, monkeypatch):
+    mod = no_tooltip
+    exp = _make_expense()
+    exp["cost"] = 1234.567
+    frame = mod.ExpensesEditFrame(tk_root, SimpleNamespace(expenses=[exp]), start_year=TEST_START_YEAR)
+    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: pytest.fail("no error expected"))
+    cost_var = frame.row_vars[0]["cost_var"]
+
+    assert frame._validate_expense_field_on_focusout(cost_var.get(), str(id(exp)), "cost") is True
+    tk_root.update_idletasks()
+
+    assert exp["cost"] == 1234.567
+
+
+def test_rejected_end_year_preserves_expense_and_marks_failure(tk_root, no_tooltip, monkeypatch):
+    mod = no_tooltip
+    exp = _make_expense(2030)
+    frame = mod.ExpensesEditFrame(tk_root, SimpleNamespace(expenses=[exp]), start_year=TEST_START_YEAR)
+    errors = []
+    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: errors.append(args))
+    end_var = frame.row_vars[0]["end_var"]
+    before = dict(exp)
+
+    end_var.set("2029")
+    assert frame._validate_expense_field_on_focusout("2029", str(id(exp)), "end_year") is True
+    tk_root.update_idletasks()
+
+    assert exp == before
+    assert end_var.get() == ("" if before["end_year"] is None else str(before["end_year"]))
+    assert len(errors) == 1
+    assert tk_root._warpsimlab_validation_failed is True
 
 
 def test_delete_row_removes_model_and_widgets(tk_root, no_tooltip):

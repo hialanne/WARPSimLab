@@ -27,13 +27,15 @@ MORTALITY_LONGEVITY_MODES = AUTOMATIC_LONGEVITY_MODES | {LONGEVITY_CUSTOM}
 class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
     """Edit household ages, longevity mode, modeled death ages, and simulation horizon."""
 
-    def __init__(self, parent, persons, simulation_controls, simulation_settings, refresh_callback=None, **kwargs):
+    def __init__(self, parent, persons, simulation_controls, simulation_settings,
+                 refresh_callback=None, commit_callback=None, **kwargs):
         super().__init__(parent, padding=10, **kwargs)
 
         self.persons = persons
         self.simulation_controls = simulation_controls
         self.simulation_settings = simulation_settings
         self.refresh_callback = refresh_callback
+        self.commit_callback = commit_callback
 
         self._body_font = tkfont.nametofont("TkDefaultFont").copy()
         self._header_font = self._body_font.copy()
@@ -365,7 +367,19 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
 
 
     def _on_second_person_changed(self, *_):
-        self.simulation_controls["second_person_enabled"] = self.second_person_var.get()
+        previous_value = self.simulation_controls["second_person_enabled"]
+        new_value = self.second_person_var.get()
+
+        if new_value == previous_value:
+            return
+
+        # Commit pending edits while the original household is still active.
+        if self.commit_callback is not None:
+            if not self.commit_callback():
+                self.second_person_var.set(previous_value)
+                return
+
+        self.simulation_controls["second_person_enabled"] = new_value
         mode = self.longevity_mode_var.get()
 
         try:
@@ -376,8 +390,12 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
 
             if mode in MORTALITY_LONGEVITY_MODES:
                 self._update_mortality_horizon()
+
         except ValueError as exc:
+            self.simulation_controls["second_person_enabled"] = previous_value
+            self.second_person_var.set(previous_value)
             self._show_automatic_longevity_error(exc)
+            return
 
         if self.refresh_callback:
             self.refresh_callback()

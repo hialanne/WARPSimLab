@@ -233,18 +233,19 @@ class PortfolioSimulatorGUI_NavigationMixin(ScalableClientMixin):
 
         self.edit_main_home()
 
+
     def _on_second_person_changed(self):
-        # one-way sync
+        # Pending edits were committed before changing household composition.
         self._sync_tax_status_from_second_person()
+
+        for widget in self.edit_frame_container.winfo_children():
+            widget.destroy()
 
         tutorial_controller = getattr(self, "guided_tutorial_controller", None)
 
         if tutorial_controller is not None and tutorial_controller.active:
             tutorial_controller.refresh_current_step()
             return
-
-        for widget in self.edit_frame_container.winfo_children():
-            widget.destroy()
 
         self.edit_age_longevity()
 
@@ -463,6 +464,7 @@ class PortfolioSimulatorGUI_NavigationMixin(ScalableClientMixin):
         self.frame.columnconfigure(3, weight=1)
 
         self._build_top_fields(top_frame)
+
 
     def _build_run_button(self):
         style = ttk.Style()

@@ -352,16 +352,27 @@ class PortfolioSimulatorGUI_RunMixin:
             if widget_class in {"TEntry", "Entry", "Spinbox", "TSpinbox"}:
                 focus_widget.tk.call(focus_widget._w, "validate")
 
+        # The focused widget has already been validated.
         container = getattr(self, "edit_frame_container", None)
         if container is not None:
-            self._validate_entries_recursive(container)
+            self._validate_entries_recursive(container, focus_widget)
+
+            # Validate relationships between fields after individual edits.
+            for editor in container.winfo_children():
+                validate_editor = getattr(editor, "validate_editor", None)
+
+                if callable(validate_editor):
+                    validate_editor()
 
         self.root.update_idletasks()
         return not self.root._warpsimlab_validation_failed
 
 
-    def _validate_entries_recursive(self, parent):
+    def _validate_entries_recursive(self, parent, skip_widget=None):
         for child in parent.winfo_children():
+            if child is skip_widget:
+                continue
+
             widget_class = child.winfo_class()
 
             if widget_class in {"TEntry", "Entry", "Spinbox", "TSpinbox"}:
@@ -369,10 +380,10 @@ class PortfolioSimulatorGUI_RunMixin:
                 if state != "disabled":
                     child.tk.call(child._w, "validate")
 
-            self._validate_entries_recursive(child)
+            self._validate_entries_recursive(child, skip_widget)
 
 
-    def _confirm_unapplied_portfolio_percentage_changes(self):
+    def _confirm_unapplied_portfolio_percentage_changes(self, leaving_editor=False):
         container = getattr(self, "edit_frame_container", None)
         if container is None:
             return True
@@ -381,22 +392,38 @@ class PortfolioSimulatorGUI_RunMixin:
             if not hasattr(widget, "has_unapplied_changes") or not widget.has_unapplied_changes():
                 continue
 
-            return messagebox.askyesno(
-                "Unapplied Portfolio Changes",
-                "You have unapplied changes in Portfolio - Percentages.\n\n"
-                "These changes will not be included in the simulation until you click Apply Percentages.\n\n"
-                "Continue using the previously applied portfolio values?",
-                parent=self.root,
-            )
+            if leaving_editor:
+                message = (
+                    "You have unapplied changes in Portfolio - Percentages.\n\n"
+                    "If you leave this screen without clicking Apply Percentages, "
+                    "those changes will be lost.\n\n"
+                    "Leave without applying the changes?"
+                )
+            else:
+                message = (
+                    "You have unapplied changes in Portfolio - Percentages.\n\n"
+                    "These changes will not be included until you click Apply Percentages.\n\n"
+                    "Continue using the previously applied portfolio values?"
+                )
+
+            return messagebox.askyesno("Unapplied Portfolio Changes", message, parent=self.root)
 
         return True
 
 
-    def run_simulation_from_gui(self, sim_type=None):
+    def prepare_gui_action(self, leaving_editor=False):
+        """
+        Commit pending GUI edits and resolve unapplied portfolio changes
+        before consuming financial data or leaving the current editor.
+        """
         if not self.commit_pending_gui_edits():
-            return
+            return False
 
-        if not self._confirm_unapplied_portfolio_percentage_changes():
+        return self._confirm_unapplied_portfolio_percentage_changes(leaving_editor)
+
+
+    def run_simulation_from_gui(self, sim_type=None):
+        if not self.prepare_gui_action():
             return
 
         try:

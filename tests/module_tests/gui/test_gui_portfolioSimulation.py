@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import ttk
 
 import pytest
 
@@ -47,6 +46,13 @@ def _base_settings():
     }
 
 
+def _edit(frame, field, raw):
+    """Type into a settings field, then validate it as focus-out would."""
+    var = frame.sims_var if field == "num_sims" else getattr(frame, f"{field}_var")
+    var.set(raw)
+    return frame._validate_sim_field(var.get(), field)
+
+
 def test_init_sets_stringvars_from_settings(tk_root, mod_no_tooltip):
     mod = mod_no_tooltip
 
@@ -84,26 +90,26 @@ def test_bind_var_updates_settings_and_ignores_invalid(monkeypatch, tk_root, mod
     shown_errors = []
     monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: shown_errors.append((args, kwargs)))
 
-    assert frame._validate_sim_field("2030", "start_year") is True
+    assert _edit(frame, "start_year", "2030") is True
     tk_root.update()
     tk_root.update_idletasks()
     assert settings["start_year"] == 2030
     assert frame.start_year_var.get() == frame._format_sim_field("start_year", 2030)
 
-    assert frame._validate_sim_field("1500", "num_sims") is True
+    assert _edit(frame, "num_sims", "1500") is True
     tk_root.update()
     tk_root.update_idletasks()
     assert settings["num_sims"] == 1500
     assert frame.sims_var.get() == frame._format_sim_field("num_sims", 1500)
 
-    assert frame._validate_sim_field("1.25", "fund_expense") is True
+    assert _edit(frame, "fund_expense", "1.25") is True
     tk_root.update()
     tk_root.update_idletasks()
     assert settings["fund_expense"] == pytest.approx(1.25)
     assert frame.fund_expense_var.get() == frame._format_sim_field("fund_expense", 1.25)
 
     prev_f = settings["fund_expense"]
-    assert frame._validate_sim_field("bad", "fund_expense") is True
+    assert _edit(frame, "fund_expense", "bad") is True
     tk_root.update()
     tk_root.update_idletasks()
     assert settings["fund_expense"] == prev_f
@@ -193,17 +199,13 @@ def test_custom_percent_vars_update_settings_when_custom_selected(monkeypatch, t
     frame.initial_allocation_mode_var.set("custom")
     frame.toggle_custom_entries()
 
-    assert frame._validate_sim_field("55.5", "custom_stock") is True
+    # Intermediate totals are not reported while the allocation is being edited.
+    assert _edit(frame, "custom_stock", "55.5") is True
+    assert _edit(frame, "custom_bonds", "33.0") is True
+    assert _edit(frame, "custom_cash", "11.5") is True
     tk_root.update()
     tk_root.update_idletasks()
-
-    assert frame._validate_sim_field("33.0", "custom_bonds") is True
-    tk_root.update()
-    tk_root.update_idletasks()
-
-    assert frame._validate_sim_field("11.5", "custom_cash") is True
-    tk_root.update()
-    tk_root.update_idletasks()
+    assert shown_errors == []
 
     assert settings["custom_stock"] == pytest.approx(55.5)
     assert settings["custom_bonds"] == pytest.approx(33.0)
@@ -213,3 +215,54 @@ def test_custom_percent_vars_update_settings_when_custom_selected(monkeypatch, t
     assert frame.custom_bonds_var.get() == frame._format_sim_field("custom_bonds", 33.0)
     assert frame.custom_cash_var.get() == frame._format_sim_field("custom_cash", 11.5)
 
+
+
+def test_untouched_settings_retain_original_precision(monkeypatch, tk_root, mod_no_tooltip):
+    mod = mod_no_tooltip
+    settings = _base_settings()
+    settings["fund_expense"] = 0.755
+    frame = mod.PortfolioSimulationEditFrame(tk_root, {"_settings_dict": settings})
+    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: pytest.fail("no error expected"))
+
+    assert frame.fund_expense_var.get() == "0.76"
+    assert frame._validate_sim_field(frame.fund_expense_var.get(), "fund_expense") is True
+    tk_root.update_idletasks()
+
+    assert settings["fund_expense"] == 0.755
+
+
+@pytest.mark.parametrize("mode,stock,valid", [
+    ("custom", 60.0, True),
+    ("custom", 50.0, False),
+    ("70-20-10", 50.0, True),
+])
+def test_validate_editor_checks_custom_allocation_total(monkeypatch, tk_root, mod_no_tooltip, mode, stock, valid):
+    mod = mod_no_tooltip
+    settings = _base_settings()
+    settings.update(initial_allocation_mode=mode, custom_stock=stock)
+    frame = mod.PortfolioSimulationEditFrame(tk_root, {"_settings_dict": settings})
+    shown_errors = []
+    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: shown_errors.append(args))
+
+    # commit_pending_gui_edits() clears the failure flag before validating editors.
+    tk_root._warpsimlab_validation_failed = False
+    frame.validate_editor()
+
+    assert tk_root._warpsimlab_validation_failed is not valid
+    assert len(shown_errors) == (0 if valid else 1)
+    if not valid:
+        assert "must total 100%" in shown_errors[0][1]
+
+
+def test_validate_editor_skips_total_after_field_validation_failure(monkeypatch, tk_root, mod_no_tooltip):
+    mod = mod_no_tooltip
+    settings = _base_settings()
+    settings.update(initial_allocation_mode="custom", custom_stock=50.0)
+    frame = mod.PortfolioSimulationEditFrame(tk_root, {"_settings_dict": settings})
+    shown_errors = []
+    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: shown_errors.append(args))
+
+    tk_root._warpsimlab_validation_failed = True
+    frame.validate_editor()
+
+    assert shown_errors == []

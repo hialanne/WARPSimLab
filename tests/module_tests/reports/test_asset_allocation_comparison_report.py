@@ -257,7 +257,7 @@ def test_method_note_describes_allocation_rules():
     assert COMPARISON_SAMPLE_NOTE in html
     assert "Only the modeled allocation between stocks, bonds and cash is changed" in html
     assert "Monte Carlo simulations estimate how often the portfolio reaches" in html
-    assert "same simulated market sequences" in html
+    assert "Each allocation uses the same household and market assumptions" in html
     assert "current household bond-to-cash ratio" in html
     assert "tax-deferred, taxable, Roth, and HSA" in html
     assert "Real estate is excluded from the comparison" in html

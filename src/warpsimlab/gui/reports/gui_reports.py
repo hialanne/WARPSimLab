@@ -53,8 +53,8 @@ class PortfolioSimulatorGUI_ReportsMixin:
         if not self._advanced_only():
             return
 
-        for widget in self.edit_frame_container.winfo_children():
-            widget.destroy()
+        if not self._clear_editor_frame():
+            return
 
         frame = ExecutiveSummaryReportFrame(
             self.edit_frame_container, report_options=self.report_options["executive_summary"],
@@ -66,8 +66,8 @@ class PortfolioSimulatorGUI_ReportsMixin:
         if not self._advanced_only():
             return
 
-        for widget in self.edit_frame_container.winfo_children():
-            widget.destroy()
+        if not self._clear_editor_frame():
+            return
 
         frame = YearByYearDetailsReportFrame(
             self.edit_frame_container, report_options=self.report_options["year_by_year_details"],
@@ -79,8 +79,8 @@ class PortfolioSimulatorGUI_ReportsMixin:
         if not self._advanced_only():
             return
 
-        for widget in self.edit_frame_container.winfo_children():
-            widget.destroy()
+        if not self._clear_editor_frame():
+            return
 
         frame = TaxReportFrame(
             self.edit_frame_container, report_options=self.report_options["tax_report"],
@@ -91,8 +91,8 @@ class PortfolioSimulatorGUI_ReportsMixin:
         if not self._advanced_only():
             return
 
-        for widget in self.edit_frame_container.winfo_children():
-            widget.destroy()
+        if not self._clear_editor_frame():
+            return
 
         frame = EstateReportFrame(
             self.edit_frame_container, report_options=self.report_options["estate_report"],
@@ -103,8 +103,8 @@ class PortfolioSimulatorGUI_ReportsMixin:
         if not self._advanced_only():
             return
 
-        for widget in self.edit_frame_container.winfo_children():
-            widget.destroy()
+        if not self._clear_editor_frame():
+            return
 
         frame = HistoricalWindowRiskReportFrame(
             self.edit_frame_container, report_options=self.report_options["historical_window_risk"],
@@ -116,8 +116,8 @@ class PortfolioSimulatorGUI_ReportsMixin:
         if not self._advanced_only():
             return
 
-        for widget in self.edit_frame_container.winfo_children():
-            widget.destroy()
+        if not self._clear_editor_frame():
+            return
 
         frame = MonteCarloRiskReportFrame(
             self.edit_frame_container, report_options=self.report_options["monte_carlo_risk"],
@@ -132,8 +132,8 @@ class PortfolioSimulatorGUI_ReportsMixin:
         if self.simulation_controls.get("use_mode", "expenses") != "expenses":
             return
 
-        for widget in self.edit_frame_container.winfo_children():
-            widget.destroy()
+        if not self._clear_editor_frame():
+            return
 
         frame = SpendingComparisonReportFrame(
             self.edit_frame_container, report_options=self.report_options["spending_comparison"],
@@ -145,8 +145,8 @@ class PortfolioSimulatorGUI_ReportsMixin:
         if not self._advanced_only():
             return
 
-        for widget in self.edit_frame_container.winfo_children():
-            widget.destroy()
+        if not self._clear_editor_frame():
+            return
 
         frame = AssetAllocationComparisonReportFrame(
             self.edit_frame_container, report_options=self.report_options["asset_allocation_comparison"],
@@ -158,8 +158,8 @@ class PortfolioSimulatorGUI_ReportsMixin:
         if not self._advanced_only():
             return
 
-        for widget in self.edit_frame_container.winfo_children():
-            widget.destroy()
+        if not self._clear_editor_frame():
+            return
 
         frame = RetirementSSComparisonReportFrame(
             self.edit_frame_container, report_options=self.report_options["retirement_ss_comparison"],

@@ -137,37 +137,56 @@ def test_bind_var_sets_portfolio_value_and_ignores_invalid(mod_no_tooltip, tk_ro
         raising=True,
     )
 
-    # Valid numeric with commas should parse and set portfolio value
-    assert frame._validate_portfolio_field_on_focusout("1,234.5", "husband", "equity_pre") is True
+    var = frame.h_vars["equity_pre"]
+
+    # A typed value with commas should parse and set the portfolio value.
+    var.set("1,234.5")
+    assert var.dirty is True
+    assert frame._validate_portfolio_field_on_focusout(var.get(), "husband", "equity_pre") is True
 
     assert h.equity_pre == pytest.approx(1234.5)
-    assert frame.h_vars["equity_pre"].get() == "1,234"
+    assert var.dirty is False
 
-    # Valid path schedules:
-    #   1. reformat the edited StringVar
-    #   2. update totals
-    assert scheduled["idle_calls"] >= 2
-    assert called["totals"] >= 1
+    # Formatting is deferred to the toplevel idle queue; totals are scheduled on the frame.
+    assert var.get() == "1,234.5"
+    tk_root.update_idletasks()
+    assert var.get() == "1,234"
+    assert var.dirty is False
+    assert scheduled["idle_calls"] == 1
+    assert called["totals"] == 1
 
     prev = h.equity_pre
-    prev_idle_calls = scheduled["idle_calls"]
 
-    # Invalid input should be ignored: no portfolio value change.
-    assert frame._validate_portfolio_field_on_focusout(
-        "not a number",
-        "husband",
-        "equity_pre",
-    ) is True
+    # Invalid input should be rejected: no portfolio value change.
+    var.set("not a number")
+    assert frame._validate_portfolio_field_on_focusout(var.get(), "husband", "equity_pre") is True
+    tk_root.update_idletasks()
 
     assert h.equity_pre == prev
-    assert frame.h_vars["equity_pre"].get() == "1,234"
+    assert var.get() == "1,234"
 
-    # Invalid path also schedules:
-    #   1. restore formatted current value
-    #   2. update totals
-    assert scheduled["idle_calls"] >= prev_idle_calls + 2
+    # The invalid path also restores the formatted current value and updates totals.
+    assert scheduled["idle_calls"] == 2
+    assert called["totals"] == 2
     assert len(shown_errors) == 1
     assert shown_errors[0][0][0] == "Invalid Input"
+    assert tk_root._warpsimlab_validation_failed is True
+
+
+def test_untouched_portfolio_field_retains_original_precision(mod_no_tooltip, tk_root, monkeypatch):
+    mod = mod_no_tooltip
+
+    h = DummyPortfolio(equity_pre=1234.56)
+    frame = mod.PortfolioDollarsEditFrame(tk_root, husband_portfolio=h, wife_portfolio=None, mode="Advanced")
+    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: pytest.fail("no error expected"))
+    var = frame.h_vars["equity_pre"]
+
+    assert var.get() == "1,235"
+    assert frame._validate_portfolio_field_on_focusout(var.get(), "husband", "equity_pre") is True
+    tk_root.update_idletasks()
+
+    assert h.equity_pre == 1234.56
+
 
 def test_advanced_mode_builds_roth_hsa_and_total_rows(mod_no_tooltip, tk_root):
     mod = mod_no_tooltip
