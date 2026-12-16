@@ -798,27 +798,27 @@ def _build_report_plot_assets(
     include_mc = _get_report_option(report_options, ["portfolio_visuals", "include_monte_carlo_analysis"], False)
     include_hw = _get_report_option(report_options, ["portfolio_visuals", "include_historical_windows_analysis"], False)
 
-    # Run Monte Carlo once for depletion statistics and the optional projection.
-    if show_rate or include_mc:
-        try:
-            plot_result = _save_portfolio_plot(
-                husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config,
-                output_folder=assets_folder, filename="monte_carlo_analysis.png",
-                results_mode="risk_analysis", sim_type="portfolio_sim", risk_analysis_mode="monte_carlo",
-                force_num_sims=None if include_mc else MONTE_CARLO_DEPLETION_RUNS,
-                calculate_simulated_shortfall_rate=show_rate, save_plot=include_mc, warnings=warnings)
+    # Always calculate the standard depletion probability for the Executive Summary.
+    # Reuse the same Monte Carlo execution for the optional projection.
+    try:
+        plot_result = _save_portfolio_plot(
+            husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config,
+            output_folder=assets_folder, filename="monte_carlo_analysis.png",
+            results_mode="risk_analysis", sim_type="portfolio_sim", risk_analysis_mode="monte_carlo",
+            force_num_sims=None if include_mc else MONTE_CARLO_DEPLETION_RUNS,
+            calculate_simulated_shortfall_rate=True, save_plot=include_mc, warnings=warnings)
 
-            report_shortfall_rate = plot_result["simulated_shortfall_rate"]
+        report_shortfall_rate = plot_result["simulated_shortfall_rate"]
 
-            if include_mc and plot_result["image_path"] is not None:
-                plot_assets["monte_carlo_analysis"] = {
-                    "path": plot_result["image_path"],
-                    "title": "Monte Carlo Analysis",
-                    "alt": "Monte Carlo portfolio projection range",
-                }
+        if include_mc and plot_result["image_path"] is not None:
+            plot_assets["monte_carlo_analysis"] = {
+                "path": plot_result["image_path"],
+                "title": "Monte Carlo Analysis",
+                "alt": "Monte Carlo portfolio projection range",
+            }
 
-        except Exception as exc:
-            warnings.append(f"Monte Carlo analysis could not be calculated: {exc}")
+    except Exception as exc:
+        warnings.append(f"Monte Carlo analysis could not be calculated: {exc}")
 
     # Historical Windows retains its independent historical depletion statistics.
     if include_hw:

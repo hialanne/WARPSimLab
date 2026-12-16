@@ -9,10 +9,10 @@ from tests.architectural_helpers import assert_tree_equal, public_input_tree, us
 from tests.invariant_helpers import accounting_case
 
 
-@pytest.mark.parametrize("market", ["monte_carlo", "historical"])
 @pytest.mark.parametrize("stage", ["tax", "fees", "combined"])
-def test_failed_real_overlay_restores_user_inputs_and_allows_clean_recovery(monkeypatch, market, stage):
-    case = accounting_case(market=market, overlay_tax_impacts=True, overlay_fund_expense_impacts=True)
+def test_failed_real_overlay_restores_user_inputs_and_allows_clean_recovery(monkeypatch, stage):
+    # Tax and fund expense overlays run only for deterministic projections.
+    case = accounting_case(market="fixed", overlay_tax_impacts=True, overlay_fund_expense_impacts=True)
     fresh = copy.deepcopy(case)
     config = case["sim_config"]
     before_config = user_config_tree(config)
@@ -45,6 +45,17 @@ def test_failed_real_overlay_restores_user_inputs_and_allows_clean_recovery(monk
     for field in ("median_without_taxes", "median_without_fund_expenses", "median_without_taxes_or_fund_expenses"):
         assert_tree_equal(getattr(recovered["portfolio_plot_data"], field), getattr(clean["portfolio_plot_data"], field))
     assert_tree_equal(user_config_tree(config), before_config, "configuration after recovery")
+
+
+@pytest.mark.parametrize("market", ["monte_carlo", "historical"])
+def test_risk_analysis_disables_tax_and_fund_expense_overlays(monkeypatch, market):
+    case = accounting_case(market=market, overlay_tax_impacts=True, overlay_fund_expense_impacts=True)
+    config = case["sim_config"]
+    assert (config.overlay_tax_impacts, config.overlay_fund_expense_impacts) == (False, False)
+    monkeypatch.setattr(simulation, "_run_overlay_total_assets_line", lambda *args: pytest.fail("overlay should not run"))
+    plot_data = simulation.run_pipeline(**case)["portfolio_plot_data"]
+    for field in ("median_without_taxes", "median_without_fund_expenses", "median_without_taxes_or_fund_expenses"):
+        assert getattr(plot_data, field, None) is None
 
 
 @pytest.mark.parametrize("expense_mode", [False, True])

@@ -175,17 +175,17 @@ class SimulationControlsEditFrame(ScalableFrameMixin, ttk.Frame):
             Tooltip(cb, tooltip_text, font=self._tooltip_font)
 
             left_col1_row += 1
+            return cb
 
-
-        add_overlay_check(
+        tax_overlay_cb = add_overlay_check(
             "Tax Impacts",
             "overlay_tax_impacts",
-            "Add overlay of tax impacts\nOnly used for Portfolio Plots"
+            "Add overlay of tax impacts\nOnly used for deterministic Portfolio Plots"
         )
-        add_overlay_check(
+        fund_overlay_cb = add_overlay_check(
             "Fund Expense Impacts",
             "overlay_fund_expense_impacts",
-            "Add overlay of fund expense impacts\nOnly used for Portfolio Plots"
+            "Add overlay of fund expense impacts\nOnly used for deterministic Portfolio Plots"
         )
         add_overlay_check(
             "Household Expense Line Plot",
@@ -662,11 +662,15 @@ class SimulationControlsEditFrame(ScalableFrameMixin, ttk.Frame):
 
 
         def update_monte_carlo_visibility(*_):
-            is_monte_carlo = (
+            is_risk_analysis = (
                 subplot_mode_label_to_value[subplot_mode_var.get()] == "risk_analysis"
             )
 
-            if is_monte_carlo:
+            state = "disabled" if is_risk_analysis else "!disabled"
+            tax_overlay_cb.state([state])
+            fund_overlay_cb.state([state])
+
+            if is_risk_analysis:
                 monte_carlo_section.grid()
             else:
                 monte_carlo_section.grid_remove()

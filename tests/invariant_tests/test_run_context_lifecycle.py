@@ -98,13 +98,16 @@ def test_secondary_cores_have_independent_contexts(monkeypatch):
         return context
 
     monkeypatch.setattr(run_sim_core, "RunContext", create)
-    case = make_execution_case(results_mode="risk_analysis", overlay_tax_impacts=True,
+    # A deterministic projection runs the baseline, the depletion core and three overlay cores.
+    case = make_execution_case(results_mode="fill", overlay_tax_impacts=True,
         overlay_fund_expense_impacts=True, calculate_simulated_shortfall_rate=True)
     result, baseline = run_pipeline(**case, return_run_context=True)
-    assert len(contexts) == 4
+    assert len(contexts) == 5
     assert baseline is contexts[0]
-    assert len({id(context) for context in contexts}) == 4
-    assert len({id(context.mc_rng) for context in contexts}) == 4
+    assert len({id(context) for context in contexts}) == 5
+    # Only the depletion core samples Monte Carlo paths; deterministic cores never hold a generator.
+    assert isinstance(contexts[1].mc_rng, np.random.Generator)
+    assert [context.mc_rng for context in contexts[:1] + contexts[2:]] == [None] * 4
     assert all(context.mc_seed == monteCarloEngine.MONTE_CARLO_SEED for context in contexts)
     assert hasattr(result["portfolio_plot_data"], "median_without_taxes_or_fund_expenses")
 

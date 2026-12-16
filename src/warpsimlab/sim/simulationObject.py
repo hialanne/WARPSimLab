@@ -90,6 +90,11 @@ class SimulationConfig:
     loaded_data_file: str | None = None
 
     def __post_init__(self):
+        # Tax and fund expense overlays require a deterministic projection.
+        if self.results_mode == "risk_analysis":
+            self.overlay_tax_impacts = False
+            self.overlay_fund_expense_impacts = False
+
         if self.sim_initial_allocation_mode in (
             "none", "dont-rebalance", "maintain-current-allocation"
         ):

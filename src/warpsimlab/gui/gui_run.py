@@ -207,11 +207,6 @@ class PortfolioSimulatorGUI_RunMixin:
 
         #sprint("initial_allocation_mode in gui_run:" + str(initial_allocation_mode))
 
-        # Normalize incompatible plot options:
-        # In Monte Carlo mode, do not draw or label fund expense overlays.
-        if getattr(sim_config, "results_mode", None) == "risk_analysis":
-            sim_config = replace(sim_config, overlay_fund_expense_impacts=False)
-
         # Testing code for the reports
         #print(sim_config.sim_type)
         #print(sim_config.report_options)
