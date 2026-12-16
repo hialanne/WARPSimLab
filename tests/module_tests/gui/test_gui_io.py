@@ -10,6 +10,24 @@ from src.warpsimlab.gui.gui_init import PortfolioSimulatorGUI
 from src.warpsimlab.gui.gui_io import PortfolioSimulatorGUI_IOMixin
 from src.warpsimlab.utils.market_statistics import MarketStatistics
 
+# GUI-15: a failed financial file load warns that existing values may have been modified.
+LOAD_FAILURE_TITLE = "Failed to load financial data"
+LOAD_FAILURE_PREFIX = ("The financial file could not be loaded successfully.\n\nSome existing financial values may have been modified. "
+    "Please reload a known good financial file before continuing.\n\nError: ")
+
+
+def assert_load_failure_dialog(calls, gui, error=None):
+    """Assert one load failure dialog parented to the GUI root, reporting the underlying error."""
+    assert len(calls) == 1
+    args, kwargs = calls[0]
+    assert args[0] == LOAD_FAILURE_TITLE
+    assert args[1].startswith(LOAD_FAILURE_PREFIX)
+    detail = args[1][len(LOAD_FAILURE_PREFIX):]
+    assert detail
+    if error is not None:
+        assert detail == error
+    assert kwargs == {"parent": gui.root}
+
 
 @pytest.mark.parametrize("metadata", ["invalid", {}, {"file_type": "financial_data", "schema_version": 0},
     {"file_type": "financial_data", "schema_version": 999},
@@ -499,13 +517,13 @@ def test_invalid_spouse_qcd_file_reports_spouse_and_leaves_configuration_unchang
     from src.warpsimlab.gui import gui_io as mod
     gui = _make_dummy_gui(tmp_path)
     errors = []
-    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: errors.append(args))
+    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: errors.append((args, kwargs)))
     monkeypatch.setattr(mod.messagebox, "showinfo", lambda *args, **kwargs: pytest.fail("load should fail"))
     path = tmp_path / "bad_qcd.json"
     qcd = {"husband": _valid_qcd(), "wife": _valid_qcd(percent=150)}
     path.write_text(json.dumps({"DEFAULT_HUSBAND_AGE": 71, "QCD_SETTINGS": qcd}), encoding="utf-8")
     gui._load_from_json(path)
-    assert errors == [("Error", "Failed to load file:\nSpouse's QCD percentage or starting age is invalid.")]
+    assert_load_failure_dialog(errors, gui, "Spouse's QCD percentage or starting age is invalid.")
     assert gui.husband.age == 40
     assert gui.qcd_settings["wife"]["percent"] == 0.0
 
@@ -688,13 +706,12 @@ def test_invalid_portfolio_settings_are_rejected_without_changing_configuration(
     before = dict(gui.simulation_settings)
     errors = []
     monkeypatch.setattr(mod.messagebox, "showinfo", lambda *args, **kwargs: pytest.fail("load should fail"))
-    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: errors.append(args))
+    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: errors.append((args, kwargs)))
     path = tmp_path / "invalid_portfolio_settings.json"
     path.write_text(json.dumps({"DEFAULT_HUSBAND_AGE": 71, **values}), encoding="utf-8")
 
     gui._load_from_json(path)
 
-    assert len(errors) == 1
-    assert errors[0][0] == "Error"
+    assert_load_failure_dialog(errors, gui)
     assert gui.simulation_settings == before
     assert gui.husband.age == 40

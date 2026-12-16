@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from src.warpsimlab.gui import gui_io as mod
-from tests.module_tests.gui.test_gui_io import _make_dummy_gui
+from tests.module_tests.gui.test_gui_io import _make_dummy_gui, assert_load_failure_dialog
 
 
 @pytest.fixture
@@ -109,8 +109,7 @@ def test_malformed_current_schema_assumptions_are_rejected_without_changing_stat
 
     gui._load_from_json(write_file(tmp_path, selection))
 
-    dialogs["error"].assert_called_once()
-    assert dialogs["error"].call_args.args[0] == "Error"
+    assert_load_failure_dialog([(call.args, call.kwargs) for call in dialogs["error"].call_args_list], gui)
     dialogs["info"].assert_not_called()
     assert gui.market_period_selection == before
     assert gui.husband.age == age

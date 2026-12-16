@@ -524,7 +524,14 @@ class PortfolioSimulatorGUI_IOMixin:
                 messagebox.showinfo("Loaded", message)
 
         except Exception as e:
-            messagebox.showerror("Error", f"Failed to load file:\n{e}")
+            messagebox.showerror(
+                "Failed to load financial data",
+                "The financial file could not be loaded successfully.\n\n"
+                "Some existing financial values may have been modified. "
+                "Please reload a known good financial file before continuing.\n\n"
+                f"Error: {e}",
+                parent=self.root
+            )
 
 
     def save_values_to_json(self):

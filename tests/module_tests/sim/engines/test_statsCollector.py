@@ -168,12 +168,12 @@ def test_compute_depletion_statistics_counts_first_depletion_once_after_recovery
 
     assert stats == {
         "scenario_count": 5,
-        "depleted_count": 4,
-        "depletion_percent": 80.0,
-        "survived_count": 1,
-        "survival_percent": 20.0,
-        "earliest_depletion_year": 2025,
-        "median_depletion_year": 2026.5,
+        "depleted_count": 3,
+        "depletion_percent": 60.0,
+        "survived_count": 2,
+        "survival_percent": 40.0,
+        "earliest_depletion_year": 2026,
+        "median_depletion_year": 2027.0,
         "latest_depletion_year": 2027,
     }
     assert isinstance(stats["earliest_depletion_year"], int)
@@ -217,20 +217,44 @@ def test_compute_depletion_statistics_odd_count_median_and_year_mapping():
 
 def test_compute_depletion_statistics_all_paths_depleted():
     assets = np.array([
-        [0.0, 0.0],
-        [-1.0, 5.0],
+        [100.0, 0.0],
+        [100.0, -1.0],
     ])
 
     stats = compute_depletion_statistics(assets, [2030, 2031])
 
-    assert stats["scenario_count"] == 2
-    assert stats["depleted_count"] == 2
-    assert stats["survived_count"] == 0
-    assert stats["depletion_percent"] == 100.0
-    assert stats["survival_percent"] == 0.0
-    assert stats["earliest_depletion_year"] == 2030
-    assert stats["median_depletion_year"] == 2030.0
-    assert stats["latest_depletion_year"] == 2030
+    assert stats == {
+        "scenario_count": 2,
+        "depleted_count": 2,
+        "depletion_percent": 100.0,
+        "survived_count": 0,
+        "survival_percent": 0.0,
+        "earliest_depletion_year": 2031,
+        "median_depletion_year": 2031.0,
+        "latest_depletion_year": 2031,
+    }
+
+
+def test_initially_empty_portfolios_require_prior_positive_balance_for_depletion():
+    assets = np.array([
+        [0.0, 0.0, 0.0, 0.0],
+        [0.0, 0.0, 100.0, 200.0],
+        [0.0, 100.0, 0.0, 200.0],
+        [-1.0, 5.0, 10.0, 15.0],
+    ])
+
+    stats = compute_depletion_statistics(assets, [2030, 2031, 2032, 2033])
+
+    assert stats == {
+        "scenario_count": 4,
+        "depleted_count": 1,
+        "depletion_percent": 25.0,
+        "survived_count": 3,
+        "survival_percent": 75.0,
+        "earliest_depletion_year": 2032,
+        "median_depletion_year": 2032.0,
+        "latest_depletion_year": 2032,
+    }
 
 
 def test_compute_depletion_statistics_rejects_invalid_inputs():

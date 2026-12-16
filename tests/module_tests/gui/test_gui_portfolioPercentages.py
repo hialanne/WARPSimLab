@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 import tkinter as tk
 
 import pytest
@@ -203,3 +203,20 @@ def test_display_totals_show_invalid_percentage_as_dashes(mod, tk_root):
 
     assert frame.tax_total_vars["husband"].get() == "--"
     assert frame.asset_total_vars[("husband", "roth")].get() == "--"
+
+
+def test_apply_without_changes_preserves_exact_portfolio_balances(mod, tk_root, monkeypatch):
+    # GUI-13: these balances are not reproducible from the rounded display values, so recalculating would change them.
+    balances = dict(equity_pre=12345.67, bond_pre=2345.89, cash_pre=101.01, equity_post=7777.77, cash_post=333.33, equity_roth=4567.89, bond_roth=1.23, hsa_equity=999.99, hsa_cash=0.37)
+    husband, wife = DummyPortfolio(**balances), DummyPortfolio(**{field: value * 2 for field, value in balances.items()})
+    before = (asdict(husband), asdict(wife))
+    frame = mod.PortfolioPercentagesEditFrame(tk_root, husband_portfolio=husband, wife_portfolio=wife)
+    frame.pack()
+    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: pytest.fail("no error expected"))
+
+    assert not frame.has_unapplied_changes()
+    frame._apply_percentages()
+
+    assert (asdict(husband), asdict(wife)) == before
+    assert frame.status_var.get() == ""
+    assert not frame.has_unapplied_changes()

@@ -418,6 +418,9 @@ class PortfolioPercentagesEditFrame(ScalableFrameMixin, ttk.Frame):
         return updates
 
     def _apply_percentages(self):
+        if not self.has_unapplied_changes():
+            return
+
         try:
             husband_updates = self._validated_person_values("husband")
 

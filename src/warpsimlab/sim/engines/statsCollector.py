@@ -6,8 +6,18 @@ import numpy as np
 # Actual Stats Collector Function
 # ----------------------------
 
+def first_depletion_indices(assets):
+    """Return the first depletion column per path, or the column count if never depleted."""
+    depleted = np.zeros_like(assets, dtype=bool)
+    depleted[:, 1:] = (assets[:, :-1] > 0.0) & (assets[:, 1:] <= 0.0)
+
+    indices = np.argmax(depleted, axis=1)
+    indices[~np.any(depleted, axis=1)] = assets.shape[1]
+    return indices
+
+
 def compute_depletion_statistics(total_assets, years):
-    """Count each path once, at its first nonpositive balance. Rates are percentages."""
+    """Count each path once, when a previously positive portfolio reaches zero or below."""
     assets = np.asarray(total_assets, dtype=float)
     years = np.asarray(years, dtype=float)
 
@@ -19,16 +29,14 @@ def compute_depletion_statistics(total_assets, years):
         raise ValueError("Portfolio balances and years must be finite.")
 
     scenario_count = assets.shape[0]
-    depleted = assets <= 0.0
-    depleted_paths = np.any(depleted, axis=1)
+    indices = first_depletion_indices(assets)
+    depleted_paths = indices < assets.shape[1]
     depleted_count = int(np.count_nonzero(depleted_paths))
     survived_count = scenario_count - depleted_count
 
     earliest_year = median_year = latest_year = None
     if depleted_count:
-        # Exclude surviving paths because argmax returns zero for an all-False row.
-        first_indices = np.argmax(depleted, axis=1)[depleted_paths]
-        first_years = years[first_indices]
+        first_years = years[indices[depleted_paths]]
         earliest_year = int(np.min(first_years))
         median_year = float(np.median(first_years))
         latest_year = int(np.max(first_years))
@@ -43,7 +51,7 @@ def compute_depletion_statistics(total_assets, years):
         "median_depletion_year": median_year,
         "latest_depletion_year": latest_year,
     }
-
+    
 
 def compute_portfolio_statistics(total_results):
     """Calculate portfolio percentiles across simulation paths."""

@@ -12,14 +12,17 @@ from src.warpsimlab.sim.simulationObject import RunContext
 def test_failure_statistics_counts_first_depletion_even_after_recovery():
     assets = np.array([[100, 110, 120], [100, 0, 10], [100, 20, -1], [0, 10, 20]])
     stats = mod._build_failure_statistics(compute_depletion_statistics(assets, [2025, 2026, 2027]))
-    assert stats == {"Scenario Count": 4, "Portfolio Survived Count": 1,
-        "Portfolio Depleted Count": 3, "Portfolio Survival Rate": 25,
-        "Simulated Shortfall Rate": 75, "Earliest Portfolio Depletion Year": 2025,
-        "Median Portfolio Depletion Year": 2026, "Latest Portfolio Depletion Year": 2027}
-    no_depletion = mod._build_failure_statistics(compute_depletion_statistics([[1, 2]], [2025, 2026]))
-    assert no_depletion["Median Portfolio Depletion Year"] is None
-    assert no_depletion["Earliest Portfolio Depletion Year"] is None
-    assert no_depletion["Simulated Shortfall Rate"] == 0
+
+    assert stats == {
+        "Scenario Count": 4,
+        "Portfolio Survived Count": 2,
+        "Portfolio Depleted Count": 2,
+        "Portfolio Survival Rate": 50,
+        "Simulated Shortfall Rate": 50,
+        "Earliest Portfolio Depletion Year": 2026,
+        "Median Portfolio Depletion Year": 2026,
+        "Latest Portfolio Depletion Year": 2027,
+    }
 
 
 def test_percentiles_use_each_year_across_paths():

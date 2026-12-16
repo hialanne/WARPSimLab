@@ -7,7 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from src.warpsimlab.gui import gui_io as mod
-from tests.module_tests.gui.test_gui_io import _make_dummy_gui
+from tests.module_tests.gui.test_gui_io import _make_dummy_gui, assert_load_failure_dialog
 
 SEX_COMBINATIONS = [("male", "female"), ("female", "male"), ("male", "male"), ("female", "female")]
 
@@ -17,7 +17,7 @@ def errors(monkeypatch):
     shown = []
     monkeypatch.setattr(mod.messagebox, "showinfo", lambda *args, **kwargs: None)
     monkeypatch.setattr(mod.messagebox, "showwarning", lambda *args, **kwargs: None)
-    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: shown.append(args[1]))
+    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: shown.append((args, kwargs)))
     return shown
 
 
@@ -140,7 +140,7 @@ def test_schema_4_missing_or_invalid_sex_is_rejected_without_changing_configurat
     gui = make_gui(tmp_path, "female", "male", couple=not couple)
     before_people = copy.deepcopy((vars(gui.husband), vars(gui.wife)))
     gui._load_from_json(path)
-    assert errors == [f"Failed to load file:\n{message}"]
+    assert_load_failure_dialog(errors, gui, message)
     assert (vars(gui.husband), vars(gui.wife)) == before_people
     assert gui.simulation_controls["second_person_enabled"] is (not couple)
     assert gui.loaded_data_file is None

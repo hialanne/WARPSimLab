@@ -13,7 +13,7 @@ from src.warpsimlab.reports.report_plot_helpers import (
     save_portfolio_projection_report_plot,
     save_historical_window_highlight_report_plot,
 )
-from .engines.statsCollector import compute_depletion_statistics
+from .engines.statsCollector import compute_depletion_statistics, first_depletion_indices
 
 
 def _run_risk_pipeline(
@@ -176,9 +176,11 @@ def _build_historical_insights(core, total_assets, failure_statistics):
 
     rows = []
 
+    rows = []
+    depletion_indices = first_depletion_indices(total_assets)
+
     for index in valid_indices:
-        path = total_assets[index]
-        depleted = bool(np.any(path <= 0.0))
+        depleted = depletion_indices[index] < total_assets.shape[1]
 
         rows.append({
             "Index": int(index),
@@ -188,19 +190,12 @@ def _build_historical_insights(core, total_assets, failure_statistics):
             "Result": "Portfolio Depleted" if depleted else "Portfolio Sustained",
         })
 
-    def first_depletion_index(path):
-        depleted_indices = np.where(path <= 0.0)[0]
-
-        if len(depleted_indices) == 0:
-            return len(path)
-
-        return int(depleted_indices[0])
 
     def best_sort_key(row):
         index = row["Index"]
         path = np.asarray(total_assets[index], dtype=float)
 
-        depletion_index = first_depletion_index(path)
+        depletion_index = depletion_indices[index]
         path_total = float(np.sum(path))
 
         return row["Ending Portfolio"], depletion_index, path_total
@@ -209,7 +204,7 @@ def _build_historical_insights(core, total_assets, failure_statistics):
         index = row["Index"]
         path = np.asarray(total_assets[index], dtype=float)
 
-        depletion_index = first_depletion_index(path)
+        depletion_index = depletion_indices[index]
         path_total = float(np.sum(path))
 
         return depletion_index, path_total, row["Ending Portfolio"]
@@ -263,9 +258,9 @@ def _generate_historical_commentary(failure_statistics, ending_values):
             "ending portfolio value."
         )
 
-    if worst <= 0:
+    if shortfall_rate > 0:
         comments.append(
-            "The weakest historical paths reached portfolio depletion. These paths "
+            "Portfolio depletion occurred in some historical windows. These paths "
             "illustrate sequence-of-returns risk because poor returns early in the "
             "projection can reduce the portfolio while withdrawals continue."
         )
