@@ -148,7 +148,8 @@ def initialize_tax_engine_for_simulation(sim_config, run_context=None, path_cont
     return run_context
 
 
-def prepare_tax_year_cache(year, sim_config, filing_status_single=None, run_context=None, path_context=None):
+def prepare_tax_year_cache(year, sim_config, filing_status_single=None,
+                           run_context=None, path_context=None, age_65_count=0):
     if run_context.tax_base_year_anchor_factor is None:
         prepare_tax_run_context(sim_config, run_context)
     if filing_status_single is None:
@@ -172,6 +173,10 @@ def prepare_tax_year_cache(year, sim_config, filing_status_single=None, run_cont
     _, qd_brackets_base = (
         taxFedEngine.FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES[filing_key]
     )
+
+    # Apply the additional standard deduction for each filer age 65 or older.
+    additional_deduction = taxFedEngine.FEDERAL_ADDITIONAL_DEDUCTION_AGE_65[filing_key]
+    ordinary_standard_deduction_base += age_65_count * additional_deduction
 
     ordinary_standard_deduction = ordinary_standard_deduction_base * federal_inflation_factor
     ordinary_brackets = _inflate_brackets(ordinary_brackets_base, federal_inflation_factor)

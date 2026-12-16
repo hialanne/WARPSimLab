@@ -54,9 +54,10 @@ def assert_marginal_brackets(brackets, label):
         previous_rate = rate
 
 
-# Federal dataset 1.2 (schema 2) added the Social Security benefit taxation section.
+# Federal dataset 1.2 (schema 2) added the Social Security benefit taxation section; 1.3 added the additional
+# standard deduction for age 65 or older.
 @pytest.mark.parametrize("filename,schema_version,dataset_version,tax_year", [
-    ("us_federal_tax.json", 2, "1.2", 2027), ("us_medicare.json", 1, "1.1", 2027), ("us_state_tax.json", 1, "1.0", None)])
+    ("us_federal_tax.json", 2, "1.3", 2027), ("us_medicare.json", 1, "1.1", 2027), ("us_state_tax.json", 1, "1.0", None)])
 def test_dataset_metadata_versions_and_base_years(filename, schema_version, dataset_version, tax_year):
     metadata = read_raw(filename)["metadata"]
     assert METADATA_KEYS <= metadata.keys(), sorted(METADATA_KEYS - metadata.keys())
@@ -102,6 +103,9 @@ def test_federal_dataset_matches_published_2027_values():
     ordinary = data["ordinary_income"]
     assert ordinary["Single"]["standard_deduction"] == 16_600
     assert ordinary["Other"]["standard_deduction"] == 33_200
+    # Additional standard deduction per individual age 65 or older (Rev. Proc. 2026-35 section 3.15).
+    assert ordinary["Single"]["additional_standard_deduction_age_65"] == 2_100
+    assert ordinary["Other"]["additional_standard_deduction_age_65"] == 1_700
     assert ordinary["Single"]["brackets"] == [[12_800, 0.1], [52_025, 0.12], [109_125, 0.22], [208_325, 0.24],
                                               [264_550, 0.32], [661_375, 0.35], [None, 0.37]]
     assert ordinary["Other"]["brackets"] == [[25_600, 0.1], [104_050, 0.12], [218_250, 0.22], [416_650, 0.24],
@@ -287,7 +291,8 @@ def test_engines_share_the_cached_datasets():
 # Federal and state tax parameters, each owned by exactly one tax module.
 FEDERAL_TAX_PARAMETERS = ("_federal_tax_data", "TAX_BASE_YEAR", "SOCIAL_SECURITY_EMPLOYEE_RATE", "SOCIAL_SECURITY_WAGE_BASE",
                           "MEDICARE_EMPLOYEE_RATE", "ADDITIONAL_MEDICARE_RATE", "ADDITIONAL_MEDICARE_SINGLE_THRESHOLD",
-                          "ADDITIONAL_MEDICARE_MFJ_THRESHOLD", "FEDERAL_ORDINARY_TAX_TABLES", "FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES")
+                          "ADDITIONAL_MEDICARE_MFJ_THRESHOLD", "FEDERAL_ORDINARY_TAX_TABLES", "FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES",
+                          "FEDERAL_ADDITIONAL_DEDUCTION_AGE_65")
 
 
 def test_each_tax_parameter_has_a_single_owning_module():
@@ -322,9 +327,11 @@ def test_engine_parameters_match_the_raw_datasets():
     assert taxFedEngine.ADDITIONAL_MEDICARE_SINGLE_THRESHOLD == payroll["additional_medicare_thresholds"]["Single"]
     assert taxFedEngine.ADDITIONAL_MEDICARE_MFJ_THRESHOLD == payroll["additional_medicare_thresholds"]["Other"]
     assert set(taxFedEngine.FEDERAL_ORDINARY_TAX_TABLES) == set(taxFedEngine.FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES) == FILING_STATUSES
+    assert set(taxFedEngine.FEDERAL_ADDITIONAL_DEDUCTION_AGE_65) == FILING_STATUSES
     for status in FILING_STATUSES:
         deduction = federal["ordinary_income"][status]["standard_deduction"]
         assert taxFedEngine.FEDERAL_ORDINARY_TAX_TABLES[status][0] == deduction
+        assert taxFedEngine.FEDERAL_ADDITIONAL_DEDUCTION_AGE_65[status] == federal["ordinary_income"][status]["additional_standard_deduction_age_65"]
         # Qualified dividend stacking uses the ordinary standard deduction.
         assert taxFedEngine.FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES[status][0] == deduction
         assert taxFedEngine.FEDERAL_ORDINARY_TAX_TABLES[status][1][-1] == (inf, 0.37)

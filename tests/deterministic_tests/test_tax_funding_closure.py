@@ -1,9 +1,10 @@
 """CF-01 tax funding closure through the real pipeline, with independent 2027 Single dollar oracles.
 
-2027 Single at 0% inflation: deduction 16,600; ordinary bands 10% to 12,800, 12% to 52,025, 22% to 109,125 and
-24% to 208,325 of taxable income. In ordinary-income terms T(o) = 1,280 + 0.12 * (o - 29,400) from 29,400 to
-68,625 and 5,987 + 0.22 * (o - 68,625) from 68,625 to 125,725. Within one band the closure's constant marginal
-rate is solved exactly; a closure that crosses a band stops within the $1.00 tolerance.
+2027 Single at 0% inflation for a filer age 65 or older: deduction 16,600 + 2,100 = 18,700; ordinary bands 10% to
+12,800, 12% to 52,025, 22% to 109,125 and 24% to 208,325 of taxable income. In ordinary-income terms
+T(o) = 0.10 * (o - 18,700) from 18,700 to 31,500, 1,280 + 0.12 * (o - 31,500) from 31,500 to 70,725 and
+5,987 + 0.22 * (o - 70,725) from 70,725 to 127,825. Within one band the closure's constant marginal rate is solved
+exactly; a closure that crosses a band stops within the $1.00 tolerance.
 """
 
 import numpy as np
@@ -23,9 +24,12 @@ RETIREE = dict(age=65, retire_age=65)
 
 
 def single_tax(ordinary):
-    if ordinary <= 68_625.0:
-        return 1_280.0 + 0.12 * (ordinary - 29_400.0)
-    return 5_987.0 + 0.22 * (ordinary - 68_625.0)
+    """2027 Single federal tax for one filer age 65 or older, valid from 18,700 to 127,825 of ordinary income."""
+    if ordinary <= 31_500.0:
+        return 0.10 * (ordinary - 18_700.0)
+    if ordinary <= 70_725.0:
+        return 1_280.0 + 0.12 * (ordinary - 31_500.0)
+    return 5_987.0 + 0.22 * (ordinary - 70_725.0)
 
 
 def conversion(amount, start_age=66, end_age=66):
@@ -58,10 +62,10 @@ def assert_tax_reporting_identities(core, expense_mode=True):
 
 
 @pytest.mark.parametrize("post,expense,emergency,tax", [
-    # 0 post-tax: W = 50,000 + T(W) in the 12% band gives W = 47,752 / 0.88.
-    (0.0, 50_000.0, 47_752.0 / 0.88, 47_752.0 / 0.88 - 50_000.0),
-    # 10,000 post-tax first: P = 40,000 + T(P) gives P = 42,900 and T = 2,900.
-    (10_000.0, 50_000.0, 42_900.0, 2_900.0),
+    # 0 post-tax: W = 50,000 + T(W) in the 12% band gives W = 47,500 / 0.88.
+    (0.0, 50_000.0, 47_500.0 / 0.88, 47_500.0 / 0.88 - 50_000.0),
+    # 10,000 post-tax first: P = 40,000 + T(P) in the 12% band gives P = 37,500 / 0.88.
+    (10_000.0, 50_000.0, 37_500.0 / 0.88, 37_500.0 / 0.88 - 40_000.0),
 ], ids=["pre-tax-only", "post-tax-first"])
 def test_expense_mode_single_funds_tax_on_tax_from_pre_tax(run_financial_case, diagnostic_home, post, expense, emergency, tax):
     result = run_financial_case(
@@ -82,13 +86,13 @@ def test_expense_mode_single_funds_tax_on_tax_from_pre_tax(run_financial_case, d
 
 
 def test_expense_mode_closure_crossing_a_tax_bracket_closes_within_tolerance(run_financial_case, diagnostic_home):
-    # The 68,000 draw sits in the 12% band; its closure crosses into 22%. Exact W = 58,889.5 / 0.78.
+    # The 68,000 draw sits in the 12% band; its closure crosses into 22%. Exact W = 58,427.5 / 0.78.
     result = run_financial_case(
         husband=RETIREE, h_assets=dict(cash_pre=1_000_000.0), calculate_income_taxes=True,
         expenses=[dict(start_year=2027, cost=68_000.0)])
     emergency = result["emergency_pre_tax_used"][0, 1]
-    assert emergency == pytest.approx(58_889.5 / 0.78, rel=0, abs=TOL / 0.78)
-    assert emergency > 68_625.0
+    assert emergency == pytest.approx(58_427.5 / 0.78, rel=0, abs=TOL / 0.78)
+    assert emergency > 70_725.0
     # Tax is always reported on the actual withdrawal.
     assert result["taxes"][0, 1] == pytest.approx(single_tax(emergency), rel=0, abs=1e-6)
     assert result["final_tax_delta_uncovered"][0, 1] == 0.0
@@ -99,12 +103,12 @@ def test_expense_mode_closure_crossing_a_tax_bracket_closes_within_tolerance(run
 
 
 def test_expense_mode_insufficient_assets_report_unpaid_tax_once(run_financial_case, diagnostic_home):
-    # 52,000 of pre-tax: 50,000 pays spending; the remaining 2,000 pays part of the 3,992 tax on all 52,000.
+    # 52,000 of pre-tax: 50,000 pays spending; the remaining 2,000 pays part of the 3,740 tax on all 52,000.
     result = run_financial_case(
         husband=RETIREE, h_assets=dict(cash_pre=52_000.0), calculate_income_taxes=True,
         expenses=[dict(start_year=2027, cost=50_000.0)])
     tax = single_tax(52_000.0)
-    assert tax == pytest.approx(3_992.0)
+    assert tax == pytest.approx(3_740.0)
     assert result["emergency_pre_tax_used"][0, 1] == pytest.approx(52_000.0, rel=0, abs=1e-9)
     assert result["taxes"][0, 1] == pytest.approx(tax, rel=0, abs=1e-9)
     assert result["final_tax_delta"][0, 1] == pytest.approx(tax, rel=0, abs=1e-9)
@@ -175,19 +179,20 @@ def test_expense_mode_closure_raises_magi_used_by_the_two_year_irmaa_lookback(ru
         husband=RETIREE, h_assets=dict(cash_pre=1_000_000.0), calculate_income_taxes=True, irmaa_enabled=True,
         years_to_simulate=3, historical_magi=dict(two_years_prior=0, one_year_prior=0),
         expenses=[dict(start_year=2027, end_year=2027, cost=100_000.0)])
-    # 100,000 + T(W) = W in the 22% band: W = 116,525. The closure lifts MAGI over the 112,000 tier 1 threshold.
-    assert result["magi"][0, 1] == pytest.approx(116_525.0, rel=0, abs=1e-6)
-    assert result["irmaa_lookback_magi"][0, 3] == pytest.approx(116_525.0, rel=0, abs=1e-6)
+    # 100,000 + T(W) = W in the 22% band: W = 90,427.5 / 0.78 = 115,932.69. The closure lifts MAGI over the 112,000
+    # tier 1 threshold.
+    assert result["magi"][0, 1] == pytest.approx(90_427.5 / 0.78, rel=0, abs=1e-6)
+    assert result["irmaa_lookback_magi"][0, 3] == pytest.approx(90_427.5 / 0.78, rel=0, abs=1e-6)
     assert result["irmaa_level"][0, 3] == 1
     assert result["irmaa"][0, 3] == pytest.approx(12 * (209.40 * 0.4 + 15.40), rel=0, abs=1e-6)
 
 
 def test_withdrawal_mode_single_funds_conversion_tax_from_pre_tax(run_financial_case, diagnostic_home):
-    # 50,000 conversion plus the 1,000 withdrawal leave a 3,872 tax against 1,000 cash; W = 2,872 / 0.88.
+    # 50,000 conversion plus the 1,000 withdrawal leave a 3,620 tax against 1,000 cash; W = 2,620 / 0.88.
     result = run_financial_case(
         husband=RETIREE, h_assets=dict(cash_pre=1_000_000.0), calculate_income_taxes=True,
         roth_flows=conversion(50_000.0), **withdrawal_mode())
-    closure = 2_872.0 / 0.88
+    closure = 2_620.0 / 0.88
     tax = single_tax(51_000.0 + closure)
     assert closure == pytest.approx(tax - 1_000.0)
     assert result["breakdown_by_class"]["tax_funding_withdrawal"][0, 1] == pytest.approx(closure, rel=0, abs=1e-6)
@@ -203,7 +208,7 @@ def test_withdrawal_mode_single_funds_conversion_tax_from_pre_tax(run_financial_
 
 
 def test_withdrawal_mode_funds_conversion_tax_from_the_converted_roth_when_pre_tax_is_gone(run_financial_case, diagnostic_home):
-    # 51,000 of pre-tax: 50,000 converts and 1,000 is withdrawn. The 2,872 unpaid tax comes tax free from the Roth.
+    # 51,000 of pre-tax: 50,000 converts and 1,000 is withdrawn. The 2,620 unpaid tax comes tax free from the Roth.
     result = run_financial_case(
         husband=RETIREE, h_assets=dict(cash_pre=51_000.0), calculate_income_taxes=True,
         roth_flows=conversion(50_000.0), **withdrawal_mode())

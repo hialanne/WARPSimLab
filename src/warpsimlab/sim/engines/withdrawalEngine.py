@@ -268,6 +268,13 @@ def calculate_retirement_withdrawal(h_port, w_port, husband, wife, year, sim_con
 
         if mode in ["Percentage", "Percentage + Inflation"]:
             path_context.ret_withdraw_base_dollars = total_portfolio * sim_config.retirement_withdraw_pct / 100.0
+
+            # The retirement portfolio already reflects inflation through the previous year.
+            # Convert the withdrawal base to simulation-start dollars before annual indexing.
+            if mode == "Percentage + Inflation" and year > 1:
+                prior_inflation = _get_withdrawal_inflation_factor(
+                    year - 1, sim_config, run_context=run_context, path_context=path_context)
+                path_context.ret_withdraw_base_dollars /= prior_inflation
         elif mode in ["Fixed Dollar Amount", "Fixed Dollar Amount + Inflation"]:
             path_context.ret_withdraw_base_dollars = sim_config.retirement_withdraw_dollars
         else:

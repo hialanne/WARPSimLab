@@ -3,8 +3,8 @@
     "title": "WARPSimLab US Federal Tax Data",
     "description": "Federal ordinary income tax, Social Security benefit taxation, qualified dividend and long-term capital gains tax, employee payroll tax, and qualified charitable distribution parameters used by WARPSimLab.",
     "schema_version": 2,
-    "dataset_version": "1.2",
-    "last_updated": "2026-12-08",
+    "dataset_version": "1.3",
+    "last_updated": "2026-12-16",
     "target_warpsimlab_version": "4.7.0",
     "country": "United States",
     "tax_year": 2027,
@@ -17,7 +17,7 @@
       {
         "title": "IRS Revenue Procedure 2026-35",
         "url": "https://www.irs.gov/irb/2026-48_irb",
-        "description": "Sections 3.01, 3.03 and 3.15: 2027 ordinary income tax rates and brackets, preferential capital gains thresholds and basic standard deductions."
+        "description": "Sections 3.01, 3.03 and 3.15: 2027 ordinary income tax rates and brackets, preferential capital gains thresholds, basic standard deductions and additional standard deductions for age 65 or older."
       },
       {
         "title": "SSA 2027 Cost-of-Living Adjustment Fact Sheet",
@@ -45,15 +45,28 @@
         "description": "Worksheet 1: Federal taxation of Social Security benefits."
       }
     ],
-    "provenance": "2027 modeled financial parameters verified against the cited IRS and SSA publications on 2026-12-06. Federal Social Security benefit taxation parameters verified against IRS Publication 915 on 2026-12-08.",
+    "provenance": [
+      "2027 financial parameters verified against IRS and SSA publications on 2026-12-06.",
+      "Social Security taxation verified against IRS Publication 915 on 2026-12-08.",
+      "Age 65 deductions verified against IRS Revenue Procedure 2026-35 on 2026-12-16."
+    ],
     "limitations": [
-      "Planning-grade tax model, not tax preparation software. The tables do not implement all deductions, credits, exemptions or other provisions of federal tax law.",
-      "Single uses the single-filer schedule; Other retains the existing non-Single category and uses the married-filing-jointly schedule.",
-      "Only the basic standard deduction is modeled. Qualified dividend and long-term capital gains brackets use the ordinary income standard deduction. Additional aged or blind deductions and other specialized deductions are not added by this update.",
-      "Payroll parameters cover employee-side taxes only. Additional Medicare tax thresholds remain fixed under the existing model.",
-      "The dataset is anchored to 2027. Values for other years are projected using existing model inflation rules where applicable; they do not reconstruct historical tax law or future statutory changes.",
-      "The QCD limit is per eligible individual per year. Existing modeled eligibility, funding and inflation treatment are unchanged.",
-      "Social Security benefit taxation uses fixed nominal provisional income thresholds. Specialized income adjustments and lump-sum benefit elections are not modeled."
+      "Planning-grade tax model intended for educational use.",
+      "Federal deductions, credits and exemptions are not comprehensive.",
+      "Single uses the single-filer schedule.",
+      "Other uses the married-filing-jointly schedule.",
+      "Standard deductions include an additional amount per eligible individual age 65 or older.",
+      "Qualified dividends and capital gains share the ordinary income standard deduction.",
+      "Additional deductions for blindness are not modeled.",
+      "The temporary enhanced senior deduction under OBBBA is not modeled.",
+      "Payroll parameters cover employee-side taxes only.",
+      "Additional Medicare tax thresholds remain fixed.",
+      "The dataset is anchored to 2027.",
+      "Other years use projected inflation adjustments where applicable.",
+      "Historical and future changes in tax legislation are not modeled.",
+      "The QCD limit applies per eligible individual per year.",
+      "Social Security taxation uses fixed nominal provisional income thresholds.",
+      "Specialized income adjustments and lump-sum benefit elections are not modeled."
     ],
     "revision_history": [
       {
@@ -70,35 +83,42 @@
         "dataset_version": "1.2",
         "date": "2026-12-08",
         "description": "Added federal Social Security benefit taxation parameters for provisional income calculations."
-      }    
+      },
+      {
+        "dataset_version": "1.3",
+        "date": "2026-12-16",
+        "description": "Added the permanent additional standard deduction for individuals age 65 or older."
+      }
     ]
   },
   "ordinary_income": {
     "Single": {
-      "standard_deduction": 16600,
-      "brackets": [
-        [ 12800, 0.1 ],
-        [ 52025, 0.12 ],
-        [ 109125, 0.22 ],
-        [ 208325, 0.24 ],
-        [ 264550, 0.32 ],
-        [ 661375, 0.35 ],
-        [ null, 0.37 ]
-      ]
-    },
-    "Other": {
-      "standard_deduction": 33200,
-      "brackets": [
-        [ 25600, 0.1 ],
-        [ 104050, 0.12 ],
-        [ 218250, 0.22 ],
-        [ 416650, 0.24 ],
-        [ 529100, 0.32 ],
-        [ 793650, 0.35 ],
-        [ null, 0.37 ]
-      ]
-    }
-  },
+        "standard_deduction": 16600,
+        "additional_standard_deduction_age_65": 2100,
+        "brackets": [
+          [ 12800, 0.1 ],
+          [ 52025, 0.12 ],
+          [ 109125, 0.22 ],
+          [ 208325, 0.24 ],
+          [ 264550, 0.32 ],
+          [ 661375, 0.35 ],
+          [ null, 0.37 ]
+        ]
+      },
+      "Other": {
+          "standard_deduction": 33200,
+          "additional_standard_deduction_age_65": 1700,
+          "brackets": [
+            [ 25600, 0.1 ],
+            [ 104050, 0.12 ],
+            [ 218250, 0.22 ],
+            [ 416650, 0.24 ],
+            [ 529100, 0.32 ],
+            [ 793650, 0.35 ],
+            [ null, 0.37 ]
+          ]
+        }
+      },
   "qualified_dividends_ltcg": {
     "Single": {
       "brackets": [

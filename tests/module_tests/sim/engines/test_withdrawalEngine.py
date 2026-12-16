@@ -284,6 +284,69 @@ def test_retirement_withdrawal_percentage_plus_inflation_scales():
     assert out_y2["total"] == pytest.approx(4000.0 * (1.10 ** 2))
 
 
+@pytest.mark.parametrize("first_year,base", [(1, 4000.0), (3, 4000.0 / 1.1 ** 2)])
+def test_percentage_plus_inflation_first_withdrawal_keeps_one_year_of_inflation_whenever_it_starts(first_year, base):
+    # CF-02: the 100,000 portfolio is in current dollars when withdrawals begin. The base removes the inflation of the
+    # years before the first withdrawal year, so the first withdrawal is 4,000 * 1.1 in any year and later ones index.
+    path_context = PathContext()
+    run_context = RunContext()
+    h = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=100000, bd_post=0, cs_post=0)
+    w = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=0, bd_post=0, cs_post=0)
+    cfg = make_config(include_rmd=False, retirement_withdraw_mode="Percentage + Inflation", retirement_withdraw_pct=4.0,
+                      inflation_rate=0.1)
+    monteCarloEngine.prepare_market_path_sampling(cfg, run_context=run_context)
+
+    first = we.calculate_retirement_withdrawal(h, w, make_person(), make_person(), year=first_year, sim_config=cfg, rmd_h=0.0,
+                                               run_context=run_context, path_context=path_context)
+    assert path_context.ret_withdraw_base_dollars == pytest.approx(base, rel=1e-12, abs=0)
+    assert first["total"] == pytest.approx(4400.0, rel=1e-12, abs=0)
+    # The base is captured once: the next year indexes it, regardless of the smaller remaining portfolio.
+    second = we.calculate_retirement_withdrawal(h, w, make_person(), make_person(), year=first_year + 1, sim_config=cfg,
+                                                rmd_h=0.0, run_context=run_context, path_context=path_context)
+    assert second["total"] == pytest.approx(4840.0, rel=1e-12, abs=0)
+
+
+def test_percentage_without_inflation_base_is_not_deflated_when_withdrawals_start_late():
+    path_context = PathContext()
+    run_context = RunContext()
+    h = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=100000, bd_post=0, cs_post=0)
+    w = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=0, bd_post=0, cs_post=0)
+    cfg = make_config(include_rmd=False, retirement_withdraw_mode="Percentage", retirement_withdraw_pct=4.0, inflation_rate=0.1)
+    monteCarloEngine.prepare_market_path_sampling(cfg, run_context=run_context)
+    out = we.calculate_retirement_withdrawal(h, w, make_person(), make_person(), year=3, sim_config=cfg, rmd_h=0.0,
+                                             run_context=run_context, path_context=path_context)
+    assert path_context.ret_withdraw_base_dollars == 4000.0
+    assert out["total"] == 4000.0
+
+
+@pytest.mark.parametrize("window,first,second", [
+    # Window from index 0: 10%, 20%, -5%, 3%. Year 3 keeps only its own -5%; year 4 adds 3%.
+    (0, 4000.0 * 0.95, 4000.0 * 0.95 * 1.03),
+    # Window from index 1: 20%, -5%, 3%, 8%. Year 3 keeps only its own 3%; year 4 adds 8%.
+    (1, 4000.0 * 1.03, 4000.0 * 1.03 * 1.08),
+])
+def test_percentage_plus_inflation_delayed_base_removes_each_historical_window_own_prior_inflation(window, first, second):
+    run_context = RunContext()
+    run_context.hist_inflation = [0.10, 0.20, -0.05, 0.03, 0.08]
+    run_context.hist_window_start_indices = [0, 1]
+    run_context.constant_inflation_rate = 0.5
+    path_context = PathContext()
+    path_context.active_historical_sim_index = window
+    h = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=100000, bd_post=0, cs_post=0)
+    w = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=0, bd_post=0, cs_post=0)
+    cfg = make_config(include_rmd=False, retirement_withdraw_mode="Percentage + Inflation", retirement_withdraw_pct=4.0)
+    cfg.results_mode = "risk_analysis"
+    cfg.sim_type = "portfolio_sim"
+    cfg.risk_analysis_mode = "historical_windows"
+    # The unrelated constant rate above proves that only the window's own inflation is used.
+    out_y3 = we.calculate_retirement_withdrawal(h, w, make_person(), make_person(), year=3, sim_config=cfg, rmd_h=0.0,
+                                                run_context=run_context, path_context=path_context)
+    assert out_y3["total"] == pytest.approx(first, rel=1e-12, abs=0)
+    out_y4 = we.calculate_retirement_withdrawal(h, w, make_person(), make_person(), year=4, sim_config=cfg, rmd_h=0.0,
+                                                run_context=run_context, path_context=path_context)
+    assert out_y4["total"] == pytest.approx(second, rel=1e-12, abs=0)
+
+
 def test_retirement_withdrawal_draws_post_tax_first_then_pre_tax():
     # Request 150: post has 100, pre has 100 => should take 100 post + 50 pre
     path_context = PathContext()

@@ -143,10 +143,26 @@ def _build_household_schedule(sim_config, husband, wife, years_to_simulate):
         if year > 2:
             lookback_filing_status_single = filing_status_history[year - 2]
 
+        # Additional federal standard deduction for each eligible filer.
+        # Include a deceased spouse in the final joint filing year.
+        age_65_count = 0
+
+        if filing_status_single:
+            if mortality_state["husband_alive"]:
+                if curr_h_age >= 65:
+                    age_65_count = 1
+            elif mortality_state["wife_alive"] and curr_w_age >= 65:
+                age_65_count = 1
+        else:
+            if curr_h_age >= 65:
+                age_65_count += 1
+            if second_person_enabled and curr_w_age >= 65:
+                age_65_count += 1
+
         schedule.append((
             curr_h_age, curr_w_age, mortality_state, death_events,
-            filing_status_single, use_expenses, lookback_filing_status_single
-        ))
+            filing_status_single, use_expenses, lookback_filing_status_single,
+            age_65_count))
 
         if mortality_state["household_members_alive"] == 0:
             break
@@ -611,10 +627,8 @@ def simulate_yearly_portfolios(
         results["bonds"][s,0] = h_port.total_value_bonds + (w_port.total_value_bonds if second_person_enabled else 0)
         results["real_estate"][s,0] = h_port.re_post + (w_port.re_post if second_person_enabled else 0)
 
-        (
-            curr_h_age, curr_w_age, mortality_state, death_events,
-            filing_status_single, use_expenses, lookback_filing_status_single
-        ) = household_schedule[0]
+        (curr_h_age, curr_w_age, mortality_state, death_events, filing_status_single, 
+         use_expenses, lookback_filing_status_single, age_65_count) = household_schedule[0]
 
         results["husband_alive"][s,0] = mortality_state["husband_alive"]
         results["wife_alive"][s,0] = mortality_state["wife_alive"]
@@ -631,10 +645,8 @@ def simulate_yearly_portfolios(
 
         # Years 1..N
         for year in range(1, years_to_simulate + 1):
-            (
-                curr_h_age, curr_w_age, mortality_state, death_events,
-                filing_status_single, use_expenses, lookback_filing_status_single
-            ) = household_schedule[year]
+            (curr_h_age, curr_w_age, mortality_state, death_events, filing_status_single,
+             use_expenses, lookback_filing_status_single, age_65_count) = household_schedule[year]
 
             results["husband_alive"][s,year] = mortality_state["husband_alive"]
             results["wife_alive"][s,year] = mortality_state["wife_alive"]
@@ -658,7 +670,9 @@ def simulate_yearly_portfolios(
                     results, s, year, h_port, w_port, second_person_enabled, sim_config)
                 break
 
-            year_cache = taxEngine.prepare_tax_year_cache(year, sim_config, filing_status_single, run_context=run_context, path_context=path_context)
+            year_cache = taxEngine.prepare_tax_year_cache(
+                year, sim_config, filing_status_single, run_context=run_context,
+                path_context=path_context, age_65_count=age_65_count)
 
             lookback_magi, lookback_available = medicareEngine.get_irmaa_lookback_magi(
                 year, s, results, sim_config)

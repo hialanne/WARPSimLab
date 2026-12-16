@@ -1,18 +1,23 @@
-"""The legacy 2026 financial data pin used by the numerical references reaches the calculations that consume it.
+"""The legacy 2026 financial data and withdrawal base pins used by the numerical references reach the calculations
+that consume them.
 
 A successful patch only proves that an attribute was replaced. These tests verify the pinned values through the prepared
-tax year cache, the combined tax and payroll calculations the core calls, the QCD limit and the IRMAA tiers and
-surcharges, and that the bundled 2027 data is restored afterwards.
+tax year cache, the combined tax and payroll calculations the core calls, the QCD limit, the IRMAA tiers and
+surcharges and the core's retirement withdrawals, and that the bundled 2027 data and CF-02 are restored afterwards.
 """
 
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
+
+from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
+from src.warpsimlab.sim.simulation import run_pipeline
 
 from src.warpsimlab.sim.engines import expenseEngine, medicareEngine, monteCarloEngine, taxEngine, withdrawalEngine
 from src.warpsimlab.sim.simulationObject import PathContext, RunContext
-from tests.architectural_helpers import make_market_period_selection
-from tests.legacy_financial_data import legacy_2026_financial_data
+from tests.architectural_helpers import make_market_period_selection, make_person, make_portfolio, make_simulation
+from tests.legacy_financial_data import legacy_2026_financial_data, legacy_percentage_inflation_withdrawal_base
 
 
 def make_config(**overrides):
@@ -58,6 +63,25 @@ def test_pin_reaches_the_federal_year_cache_and_the_tax_calculations_called_by_t
     assert year_cache["social_security_wage_base"] == pytest.approx(192_300.0 / 1.03)
 
 
+@pytest.mark.parametrize("filing_status,eligible,legacy,bundled", [("Single", 1, 16_100, 16_600 + 2_100),
+                                                                   ("Married filing jointly", 2, 32_200, 33_200 + 2 * 1_700)])
+def test_pin_removes_the_later_age_65_deduction_from_the_year_cache(filing_status, eligible, legacy, bundled):
+    # The approved references predate the additional deduction, so the pin must keep it out even for eligible filers.
+    config = make_config(start_year=2027, market_period_selection=make_market_period_selection(inflation=0.0),
+                         tax_filing_status=filing_status)
+
+    def deduction():
+        run_context, path_context = prepared_run(config)
+        taxEngine.initialize_tax_engine_for_simulation(config, run_context=run_context, path_context=path_context)
+        single = filing_status == "Single"
+        cache = taxEngine.prepare_tax_year_cache(0, config, single, run_context=run_context, path_context=path_context, age_65_count=eligible)
+        return cache["ordinary_standard_deduction"]
+
+    with legacy_2026_financial_data():
+        assert deduction() == legacy
+    assert deduction() == bundled
+
+
 def test_pin_reaches_the_qcd_limit():
     config = make_config(qcd_settings={"husband": dict(enabled=True, mode="Fixed Amount", amount=500_000.0, percent=0.0, start_age=70.5, end_age=None)})
     portfolio = SimpleNamespace(total_value_pre=1_000_000.0)
@@ -94,3 +118,26 @@ def test_pin_reaches_irmaa_tiers_and_surcharges():
     levels, surcharge = medicare()
     assert levels == [0, 0, 4]
     assert surcharge == pytest.approx(12.0 * (209.40 * 1.0 + 39.70))
+
+
+@pytest.mark.parametrize("mode,legacy,current", [
+    # Withdrawals from year 3 at 10% inflation: the approved base indexes all three years, CF-02 only the third.
+    ("Percentage + Inflation", [40_000 * 1.1 ** 3, 40_000 * 1.1 ** 4], [44_000, 48_400]),
+    # Other modes are unchanged by CF-02 and by the pin.
+    ("Percentage", [40_000, 40_000], [40_000, 40_000]),
+    ("Fixed Dollar Amount + Inflation", [30_000 * 1.1 ** 3, 30_000 * 1.1 ** 4], [30_000 * 1.1 ** 3, 30_000 * 1.1 ** 4]),
+])
+def test_withdrawal_base_pin_reaches_the_core_retirement_withdrawals(mode, legacy, current):
+    config = make_simulation(years_to_simulate=4, always_use_expense_mode=False, retirement_withdraw_mode=mode,
+                             retirement_withdraw_pct=4.0, retirement_withdraw_dollars=30_000.0,
+                             market_period_selection=make_market_period_selection(inflation=10.0))
+
+    def withdrawals():
+        core = run_pipeline(make_portfolio(cash_post=1_000_000), make_portfolio(), make_person(age=60, retire_age=63),
+                            make_person(), DynamicExpenses(), config, force_num_sims=1)["core"]
+        return core["breakdown_by_class"]["withdrawal"][0]
+
+    with legacy_percentage_inflation_withdrawal_base():
+        np.testing.assert_allclose(withdrawals(), [0, 0, 0] + legacy, rtol=1e-12, atol=1e-9)
+    np.testing.assert_allclose(withdrawals(), [0, 0, 0] + current, rtol=1e-12, atol=1e-9)
+    assert withdrawalEngine.calculate_retirement_withdrawal.__module__ == withdrawalEngine.__name__

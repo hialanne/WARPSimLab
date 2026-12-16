@@ -9,16 +9,17 @@ import pytest
 from tests.architectural_helpers import make_market_period_selection
 
 
-# 2027 Single values (Rev. Proc. 2026-35) at 0% inflation: deduction 16,600, ordinary bands 12,800 / 52,025 /
-# 109,125 / 208,325 / 264,550 / 661,375, qualified dividend 0% band to 51,050 and 15% band to 563,200.
+# 2027 Single values (Rev. Proc. 2026-35) at 0% inflation: deduction 16,600 plus the 2,100 additional deduction for
+# age 65 or older, ordinary bands 12,800 / 52,025 / 109,125 / 208,325 / 264,550 / 661,375, qualified dividend 0% band
+# to 51,050 and 15% band to 563,200. The husband is 66 in the checked year, so his deduction is 18,700.
 @pytest.mark.parametrize("pension,dividend,federal,qualified", [
     # Unused ordinary deduction shelters dividends before the 0% band.
-    (0, 70_000, 0, (70_000 - 16_600 - 51_050) * .15),
-    # Ordinary taxable income 43,400 leaves 7,650 of the 0% dividend band.
-    (60_000, 10_000, 1_280 + 30_600 * .12, (10_000 - 7_650) * .15),
-    # Ordinary taxable income 583,400 is above the top qualified-dividend threshold.
+    (0, 70_000, 0, (70_000 - 18_700 - 51_050) * .15),
+    # Ordinary taxable income 41,300 leaves 9,750 of the 0% dividend band.
+    (60_000, 10_000, 1_280 + 28_500 * .12, (10_000 - 9_750) * .15),
+    # Ordinary taxable income 581,300 is above the top qualified-dividend threshold.
     (600_000, 20_000,
-     1_280 + 4_707 + 12_562 + 23_808 + 17_992 + 318_850 * .35, 20_000 * .20),
+     1_280 + 4_707 + 12_562 + 23_808 + 17_992 + 316_750 * .35, 20_000 * .20),
 ])
 def test_dividend_stacking_state_tax_and_cash_deposit_have_independent_dollar_oracles(
     run_financial_case, pension, dividend, federal, qualified,
@@ -45,15 +46,17 @@ def test_dividend_stacking_state_tax_and_cash_deposit_have_independent_dollar_or
 
 
 # Tax due exactly at each upper taxable-income boundary of the published 2027 schedules, independently summed.
+# Only the husband (66 in the checked year) is 65 or older, so one additional deduction applies: 16,600 + 2,100
+# single and 33,200 + 1,700 joint (the default spouse is 40).
 @pytest.mark.parametrize("status,deduction,boundary,tax_at_boundary,rate_below,rate_above", [
-    ("Single", 16_600, 109_125, 18_549, .22, .24),
-    ("Single", 16_600, 208_325, 42_357, .24, .32),
-    ("Single", 16_600, 264_550, 60_349, .32, .35),
-    ("Single", 16_600, 661_375, 199_237.75, .35, .37),
-    ("Married filing jointly", 33_200, 218_250, 37_098, .22, .24),
-    ("Married filing jointly", 33_200, 416_650, 84_714, .24, .32),
-    ("Married filing jointly", 33_200, 529_100, 120_698, .32, .35),
-    ("Married filing jointly", 33_200, 793_650, 213_290.5, .35, .37),
+    ("Single", 18_700, 109_125, 18_549, .22, .24),
+    ("Single", 18_700, 208_325, 42_357, .24, .32),
+    ("Single", 18_700, 264_550, 60_349, .32, .35),
+    ("Single", 18_700, 661_375, 199_237.75, .35, .37),
+    ("Married filing jointly", 34_900, 218_250, 37_098, .22, .24),
+    ("Married filing jointly", 34_900, 416_650, 84_714, .24, .32),
+    ("Married filing jointly", 34_900, 529_100, 120_698, .32, .35),
+    ("Married filing jointly", 34_900, 793_650, 213_290.5, .35, .37),
 ])
 @pytest.mark.parametrize("offset", [0, .01], ids=["at-boundary", "one-cent-over"])
 def test_conversion_crosses_high_federal_brackets_without_creating_spendable_cash(
@@ -77,6 +80,25 @@ def test_conversion_crosses_high_federal_brackets_without_creating_spendable_cas
     assert result["roth_assets"][0, 1] == 1_000
     assert result["post_tax_assets"][0, 1] == pytest.approx(pension - federal, rel=0, abs=1e-7)
     assert result["total_assets"][0, 1] == pytest.approx(1_000 + pension - federal, rel=0, abs=1e-7)
+
+
+# Joint 2027 deduction 33,200 plus 1,700 for each spouse 65 or older in the checked year (ages advance one year).
+# 60,000 of pension: 25,600 at 10% then 12%.
+@pytest.mark.parametrize("husband_age,wife_age,federal", [
+    (63, 63, 2_560 + (60_000 - 33_200 - 25_600) * .12),
+    (64, 40, (60_000 - 34_900) * .10),
+    (40, 64, (60_000 - 34_900) * .10),
+    (64, 64, (60_000 - 36_600) * .10),
+], ids=["both-64", "husband-65", "wife-65", "both-65"])
+def test_joint_additional_deduction_counts_each_spouse_from_age_65(run_financial_case, husband_age, wife_age, federal):
+    result = run_financial_case(
+        husband=dict(age=husband_age, retire_age=husband_age, pension=60_000, pension_age=husband_age),
+        wife=dict(age=wife_age, retire_age=wife_age), second_person_enabled=True,
+        tax_filing_status="Married filing jointly", calculate_income_taxes=True,
+    )
+    assert not result["filing_status_single"][0, 1]
+    assert result["federal_ordinary_tax"][0, 1] == pytest.approx(federal, rel=0, abs=1e-7)
+    assert result["post_tax_assets"][0, 1] == pytest.approx(60_000 - federal, rel=0, abs=1e-7)
 
 
 @pytest.mark.parametrize("deceased", ["husband", "wife"])

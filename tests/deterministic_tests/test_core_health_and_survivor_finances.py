@@ -285,12 +285,29 @@ def test_survivor_tax_uses_joint_deduction_in_death_year_then_single(run_health_
         calculate_income_taxes=True, years_to_simulate=3,
     )
     assert result["filing_status_single"][0].tolist() == [False, False, False, True]
-    # 2027 joint: (50,000 - 33,200) * 10%; single: 12,800 * 10% + (50,000 - 16,600 - 12,800) * 12%.
-    tax = np.array([0, 1_680, 1_680, 3_752])
+    # Both spouses are over 65. 2027 joint, including the deceased spouse in the death year:
+    # (50,000 - 33,200 - 2 * 1,700) * 10%; single: 12,800 * 10% + (50,000 - 16,600 - 2,100 - 12,800) * 12%.
+    tax = np.array([0, 1_340, 1_340, 3_500])
     assert result["federal_ordinary_tax"][0] == pytest.approx(tax)
     assert result["taxes"][0] == pytest.approx(tax)
-    assert result["total_assets"][0] == pytest.approx(np.cumsum([0, 48_320, 48_320, 46_248]))
+    assert result["total_assets"][0] == pytest.approx(np.cumsum([0, 48_660, 48_660, 46_500]))
     assert result[f"net_income_{deceased}"][0, 2:] == pytest.approx([0, 0])
+
+
+@pytest.mark.parametrize("deceased", ["husband", "wife"])
+def test_survivor_under_65_loses_the_deceased_spouse_additional_deduction_after_the_death_year(run_health_case, deceased):
+    survivor = "wife" if deceased == "husband" else "husband"
+    people = {deceased: dict(age=70, modeled_death_age=72), survivor: dict(age=60, pension=50_000)}
+    result = run_health_case(
+        **people, second_person_enabled=True, tax_filing_status="Married filing jointly",
+        calculate_income_taxes=True, years_to_simulate=3,
+    )
+    assert result["filing_status_single"][0].tolist() == [False, False, False, True]
+    # Only the deceased spouse is over 65. Joint years, including the death year: (50,000 - 33,200 - 1,700) * 10%.
+    # The 63-year-old survivor files Single with no additional deduction: 1,280 + (50,000 - 16,600 - 12,800) * 12%.
+    tax = np.array([0, 1_510, 1_510, 3_752])
+    assert result["federal_ordinary_tax"][0] == pytest.approx(tax)
+    assert result["total_assets"][0] == pytest.approx(np.cumsum([0, 48_490, 48_490, 46_248]))
 
 
 @pytest.mark.parametrize("deceased", ["husband", "wife"])

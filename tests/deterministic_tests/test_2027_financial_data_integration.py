@@ -1,7 +1,8 @@
 """Real-core interactions of the 2027 federal, QCD and Medicare parameters, with independently calculated dollars.
 
-Published 2027 inputs: Single deduction 16,600, 10% band 12,800, 12% band to 52,025 (Rev. Proc. 2026-35); QCD limit
-114,000 (Notice 2026-66); CMS Part B 209.40 and Part D surcharges. Returns are zero throughout.
+Published 2027 inputs: Single deduction 16,600 plus 2,100 for a filer age 65 or older, 10% band 12,800, 12% band to
+52,025 (Rev. Proc. 2026-35); QCD limit 114,000 (Notice 2026-66); CMS Part B 209.40 and Part D surcharges. Returns are
+zero throughout.
 """
 
 import numpy as np
@@ -31,9 +32,10 @@ def test_qcd_limit_rmd_federal_state_tax_and_irmaa_reconcile_in_one_year(run_fin
     rmd = 150_000.0
     qcd = 114_000.0 * factor
     taxable_rmd = rmd - qcd
-    # The QCD is excluded from income; the taxable remainder sits in the 12% band.
-    assert 12_800.0 * factor < taxable_rmd - 16_600.0 * factor <= 52_025.0 * factor
-    federal = 1_280.0 * factor + (taxable_rmd - 29_400.0 * factor) * 0.12
+    # The QCD is excluded from income; the taxable remainder sits in the 12% band. At 75 the Single filer's deduction
+    # is 16,600 + 2,100 = 18,700, so the 10% band ends at 31,500 of income.
+    assert 12_800.0 * factor < taxable_rmd - 18_700.0 * factor <= 52_025.0 * factor
+    federal = 1_280.0 * factor + (taxable_rmd - 31_500.0 * factor) * 0.12
     state = taxable_rmd * 0.044
     # Lookback 160,000 is Single tier 2 (over 141,000 through 177,000, also after rounding the inflated thresholds).
     irmaa = 12 * (209.40 * 1.0 + 39.70) * factor
@@ -73,8 +75,9 @@ def test_historical_windows_apply_their_own_inflation_to_federal_tax_and_irmaa_t
                                         num_sims=config.num_sims)
     assert result["historical_window_start_year"].tolist() == [2010, 2011]
     factors = np.array([[1.0, 1.10, 1.32], [1.0, 1.20, 1.20]])
-    # The fixed 50,000 pension stays in the 12% band as the window inflates the deduction and brackets.
-    federal = 1_280.0 * factors[:, 1:] + (50_000.0 - 29_400.0 * factors[:, 1:]) * 0.12
+    # The fixed 50,000 pension stays in the 12% band as the window inflates the deduction and brackets. The Single
+    # filer is over 65, so the 10% band ends at 16,600 + 2,100 + 12,800 = 31,500 before inflation.
+    federal = 1_280.0 * factors[:, 1:] + (50_000.0 - 31_500.0 * factors[:, 1:]) * 0.12
     np.testing.assert_allclose(result["federal_ordinary_tax"][:, 1:], federal, rtol=0, atol=1e-7)
     # 2028 thresholds: window 2010 (x1.1) 123,000 / 155,000 / 195,000 puts 160,000 in tier 2; window 2011 (x1.2)
     # 134,000 / 169,000 puts it in tier 1. Surcharges inflate along the same window paths.

@@ -6,15 +6,15 @@ from tests.architectural_helpers import make_market_period_selection, make_simul
 
 @pytest.mark.parametrize("expense_mode", [True, False], ids=["expenses", "retirement"])
 @pytest.mark.parametrize("requested,converted,remaining_pre,federal,state", [
-    (25_000, 25_000, 500, 940, 1_144),
-    (30_000, 25_500, 0, 990, 1_166),
+    (25_000, 25_000, 500, 730, 1_144),
+    (30_000, 25_500, 0, 780, 1_166),
 ])
 def test_rmd_reserved_before_conversion_and_taxes_paid_from_cash(
     run_financial_case, expense_mode, requested, converted, remaining_pre, federal, state,
 ):
     # At age 73, 26,500 / 26.5 = 1,000 RMD. Conversions cannot consume it.
     # Ordinary income is RMD + actual conversion; conversion itself supplies no cash.
-    # Federal: (ordinary - 16,600 2027 Single deduction) * 10%, at 0% inflation.
+    # Federal: (ordinary - 18,700) * 10%, at 0% inflation: the 2027 Single deduction 16,600 plus 2,100 at age 73.
     result = run_financial_case(
         husband=dict(age=72, retire_age=65),
         h_assets=dict(cash_pre=26_500, cash_post=10_000), include_rmd=True,
@@ -68,7 +68,8 @@ def test_qualified_hsa_then_all_account_types_then_real_estate_fund_spending_and
     # CF-01: every financial account is now empty, so the closure funds the
     # additional tax from real estate, the last withdrawal class. Real estate
     # withdrawals are not taxable, so the tax does not grow.
-    federal = 1_280 + (50_000 - 16_600 - 12_800) * .12
+    # The 2027 Single deduction is 16,600 plus 2,100 at age 71.
+    federal = 1_280 + (50_000 - 18_700 - 12_800) * .12
     state = 50_000 * .044
     assert result["hsa_qualified_withdrawals"][0, 1] == 10_000
     assert result["hsa_taxable_withdrawals"][0, 1] == 30_000

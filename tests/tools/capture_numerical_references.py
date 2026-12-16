@@ -14,7 +14,9 @@ from time import perf_counter
 
 import numpy as np
 
-from tests.legacy_financial_data import legacy_2026_financial_data, legacy_full_social_security_inclusion
+from tests.legacy_financial_data import (
+    legacy_2026_financial_data, legacy_full_social_security_inclusion, legacy_percentage_inflation_withdrawal_base,
+)
 from tests.numerical_reference_helpers import ATOL, RTOL, describe_tree
 from tests.numerical_reference_scenarios import CASES, DATA, activation_checks, run_case
 
@@ -32,8 +34,9 @@ def main():
     parser.add_argument("--case", action="append", choices=CASES, dest="selected_cases",
                         help="Capture only this case (repeatable) into a new output directory")
     parser.add_argument("--approved-financial-data", action="store_true",
-                        help="Pin the legacy 2026 financial data and full federal Social Security inclusion, as the "
-                             "complete-core comparison does (current_results in test_numerical_references.py)")
+                        help="Pin the legacy 2026 financial data, full federal Social Security inclusion and the "
+                             "pre-CF-02 withdrawal base, as the complete-core comparison does (current_results in "
+                             "test_numerical_references.py)")
     args = parser.parse_args()
     directory = args.output.resolve()
     if ((directory / "manifest.json").exists()
@@ -46,7 +49,7 @@ def main():
     for name in dict.fromkeys(selected):
         tick = perf_counter()
         if args.approved_financial_data:
-            with legacy_2026_financial_data(), legacy_full_social_security_inclusion():
+            with legacy_2026_financial_data(), legacy_full_social_security_inclusion(), legacy_percentage_inflation_withdrawal_base():
                 core, inputs = run_case(name)
         else:
             core, inputs = run_case(name)

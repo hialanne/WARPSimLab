@@ -96,6 +96,7 @@ def calculate_employee_payroll_tax_split(
 
 FEDERAL_ORDINARY_TAX_TABLES = {}
 FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES = {}
+FEDERAL_ADDITIONAL_DEDUCTION_AGE_65 = {}
 
 for _filing_status, _rules in _federal_tax_data["ordinary_income"].items():
     _standard_deduction = _rules["standard_deduction"]
@@ -103,7 +104,7 @@ for _filing_status, _rules in _federal_tax_data["ordinary_income"].items():
 
     FEDERAL_ORDINARY_TAX_TABLES[_filing_status] = (_standard_deduction, _rules["brackets"])
     FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES[_filing_status] = (_standard_deduction, _qd_brackets)
-
+    FEDERAL_ADDITIONAL_DEDUCTION_AGE_65[_filing_status] = _rules["additional_standard_deduction_age_65"]
 
 # --------------------------------------
 # Social Security benefit taxation

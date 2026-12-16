@@ -11,6 +11,9 @@ payroll data in taxFedEngine (taxEngine reads them as taxFedEngine attributes), 
 data in medicareEngine. State tax data was not changed by Block B and is not pinned. Pinning a copy held by another
 module would succeed silently without reaching the calculation, so test_legacy_financial_data.py verifies the pin through
 the prepared year caches and calculations rather than through the patched attributes.
+
+The approved behavior pins that follow restore calculation rules changed after approval: full federal inclusion of
+Social Security benefits and the pre-CF-02 Percentage + Inflation withdrawal base.
 """
 
 from contextlib import ExitStack
@@ -33,6 +36,9 @@ LEGACY_FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES = {
     "Other": (32200, ((96700, 0.00), (600050, 0.15), (inf, 0.20))),
 }
 
+# The approved references predate the additional standard deduction for age 65 (federal dataset 1.3).
+LEGACY_FEDERAL_ADDITIONAL_DEDUCTION_AGE_65 = {"Single": 0, "Other": 0}
+
 LEGACY_SOCIAL_SECURITY_WAGE_BASE = 184_500.0
 LEGACY_QCD_ANNUAL_LIMIT = 111_000.0
 
@@ -49,12 +55,14 @@ LEGACY_IRMAA_TOP_THRESHOLD_FROZEN_THROUGH_YEAR = 2027
 
 
 def legacy_2026_financial_data():
-    """Context manager that pins every Block B-updated engine parameter to its approved 2026 value."""
+    """Context manager that pins every Block B-updated engine parameter, and the later age 65 deduction, to its approved
+    2026 value."""
     stack = ExitStack()
     stack.enter_context(patch.multiple(
         taxFedEngine, TAX_BASE_YEAR=LEGACY_TAX_BASE_YEAR, SOCIAL_SECURITY_WAGE_BASE=LEGACY_SOCIAL_SECURITY_WAGE_BASE,
         FEDERAL_ORDINARY_TAX_TABLES=LEGACY_FEDERAL_ORDINARY_TAX_TABLES,
-        FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES=LEGACY_FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES))
+        FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES=LEGACY_FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES,
+        FEDERAL_ADDITIONAL_DEDUCTION_AGE_65=LEGACY_FEDERAL_ADDITIONAL_DEDUCTION_AGE_65))
     stack.enter_context(patch.multiple(withdrawalEngine, QCD_ANNUAL_LIMIT=LEGACY_QCD_ANNUAL_LIMIT, QCD_BASE_YEAR=LEGACY_TAX_BASE_YEAR))
     stack.enter_context(patch.multiple(
         medicareEngine, IRMAA_BASE_YEAR=LEGACY_IRMAA_BASE_YEAR, IRMAA_THRESHOLDS=LEGACY_IRMAA_THRESHOLDS,
@@ -81,4 +89,27 @@ def legacy_full_social_security_inclusion():
     stack = ExitStack()
     stack.enter_context(patch.object(taxEngine, "calculate_federal_ordinary_income", _full_social_security_inclusion))
     stack.enter_context(patch.object(taxFedEngine, "calculate_federal_ordinary_income", _full_social_security_inclusion))
+    return stack
+
+
+def legacy_percentage_inflation_withdrawal_base():
+    """Context manager that restores the Percentage + Inflation withdrawal base in force when the numerical
+    references were approved.
+
+    CF-02 (4.7.0) removes the inflation accumulated before a delayed first withdrawal, so the first withdrawal keeps
+    one year of inflation whatever its simulation year. The approved base was the full current portfolio percentage.
+    The core calls calculate_retirement_withdrawal through the withdrawalEngine module namespace, so the pin replaces
+    it there and presets the base on first use, leaving every other step of the production withdrawal unchanged.
+    """
+    current = withdrawalEngine.calculate_retirement_withdrawal
+
+    def withdraw_with_approved_base(h_port, w_port, husband, wife, year, sim_config, **kwargs):
+        path_context = kwargs["path_context"]
+        if path_context.ret_withdraw_base_dollars is None and sim_config.retirement_withdraw_mode == "Percentage + Inflation":
+            total_portfolio = h_port.total_value + (w_port.total_value if sim_config.second_person_enabled else 0.0)
+            path_context.ret_withdraw_base_dollars = total_portfolio * sim_config.retirement_withdraw_pct / 100.0
+        return current(h_port, w_port, husband, wife, year, sim_config, **kwargs)
+
+    stack = ExitStack()
+    stack.enter_context(patch.object(withdrawalEngine, "calculate_retirement_withdrawal", withdraw_with_approved_base))
     return stack

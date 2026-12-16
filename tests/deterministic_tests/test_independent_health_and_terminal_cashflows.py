@@ -11,9 +11,9 @@ def test_hsa_qualified_split_controls_tax_and_two_year_irmaa_cliff(run_financial
     # taxable HSA cash to pay the tax, so final MAGI = nonqualified spending + federal tax. Choose the spending
     # that puts final MAGI one cent either side of the 2027 Single tier 1 IRMAA threshold of 112,000 (0% inflation
     # leaves it unadjusted); tier 1 is 12 * (209.40 * 0.4 + 15.40).
-    # 2027 model: taxable ordinary income = MAGI - 16,600, in the 22% band above 52,025, where the closure's
-    # constant marginal rate is solved exactly.
-    federal = 1_280 + (52_025 - 12_800) * .12 + (taxable - 16_600 - 52_025) * .22
+    # 2027 model: taxable ordinary income = MAGI - 18,700 (16,600 plus 2,100 at age 66), in the 22% band above
+    # 52,025, where the closure's constant marginal rate is solved exactly.
+    federal = 1_280 + (52_025 - 12_800) * .12 + (taxable - 18_700 - 52_025) * .22
     qualified = 8_000
     nonqualified = taxable - federal
     result = run_financial_case(
@@ -76,8 +76,8 @@ def test_terminal_year_freezes_all_buckets_before_returns_fees_and_scheduled_flo
 
 
 @pytest.mark.parametrize("premium,remaining_roth,roth_spent,gap", [
-    (3_000, 49_858.08, 141.92, 0),
-    (70_000, 0, 50_000, 17_141.92),
+    (3_252, 49_858.08, 141.92, 0),
+    (70_000, 0, 50_000, 16_889.92),
 ])
 def test_retirement_conversion_tax_funding_competes_with_medicare_and_irmaa(
     run_financial_case, premium, remaining_roth, roth_spent, gap,
@@ -94,15 +94,15 @@ def test_retirement_conversion_tax_funding_competes_with_medicare_and_irmaa(
     )
     # 2027 values, 0% inflation. The 120,000 lookback is Single tier 1 (over 112,000):
     # IRMAA 12 * (209.40 * 0.4 + 15.40) = 1,189.92.
-    # Conversion: 50k - 16,600 deduction; federal 1,280 + 20,600*.12 = 3,752,
+    # Conversion: 50k - 18,700 deduction (16,600 plus 2,100 at age 66); federal 1,280 + 18,500*.12 = 3,500,
     # state 50k*.044 = 2,200. Neither Roth nor taxable cash withdrawals add MAGI.
-    # Health costs draw first. In the affordable case, 5,810.08 taxable cash
-    # remains for 5,952 tax; the remaining 141.92 tax comes from Roth.
+    # Health costs draw first. In the affordable case, 5,558.08 taxable cash
+    # remains for 5,700 tax; the remaining 141.92 tax comes from Roth.
     # At 70k premium all 60k assets deplete, leaving 11,189.92 health costs
-    # plus the 5,952 tax unpaid.
+    # plus the 5,700 tax unpaid.
     assert result["medicare_cost"][0, 1] == premium
     assert result["irmaa"][0, 1] == pytest.approx(1_189.92, rel=0, abs=1e-7)
-    assert result["federal_ordinary_tax"][0, 1] == pytest.approx(3_752, rel=0, abs=1e-9)
+    assert result["federal_ordinary_tax"][0, 1] == pytest.approx(3_500, rel=0, abs=1e-9)
     assert result["state_income_tax"][0, 1] == 2_200
     assert result["magi"][0, 1] == 50_000
     assert result["roth_withdrawals"][0, 1] == pytest.approx(roth_spent, rel=0, abs=1e-7)

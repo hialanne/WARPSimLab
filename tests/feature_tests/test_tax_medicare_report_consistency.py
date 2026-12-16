@@ -55,9 +55,10 @@ def test_tax_report_rows_reconcile_to_core_and_2027_parameters(tmp_path, monkeyp
     assert report.report_metadata["IRMAA Reference Year"] == 2027
     assert report.irmaa_reference_rows == _build_irmaa_reference_rows()
 
-    # Federal: (60,000 - 16,600) taxable = 1,280 + 30,600 * 12%. IRMAA: 2028 uses 2026 MAGI 160,000 (tier 2),
-    # 2029 uses 2027 MAGI 120,000 (tier 1), 2030 uses the simulated 2028 MAGI of 60,000 (no IRMAA).
-    federal = 1_280 + 30_600 * 0.12
+    # Federal: (60,000 - 16,600 - 2,100 additional deduction at 71 or older) taxable = 1,280 + 28,500 * 12%. IRMAA:
+    # 2028 uses 2026 MAGI 160,000 (tier 2), 2029 uses 2027 MAGI 120,000 (tier 1), 2030 uses the simulated 2028 MAGI
+    # of 60,000 (no IRMAA).
+    federal = 1_280 + 28_500 * 0.12
     irmaa_by_year = {2028: 2_989.20, 2029: 1_189.92, 2030: 0.0}
     tax_rows = {}
     for row in report.yearly_tax_rows:

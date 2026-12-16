@@ -8,6 +8,10 @@ The references were also approved before federal provisional-income taxation of 
 benefits were fully federal ordinary income. They are compared with that full inclusion pinned
 (legacy_full_social_security_inclusion), under which taxable Social Security equals gross benefits and federal AGI
 equals MAGI. The provisional-income change itself is verified separately against the pinned results.
+
+CF-02 (4.7.0) removes the inflation accumulated before a delayed first Percentage + Inflation withdrawal. The approved
+references used the full current portfolio percentage as the base, so they are compared with that base pinned
+(legacy_percentage_inflation_withdrawal_base). The correction itself is verified separately against the pinned results.
 """
 
 import copy
@@ -20,7 +24,9 @@ import pytest
 from src.warpsimlab.sim import run_sim_core
 from src.warpsimlab.utils.rmd import determine_rmd_start_age
 from tests.invariant_helpers import reference_taxable_social_security
-from tests.legacy_financial_data import legacy_2026_financial_data, legacy_full_social_security_inclusion
+from tests.legacy_financial_data import (
+    legacy_2026_financial_data, legacy_full_social_security_inclusion, legacy_percentage_inflation_withdrawal_base,
+)
 from tests.numerical_reference_helpers import (
     ATOL, RTOL, compare_core, load_reference, read_json,
 )
@@ -166,9 +172,9 @@ def manifest():
 
 
 def _run_case_with_approved_financial_data(name):
-    """Run a case under the current RMD rule with the 2026 financial data and full Social Security inclusion in force
-    when the references were approved."""
-    with legacy_2026_financial_data(), legacy_full_social_security_inclusion():
+    """Run a case under the current RMD rule with the 2026 financial data, full Social Security inclusion and
+    withdrawal base in force when the references were approved."""
+    with legacy_2026_financial_data(), legacy_full_social_security_inclusion(), legacy_percentage_inflation_withdrawal_base():
         return run_case(name)
 
 
@@ -185,14 +191,26 @@ def current_data_results():
 
 
 def _run_case_with_full_social_security_inclusion(name):
-    with legacy_full_social_security_inclusion():
+    with legacy_full_social_security_inclusion(), legacy_percentage_inflation_withdrawal_base():
         return run_case(name)
 
 
 @pytest.fixture(scope="module")
 def full_inclusion_data_results():
-    """Bundled (2027) financial data with the approved full federal inclusion of gross Social Security."""
+    """Bundled (2027) financial data with the approved full federal inclusion of gross Social Security and the approved
+    withdrawal base."""
     return lru_cache(maxsize=None)(_run_case_with_full_social_security_inclusion)
+
+
+def _run_case_with_approved_withdrawal_base(name):
+    with legacy_percentage_inflation_withdrawal_base():
+        return run_case(name)
+
+
+@pytest.fixture(scope="module")
+def approved_withdrawal_base_results():
+    """Production behavior except CF-02: bundled data and provisional-income taxation with the approved withdrawal base."""
+    return lru_cache(maxsize=None)(_run_case_with_approved_withdrawal_base)
 
 
 def _run_case_with_approved_rmd_start_age(name):
@@ -203,7 +221,8 @@ def _run_case_with_approved_rmd_start_age(name):
         calls.append((start_year, initial_age))
         return APPROVED_REFERENCE_RMD_START_AGE
 
-    with patch.object(run_sim_core, "determine_rmd_start_age", approved_start_age), legacy_2026_financial_data(),             legacy_full_social_security_inclusion():
+    with patch.object(run_sim_core, "determine_rmd_start_age", approved_start_age), legacy_2026_financial_data(), \
+            legacy_full_social_security_inclusion(), legacy_percentage_inflation_withdrawal_base():
         result = run_case(name)
     assert calls, f"{name}: the core no longer determines RMD starting ages through run_sim_core"
     return result
@@ -470,6 +489,40 @@ def test_pinned_reference_cases_are_exactly_those_affected_by_the_cohort_rule(ma
     assert tuple(affected) == UNIVERSAL_73_REFERENCE_CASES
 
 
+# CF-02 changes only a Percentage + Inflation base first captured after simulation year 1. In s2 the household
+# withdraws from year 2 (2028), when the Spouse reaches her retirement age of 68; every other case either uses
+# expense mode throughout or another withdrawal mode.
+CF02_AFFECTED_CASES = ("s2_married_nominal", "s2_married_real", "s2_married_raw")
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_cf02_changes_only_results_from_a_delayed_percentage_inflation_first_withdrawal(name, manifest, current_data_results,
+                                                                                         approved_withdrawal_base_results):
+    """Verify the approved CF-02 correction against the pinned approved withdrawal base, without regenerating references."""
+    current, current_inputs = current_data_results(name)
+    approved, approved_inputs = approved_withdrawal_base_results(name)
+    assert current_inputs == approved_inputs, name
+    start_year = manifest["cases"][name]["start_year"]
+    assert activation_checks(name, current) == activation_checks(name, approved), name
+    if name not in CF02_AFFECTED_CASES:
+        compare_core(current, approved, case=name, start_year=start_year)
+        return
+    assert current_inputs["sim_config"]["retirement_withdraw_mode"] == "Percentage + Inflation"
+    withdrawal = current["breakdown_by_class"]["withdrawal"]
+    first = int(np.argmax(np.any(withdrawal > 0, axis=0)))
+    assert first == 2 and np.all(current["year"][:, first] == 2028)
+    # The starting state of the first withdrawal year is unchanged.
+    compare_core(_year_columns_before(current, first), _year_columns_before(approved, first), case=name, start_year=start_year)
+    np.testing.assert_array_equal(current["total_assets"][:, first - 1], approved["total_assets"][:, first - 1], strict=True)
+    # Removing the one year of inflation accumulated before the base was captured can only lower the withdrawal.
+    approved_withdrawal = approved["breakdown_by_class"]["withdrawal"][:, first]
+    assert np.all(withdrawal[:, first] < approved_withdrawal)
+    assert np.all(current["post_tax_assets"][:, first] > approved["post_tax_assets"][:, first])
+    # Scheduled income, mortality and expenses never depend on the withdrawal base.
+    for field in FINANCIAL_DATA_INDEPENDENT_FIELDS:
+        np.testing.assert_array_equal(_field(current, field), _field(approved, field), err_msg=f"{name}.{field}", strict=True)
+
+
 # Results that do not depend on federal tax, payroll, QCD or Medicare parameters in the model: mortality and filing
 # status, scheduled income and contributions, configured expenses, and the user-entered baseline Medicare cost.
 FINANCIAL_DATA_INDEPENDENT_FIELDS = ("year", "terminal_year", "effective_end_index", "husband_alive", "wife_alive",
@@ -524,10 +577,11 @@ def test_first_simulated_year_irmaa_uses_published_2027_surcharges(name, discoun
 
 @pytest.mark.parametrize("name", CASES)
 def test_provisional_income_taxation_changes_only_tax_dependent_results_after_benefits_begin(name, manifest, full_inclusion_data_results,
-                                                                                             current_data_results):
-    """4.7.0: federal Social Security taxation, verified against the approved full-inclusion behavior."""
+                                                                                             approved_withdrawal_base_results):
+    """4.7.0: federal Social Security taxation, verified against the approved full-inclusion behavior. Both runs pin the
+    approved withdrawal base so that only Social Security taxation differs."""
     pinned, pinned_inputs = full_inclusion_data_results(name)
-    current, current_inputs = current_data_results(name)
+    current, current_inputs = approved_withdrawal_base_results(name)
     assert current_inputs == pinned_inputs, name
     start_year = manifest["cases"][name]["start_year"]
     gross_ss = current["breakdown_by_class"]["ss"]
