@@ -345,7 +345,7 @@ def test_rmd_and_roth_conversion_are_both_included_once_in_ordinary_income(
     ordinary_income_calls = []
 
     def capture_tax_split(*, ordinary_income, qualified_equity_distributions, year_cache, sim_config, run_context=None,
-                          gross_social_security, tax_exempt_interest):
+                          gross_social_security, tax_exempt_interest, state_income=None, trial_draw=None):
         ordinary_income_calls.append(ordinary_income)
         return 0.0, 0.0, 0.0, 0.0, 0.0
 

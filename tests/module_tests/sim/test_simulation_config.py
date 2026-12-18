@@ -46,7 +46,10 @@ def test_schema_and_required_inputs_match_approved_design(scenario_builders):
     assert shared_year_caches <= run_fields
     for name in shared_year_caches:
         assert getattr(RunContext(), name) is None
-    assert len(run_fields) == 35
+    # State tax A1: owner income detail is opt-in per run and disabled by default.
+    assert "state_income_required" in run_fields
+    assert RunContext().state_income_required is False
+    assert len(run_fields) == 36
     path_fields = {f.name for f in fields(PathContext)}
     assert "roth_active_years" in path_fields
     # Per-path year caches, replaced by the shared run-wide caches on constant-inflation paths.
@@ -154,7 +157,9 @@ def test_path_cache_defaults_are_independent_and_wrapper_keeps_references(tmp_pa
     assert run.hist_num_windows == 0
     # Roth processing defaults to active; only run_sim_core may disable it after inspecting the configured flows.
     assert run.roth_flows_active is True
-    assert all(getattr(run, f.name) is None for f in fields(run) if f.name not in ("hist_num_windows", "roth_flows_active"))
+    assert run.state_income_required is False
+    non_none = ("hist_num_windows", "roth_flows_active", "state_income_required")
+    assert all(getattr(run, f.name) is None for f in fields(run) if f.name not in non_none)
 
 
 def test_config_defaults_are_independent(scenario_builders):

@@ -444,12 +444,12 @@ def _patch_closure(monkeypatch, mod, *, balances, by_person=None):
 
     # The core calls with keywords and the funding solver positionally: mirror the production signature.
     def tax_split(ordinary_income, qualified_equity_distributions, year_cache, sim_config, run_context=None, *,
-                  gross_social_security, tax_exempt_interest):
+                  gross_social_security, tax_exempt_interest, state_income=None, trial_draw=None):
         tax_calls.append(ordinary_income)
         tax = 30_000.0 + 0.25 * max(ordinary_income - 20_000.0, 0.0)
         return tax, 0.0, 0.0, tax, 0.25
 
-    def withdraw_by_order(h_port, w_port, amount, sim_config):
+    def withdraw_by_order(h_port, w_port, amount, sim_config, state_draw=None):
         closure_calls.append(amount)
         result = {"total": 0.0, "pre_tax": 0.0, "post_tax": 0.0, "roth": 0.0, "hsa": 0.0, "real_estate": 0.0, "uncovered": 0.0}
         remaining = amount
@@ -525,10 +525,11 @@ def test_withdrawal_year_passes_benefits_to_every_tax_evaluation_and_reports_fin
     seen = []
 
     def spy(ordinary_income, qualified_equity_distributions, year_cache, sim_config, run_context=None, *,
-            gross_social_security, tax_exempt_interest):
+            gross_social_security, tax_exempt_interest, state_income=None, trial_draw=None):
         seen.append((gross_social_security, tax_exempt_interest))
         return patched(ordinary_income, qualified_equity_distributions, year_cache, sim_config, run_context,
-                       gross_social_security=gross_social_security, tax_exempt_interest=tax_exempt_interest)
+                       gross_social_security=gross_social_security, tax_exempt_interest=tax_exempt_interest,
+                       state_income=state_income, trial_draw=trial_draw)
 
     monkeypatch.setattr(mod.taxEngine, "calculate_total_income_tax_split", spy)
     result = _run_withdrawal_year(mod, _funding_portfolio(*balances))

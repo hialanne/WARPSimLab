@@ -253,13 +253,17 @@ def _patch_closure(monkeypatch, mod, *, pre_available, closure_draw=None, second
 
     # The core calls with keywords and the funding solver positionally: mirror the production signature.
     def tax_split(ordinary_income, qualified_equity_distributions, year_cache, sim_config, run_context=None, *,
-                  gross_social_security, tax_exempt_interest):
+                  gross_social_security, tax_exempt_interest, state_income=None, trial_draw=None):
         tax_calls.append(ordinary_income)
         tax = 10_000.0 + 0.2 * max(ordinary_income - 100_000.0, 0.0)
         return tax, 0.0, 0.0, tax, 0.2
 
+    # Positional (h_port, [w_port,] net_cash[, state_draw]): locate net_cash by household size.
     def net_income(*args):
-        net_cash = args[-1]
+        if second_person_enabled:
+            net_cash = args[2]
+        else:
+            net_cash = args[1]
         net_cash_calls.append(net_cash)
         draw = {"post_tax_used": 0.0, "pre_tax_used": 0.0, "roth_used": 0.0, "hsa_used": 0.0, "real_estate_used": 0.0,
                 "uncovered": 0.0}
@@ -413,10 +417,11 @@ def _spy_social_security_inputs(monkeypatch, mod):
     seen = []
 
     def spy(ordinary_income, qualified_equity_distributions, year_cache, sim_config, run_context=None, *,
-            gross_social_security, tax_exempt_interest):
+            gross_social_security, tax_exempt_interest, state_income=None, trial_draw=None):
         seen.append((gross_social_security, tax_exempt_interest))
         return patched(ordinary_income, qualified_equity_distributions, year_cache, sim_config, run_context,
-                       gross_social_security=gross_social_security, tax_exempt_interest=tax_exempt_interest)
+                       gross_social_security=gross_social_security, tax_exempt_interest=tax_exempt_interest,
+                       state_income=state_income, trial_draw=trial_draw)
 
     monkeypatch.setattr(mod.taxEngine, "calculate_total_income_tax_split", spy)
     return seen

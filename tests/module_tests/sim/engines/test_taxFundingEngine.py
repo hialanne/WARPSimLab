@@ -49,7 +49,7 @@ def solve(monkeypatch):
     # Zero initial ordinary income makes each trial's ordinary income exactly the trial taxable withdrawal.
     def run(shortfall, balances, initial, evaluate):
         def tax_split(ordinary_income, qualified_equity_distributions, year_cache, sim_config, run_context=None, *,
-                      gross_social_security, tax_exempt_interest):
+                      gross_social_security, tax_exempt_interest, state_income=None, trial_draw=None):
             return evaluate(ordinary_income)
 
         monkeypatch.setattr(taxEngine, "calculate_total_income_tax_split", tax_split)
@@ -285,7 +285,7 @@ def test_every_trial_passes_the_absolute_income_basis_and_social_security_inputs
     calls = []
 
     def tax_split(ordinary_income, qualified_equity_distributions, year_cache, sim_config, run_context=None, *,
-                  gross_social_security, tax_exempt_interest):
+                  gross_social_security, tax_exempt_interest, state_income=None, trial_draw=None):
         calls.append((ordinary_income, qualified_equity_distributions, year_cache, sim_config, run_context,
                       gross_social_security, tax_exempt_interest))
         return tax_result(0.2 * (ordinary_income - 40_000.0))

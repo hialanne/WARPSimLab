@@ -543,7 +543,7 @@ def test_emergency_pre_tax_flow_updates_tax_delta_and_gross_income(mod, monkeypa
     monkeypatch.setattr(mod.taxEngine, "calculate_total_income_tax_split", fake_tax_split)
     net_cash_calls = []
 
-    def fake_net_income_couple(h_port, w_port, net_cash):
+    def fake_net_income_couple(h_port, w_port, net_cash, state_draw=None):
         # The first deficit is the expense draw; the CF-01 closure then withdraws exactly the amount requested.
         net_cash_calls.append(net_cash)
         result = {"post_tax_used": 0.0, "pre_tax_used": 0.0, "roth_used": 0.0, "hsa_used": 0.0, "real_estate_used": 0.0, "uncovered": 0.0}
