@@ -5,7 +5,7 @@ from .engines import (
     incomeEngine,
     withdrawalEngine,
     expenseEngine,
-    taxEngine,
+    taxEngine, taxStateEngine,
     taxFundingEngine,
     rothEngine,
     hsaEngine,
@@ -155,21 +155,14 @@ def simulate_expense_year(
         use_year_cache=True)
 
     income["by_class"]["roth_conversion"] = 0.0
+    state_income = income.get("state_tax_income")
 
     (
-        bond_interest,
-        cash_interest,
-        qualified_equity_distributions,
-        post_tax_total,
-        husband_post_tax_total,
-        wife_post_tax_total,
+        bond_interest, cash_interest, qualified_equity_distributions,
+        post_tax_total, husband_post_tax_total, wife_post_tax_total
     ) = portfolioEngine.estimate_household_post_tax_income_components(
-        h_port,
-        w_port,
-        sim_config,
-        equity_return=year_returns["eq"],
-        bond_return=year_returns["bd"],
-        cash_return=year_returns["cs"], run_context=run_context)
+        h_port, w_port, sim_config, year_returns["eq"], year_returns["bd"], year_returns["cs"],
+        run_context=run_context, state_income=state_income)
 
     income["by_class"]["bond_interest"] += bond_interest
     income["by_class"]["cash_interest"] += cash_interest
@@ -281,6 +274,11 @@ def simulate_expense_year(
         wife_roth_conversion = 0.0
         roth_conversion_total = 0.0
         requested_roth_contribution_total = 0.0
+
+    if state_income is not None:
+        taxStateEngine.complete_state_tax_income(
+            state_income, husband_alive, wife_alive, payroll_wages_husband, payroll_wages_wife,
+            h_401k_employee, w_401k_employee, husband_roth_conversion, wife_roth_conversion)
 
     # Payroll taxes
     if year_cache["payroll_tax_result"] is None:

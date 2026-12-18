@@ -1,6 +1,6 @@
 # incomeEngine.py
 
-from src.warpsimlab.sim.simulationObject import RunContext, PathContext
+from src.warpsimlab.sim.simulationObject import RunContext, PathContext, StateTaxIncome
 
 from . import diagnosticEngine
 
@@ -110,6 +110,9 @@ def _calculate_special_income_for_year(curr_husband_age, curr_wife_age, year, hu
     """
     taxable_special_income = 0.0
     non_taxable_special_income = 0.0
+    keep_detail = getattr(run_context, "state_income_required", False)
+    husband_taxable = 0.0
+    wife_taxable = 0.0
     husband_special_income = 0.0
     wife_special_income = 0.0
 
@@ -151,6 +154,11 @@ def _calculate_special_income_for_year(curr_husband_age, curr_wife_age, year, hu
 
         if stream.get("taxable", True):
             taxable_special_income += adjusted_amount
+            if keep_detail:
+                if owner == "wife":
+                    wife_taxable += adjusted_amount
+                else:
+                    husband_taxable += adjusted_amount
         else:
             non_taxable_special_income += adjusted_amount
 
@@ -159,13 +167,17 @@ def _calculate_special_income_for_year(curr_husband_age, curr_wife_age, year, hu
         else:
             husband_special_income += adjusted_amount
 
-    return {
+    special_income = {
         "taxable": taxable_special_income,
         "non_taxable": non_taxable_special_income,
         "husband": husband_special_income,
         "wife": wife_special_income,
         "total": taxable_special_income + non_taxable_special_income,
     }
+    if keep_detail:
+        special_income["husband_taxable"] = husband_taxable
+        special_income["wife_taxable"] = wife_taxable
+    return special_income
 
 
 def _ensure_income_engine_initialized(husband, wife, sim_config, run_context=None, path_context=None):
@@ -274,6 +286,10 @@ def _calculate_fixed_income_components(
     husband_work = 0.0
     wife_work = 0.0
 
+    husband_pension = 0.0
+    wife_pension = 0.0
+    husband_annuity = 0.0
+    wife_annuity = 0.0
     husband_components = []
     wife_components = []
 
@@ -284,13 +300,14 @@ def _calculate_fixed_income_components(
             husband_components.append(husband_work)
 
         if curr_husband_age >= husband.pension_age:
-            amt = husband.pension * h_pension_factor
-            pension += amt
-            husband_components.append(amt)
+            husband_pension = husband.pension * h_pension_factor
+            pension += husband_pension
+            husband_components.append(husband_pension)
 
         if curr_husband_age >= husband.annuity_age:
-            annuity += husband.annuity
-            husband_components.append(husband.annuity)
+            husband_annuity = husband.annuity
+            annuity += husband_annuity
+            husband_components.append(husband_annuity)
 
     if second_person_enabled and wife_alive:
         w_pension_factor = path_context.wife_pension_factors[year]
@@ -301,13 +318,14 @@ def _calculate_fixed_income_components(
             wife_components.append(wife_work)
 
         if curr_wife_age >= wife.pension_age:
-            amt = wife.pension * w_pension_factor
-            pension += amt
-            wife_components.append(amt)
+            wife_pension = wife.pension * w_pension_factor
+            pension += wife_pension
+            wife_components.append(wife_pension)
 
         if curr_wife_age >= wife.annuity_age:
-            annuity += wife.annuity
-            wife_components.append(wife.annuity)
+            wife_annuity = wife.annuity
+            annuity += wife_annuity
+            wife_components.append(wife_annuity)
 
     husband_ss, wife_ss = _calculate_social_security_for_year(
         husband, wife, curr_husband_age, curr_wife_age,
@@ -326,6 +344,14 @@ def _calculate_fixed_income_components(
     husband_components.append(special_income["husband"])
     wife_components.append(special_income["wife"])
 
+    # Cache only immutable fixed amounts. Portfolio income varies by path.
+    fixed_by_owner = None
+    if getattr(run_context, "state_income_required", False):
+        fixed_by_owner = (
+            husband_ss, wife_ss, husband_pension, wife_pension,
+            husband_annuity, wife_annuity,
+            special_income["husband_taxable"], special_income["wife_taxable"])
+
     return (
         work,
         pension,
@@ -339,6 +365,7 @@ def _calculate_fixed_income_components(
         work + pension + annuity + ss,
         tuple(husband_components),
         tuple(wife_components),
+        fixed_by_owner,
     )
 
 
@@ -367,7 +394,7 @@ def calculate_income_breakdown(
     (
         work, pension, annuity, ss, husband_work, wife_work,
         taxable_special_income, non_taxable_special_income, special_income_amt,
-        income_subtotal, husband_components, wife_components
+        income_subtotal, husband_components, wife_components, fixed_by_owner
     ) = fixed_income
 
     rmd = rmd_h + rmd_w
@@ -384,7 +411,7 @@ def calculate_income_breakdown(
 
     total = income_subtotal + rmd + special_income_amt
 
-    return {
+    income = {
         "total": total,
         "taxable_special_income": taxable_special_income,
         "non_taxable_special_income": non_taxable_special_income,
@@ -411,6 +438,20 @@ def calculate_income_breakdown(
             "wife": wife_work,
         },
     }
+
+    if fixed_by_owner is not None:
+        detail = StateTaxIncome()
+        (detail.husband_gross_ss, detail.wife_gross_ss,
+         detail.husband_pension, detail.wife_pension,
+         detail.husband_annuity, detail.wife_annuity,
+         detail.husband_taxable_special_income, detail.wife_taxable_special_income) = fixed_by_owner
+
+        # Both callers supply taxable RMDs after QCDs. Additional draws are separate.
+        detail.husband_traditional_distributions = rmd_h
+        detail.wife_traditional_distributions = rmd_w
+        income["state_tax_income"] = detail
+
+    return income
 
 
 def calculate_social_security(husband, wife, year, sim_config, run_context=None, path_context=None):

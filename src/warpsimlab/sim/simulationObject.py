@@ -154,6 +154,33 @@ class SimulationConfig:
 
 
 @dataclass
+class StateTaxIncome:
+    """Owner amounts for one path and year. Household totals remain authoritative."""
+    husband_adjusted_wages: float = 0.0
+    wife_adjusted_wages: float = 0.0
+    husband_gross_ss: float = 0.0
+    wife_gross_ss: float = 0.0
+    husband_pension: float = 0.0
+    wife_pension: float = 0.0
+    husband_annuity: float = 0.0
+    wife_annuity: float = 0.0
+    husband_taxable_special_income: float = 0.0
+    wife_taxable_special_income: float = 0.0
+    husband_bond_interest: float = 0.0
+    wife_bond_interest: float = 0.0
+    husband_cash_interest: float = 0.0
+    wife_cash_interest: float = 0.0
+    husband_qualified_dividends: float = 0.0
+    wife_qualified_dividends: float = 0.0
+    husband_traditional_distributions: float = 0.0
+    wife_traditional_distributions: float = 0.0
+    husband_roth_conversion: float = 0.0
+    wife_roth_conversion: float = 0.0
+    husband_taxable_hsa: float = 0.0
+    wife_taxable_hsa: float = 0.0
+
+
+@dataclass
 class RunContext:
     # Deterministic returns and constant inflation, as decimal fractions.
     deterministic_eq_return: float | None = None
@@ -210,6 +237,7 @@ class RunContext:
     constant_irmaa_threshold_cache: dict | None = None
 
     constant_income_year_cache: list | None = None
+    state_income_required: bool = False
 
 
 @dataclass

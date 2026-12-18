@@ -376,7 +376,9 @@ def effective_equity_dividend_yield(equity_return, run_context):
     return run_context.post_tax_equity_dividend_yield_normalized
 
 
-def estimate_household_post_tax_income_components(h_port, w_port, sim_config, equity_return, bond_return, cash_return, run_context=None):
+def estimate_household_post_tax_income_components(
+    h_port, w_port, sim_config, equity_return, bond_return, cash_return,
+    run_context=None, state_income=None):
     """
     Estimate taxable-account income for the current simulation year.
 
@@ -414,6 +416,14 @@ def estimate_household_post_tax_income_components(h_port, w_port, sim_config, eq
         w_bi = 0.0
         w_ci = 0.0
         w_total = 0.0
+
+    if state_income is not None:
+        state_income.husband_bond_interest = h_bi
+        state_income.wife_bond_interest = w_bi
+        state_income.husband_cash_interest = h_ci
+        state_income.wife_cash_interest = w_ci
+        state_income.husband_qualified_dividends = h_qd
+        state_income.wife_qualified_dividends = w_qd
 
     bond_interest = h_bi + w_bi
     cash_interest = h_ci + w_ci
