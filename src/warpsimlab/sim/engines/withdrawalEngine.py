@@ -93,7 +93,7 @@ def withdraw_rmds(sim_portfolio, rmd):
     return rmd
 
 
-def _withdraw_cash_by_order(h_port, w_port, amount, sim_config):
+def _withdraw_cash_by_order(h_port, w_port, amount, sim_config, state_draw=None):
     remaining = amount
 
     result = {
@@ -190,6 +190,19 @@ def _withdraw_cash_by_order(h_port, w_port, amount, sim_config):
                 port.hsa_bd = max(0.0, port.hsa_bd - port.hsa_bd * ratio)
                 port.hsa_cs = max(0.0, port.hsa_cs - port.hsa_cs * ratio)
 
+            # Record the capped take before spending and contribution cash are separated.
+            if state_draw is not None:
+                if result_key == "pre_tax":
+                    if owner == "husband":
+                        state_draw.husband_traditional += take
+                    else:
+                        state_draw.wife_traditional += take
+                elif result_key == "hsa":
+                    if owner == "husband":
+                        state_draw.husband_hsa += take
+                    else:
+                        state_draw.wife_hsa += take
+
             result[result_key] += take
             result["by_person"][owner] += take
             result["total"] += take
@@ -240,7 +253,7 @@ def _withdraw_cash_by_order(h_port, w_port, amount, sim_config):
 
 def calculate_retirement_withdrawal(h_port, w_port, husband, wife, year, sim_config, *,
     rmd_h, rmd_w=0.0, qcd_h=0.0, qcd_w=0.0,
-    additional_cash_needed=0.0, run_context=None, path_context=None):
+    additional_cash_needed=0.0, run_context=None, path_context=None, state_draw=None):
     """
     Retirement withdrawals.
 
@@ -336,7 +349,7 @@ def calculate_retirement_withdrawal(h_port, w_port, husband, wife, year, sim_con
     withdrawal_amount += additional_cash_needed
 
     remaining = max(0.0, withdrawal_amount - mandatory_total)
-    withdrawal = _withdraw_cash_by_order(h_port, w_port, remaining, sim_config)
+    withdrawal = _withdraw_cash_by_order(h_port, w_port, remaining, sim_config, state_draw)
 
     return {
         "total": taxable_rmd_h + taxable_rmd_w + withdrawal["total"],

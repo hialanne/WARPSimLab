@@ -1,5 +1,6 @@
 # run_sim_core_expenses.py
 
+from .simulationObject import StateTaxDraw
 from .engines import (
     portfolioEngine,
     incomeEngine,
@@ -368,7 +369,7 @@ def simulate_expense_year(
         year_cache=year_cache,
         sim_config=sim_config, run_context=run_context,
         gross_social_security=gross_social_security,
-        tax_exempt_interest=tax_exempt_interest)
+        tax_exempt_interest=tax_exempt_interest, state_income=state_income)
 
     baseline_total_tax += payroll_tax
 
@@ -386,10 +387,18 @@ def simulate_expense_year(
                     irmaa_result["total"] - requested_roth_contribution_total)
 
     # Apply net cash and capture any emergency gross pre-tax draw.
+    state_draw = None
+    if state_income is not None:
+        state_draw = StateTaxDraw()
+
     if second_person_enabled:
-        net_cash_result = portfolioEngine.apply_net_income_couple(h_port, w_port, net_cash)
+        net_cash_result = portfolioEngine.apply_net_income_couple(h_port, w_port, net_cash, state_draw)
     else:
-        net_cash_result = portfolioEngine.apply_net_income_single(h_port, net_cash)
+        net_cash_result = portfolioEngine.apply_net_income_single(h_port, net_cash, state_draw)
+
+    if state_draw is not None:
+        state_draw.assign_survivor(husband_alive, wife_alive)
+        state_draw.add_to(state_income)
 
     cash_flow_shortfall = (
         net_cash_result["post_tax_used"]
@@ -436,7 +445,7 @@ def simulate_expense_year(
             year_cache=year_cache,
             sim_config=sim_config, run_context=run_context,
             gross_social_security=gross_social_security,
-            tax_exempt_interest=tax_exempt_interest)
+            tax_exempt_interest=tax_exempt_interest, state_income=state_income)
 
         total_tax += payroll_tax
     else:
@@ -465,6 +474,11 @@ def simulate_expense_year(
         balances = taxFundingEngine.get_household_funding_balances(
             h_port, w_port, second_person_enabled)
 
+        ownership = None
+        if state_income is not None:
+            ownership = taxFundingEngine.FundingOwnership(
+                h_port.total_value_pre, h_port.total_value_hsa, husband_alive, wife_alive)
+
         initial_tax_result = (federal_ordinary_tax, federal_qualified_dividend_tax,
                               state_income_tax, total_tax - payroll_tax, federal_marginal_rate)
 
@@ -479,7 +493,8 @@ def simulate_expense_year(
                 final_tax_delta, balances, initial_tax_result,
                 ordinary_income, qualified_equity_distributions,
                 year_cache, sim_config, run_context,
-                gross_social_security, tax_exempt_interest)
+                gross_social_security, tax_exempt_interest,
+                state_income=state_income, ownership=ownership)
 
         except taxFundingEngine.TaxFundingConvergenceError as exc:
             diagnosticEngine.raise_internal_error(
@@ -494,12 +509,16 @@ def simulate_expense_year(
         # preserving the existing Expense mode withdrawal policy.
 
         if tax_funding.withdrawal > 0.0:
+            actual_draw = None
+            if ownership is not None:
+                actual_draw = StateTaxDraw()
+
             if second_person_enabled:
                 closure_result = portfolioEngine.apply_net_income_couple(
-                    h_port, w_port, -tax_funding.withdrawal)
+                    h_port, w_port, -tax_funding.withdrawal, actual_draw)
             else:
                 closure_result = portfolioEngine.apply_net_income_single(
-                    h_port, -tax_funding.withdrawal)
+                    h_port, -tax_funding.withdrawal, actual_draw)
 
             additional_funding = (closure_result["post_tax_used"]
                                   + closure_result["pre_tax_used"]
@@ -515,17 +534,14 @@ def simulate_expense_year(
             actual_taxable = closure_result["pre_tax_used"] + closure_result["hsa_used"]
             ordinary_income += actual_taxable
 
-            # Reuse the solver's final tax calculation unless the
-            # actual taxable withdrawal differs from its prediction.
-
             tax_result = tax_funding.tax_result
-
-            if actual_taxable != tax_funding.taxable_withdrawal:
+            if not taxFundingEngine.reconcile_funding_draw(
+                tax_funding, actual_taxable, balances, ownership, actual_draw, state_income):
                 tax_result = taxEngine.calculate_total_income_tax_split(
                     ordinary_income, qualified_equity_distributions,
                     year_cache, sim_config, run_context,
                     gross_social_security=gross_social_security,
-                    tax_exempt_interest=tax_exempt_interest)
+                    tax_exempt_interest=tax_exempt_interest, state_income=state_income)
 
             (federal_ordinary_tax, federal_qualified_dividend_tax,
              state_income_tax, total_tax, federal_marginal_rate) = tax_result

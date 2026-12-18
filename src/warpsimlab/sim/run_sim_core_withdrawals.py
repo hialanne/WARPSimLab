@@ -1,5 +1,6 @@
 # run_sim_core_withdrawals.py
 
+from .simulationObject import StateTaxDraw
 from .engines import (
     portfolioEngine,
     incomeEngine,
@@ -272,10 +273,19 @@ def simulate_withdrawal_year(
     mandatory_medicare_cost = medicare_cost["total"] + irmaa_result["total"]
     additional_cash_needed = mandatory_medicare_cost + requested_roth_contribution_total
 
+    state_draw = None
+    if state_income is not None:
+        state_draw = StateTaxDraw()
+
     wd = withdrawalEngine.calculate_retirement_withdrawal(
         h_port, w_port, husband, wife, year, sim_config,
         rmd_h=rmd_h, rmd_w=rmd_w, qcd_h=qcd_h["qcd"], qcd_w=qcd_w["qcd"],
-        additional_cash_needed=additional_cash_needed, run_context=run_context, path_context=path_context)
+        additional_cash_needed=additional_cash_needed, run_context=run_context,
+        path_context=path_context, state_draw=state_draw)
+
+    if state_draw is not None:
+        state_draw.assign_survivor(husband_alive, wife_alive)
+        state_draw.add_to(state_income)
 
     expense_amt = 0
     wd_pre_tax = wd["pre_tax"]
@@ -356,7 +366,7 @@ def simulate_withdrawal_year(
         year_cache=year_cache,
         sim_config=sim_config, run_context=run_context,
         gross_social_security=gross_social_security,
-        tax_exempt_interest=tax_exempt_interest)
+        tax_exempt_interest=tax_exempt_interest, state_income=state_income)
 
     total_tax += payroll_tax
     baseline_total_tax = total_tax
@@ -430,6 +440,11 @@ def simulate_withdrawal_year(
         balances = taxFundingEngine.get_household_funding_balances(
             h_port, w_port, second_person_enabled)
 
+        ownership = None
+        if state_income is not None:
+            ownership = taxFundingEngine.FundingOwnership(
+                h_port.total_value_pre, h_port.total_value_hsa, husband_alive, wife_alive)
+
         initial_tax_result = (federal_ordinary_tax, federal_qualified_dividend_tax,
                               state_income_tax, total_tax - payroll_tax, federal_marginal_rate)
 
@@ -443,7 +458,8 @@ def simulate_withdrawal_year(
                 tax_shortfall, balances, initial_tax_result,
                 ordinary_income, qualified_equity_distributions,
                 year_cache, sim_config, run_context,
-                gross_social_security, tax_exempt_interest)
+                gross_social_security, tax_exempt_interest,
+                state_income=state_income, ownership=ownership)
 
         except taxFundingEngine.TaxFundingConvergenceError as exc:
             diagnosticEngine.raise_internal_error(
@@ -459,8 +475,12 @@ def simulate_withdrawal_year(
         # Execute the calculated gross withdrawal exactly once.
 
         if tax_funding.withdrawal > 0.0:
+            actual_draw = None
+            if ownership is not None:
+                actual_draw = StateTaxDraw()
+
             closure_result = withdrawalEngine._withdraw_cash_by_order(
-                h_port, w_port, tax_funding.withdrawal, sim_config)
+                h_port, w_port, tax_funding.withdrawal, sim_config, actual_draw)
 
             additional_funding = closure_result["total"]
             husband_funding = closure_result["by_person"]["husband"]
@@ -474,17 +494,14 @@ def simulate_withdrawal_year(
             actual_taxable = closure_result["pre_tax"] + closure_result["hsa"]
             ordinary_income += actual_taxable
 
-            # Reuse the final numerical tax evaluation unless the
-            # actual taxable withdrawal differs from its prediction.
-
             tax_result = tax_funding.tax_result
-
-            if actual_taxable != tax_funding.taxable_withdrawal:
+            if not taxFundingEngine.reconcile_funding_draw(
+                tax_funding, actual_taxable, balances, ownership, actual_draw, state_income):
                 tax_result = taxEngine.calculate_total_income_tax_split(
                     ordinary_income, qualified_equity_distributions,
                     year_cache, sim_config, run_context,
                     gross_social_security=gross_social_security,
-                    tax_exempt_interest=tax_exempt_interest)
+                    tax_exempt_interest=tax_exempt_interest, state_income=state_income)
 
             (federal_ordinary_tax, federal_qualified_dividend_tax,
              state_income_tax, total_tax, federal_marginal_rate) = tax_result

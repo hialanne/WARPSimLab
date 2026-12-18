@@ -1190,7 +1190,19 @@ def convert_pre_tax_to_roth(sim_portfolio, amount):
 # This avoids embedding tax law assumptions inside portfolioEngine.
 
 
-def apply_net_income_couple(h_port, w_port, net_cash):
+def split_taxable_draw(amount, husband_balance, total):
+    """Split one taxable bucket using its balances before the draw."""
+    if amount <= 0.0 or total <= 0.0:
+        return 0.0, 0.0
+    if husband_balance >= total:
+        return amount, 0.0
+    if amount == total:
+        return husband_balance, total - husband_balance
+    husband_amount = amount * husband_balance / total
+    return husband_amount, amount - husband_amount
+
+
+def apply_net_income_couple(h_port, w_port, net_cash, state_draw=None):
     result = {
         "post_tax_used": 0.0,
         "pre_tax_used": 0.0,
@@ -1276,6 +1288,10 @@ def apply_net_income_couple(h_port, w_port, net_cash):
             use_amount = deficit
             ratio = use_amount / total
 
+        if state_draw is not None:
+            state_draw.husband_traditional, state_draw.wife_traditional = split_taxable_draw(
+                use_amount, h_port.total_value_pre, total)
+
         h_port.eq_pre -= h_port.eq_pre * ratio
         h_port.bd_pre -= h_port.bd_pre * ratio
         h_port.cs_pre -= h_port.cs_pre * ratio
@@ -1326,6 +1342,10 @@ def apply_net_income_couple(h_port, w_port, net_cash):
             use_amount = deficit
             ratio = use_amount / total
 
+        if state_draw is not None:
+            state_draw.husband_hsa, state_draw.wife_hsa = split_taxable_draw(
+                use_amount, h_port.total_value_hsa, total)
+
         h_port.hsa_eq -= h_port.hsa_eq * ratio
         h_port.hsa_bd -= h_port.hsa_bd * ratio
         h_port.hsa_cs -= h_port.hsa_cs * ratio
@@ -1364,7 +1384,7 @@ def apply_net_income_couple(h_port, w_port, net_cash):
 
 
 
-def apply_net_income_single(port, net_cash):
+def apply_net_income_single(port, net_cash, state_draw=None):
     result = {
         "post_tax_used": 0.0,
         "pre_tax_used": 0.0,
@@ -1418,6 +1438,9 @@ def apply_net_income_single(port, net_cash):
             use_amount = deficit
             ratio = use_amount / total
 
+        if state_draw is not None:
+            state_draw.husband_traditional = use_amount
+
         port.eq_pre -= port.eq_pre * ratio
         port.bd_pre -= port.bd_pre * ratio
         port.cs_pre -= port.cs_pre * ratio
@@ -1459,6 +1482,9 @@ def apply_net_income_single(port, net_cash):
         else:
             use_amount = deficit
             ratio = use_amount / total
+
+        if state_draw is not None:
+            state_draw.husband_hsa = use_amount
 
         port.hsa_eq -= port.hsa_eq * ratio
         port.hsa_bd -= port.hsa_bd * ratio

@@ -64,7 +64,12 @@ def get_state_tax_brackets(sim_config, filing_key, run_context):
     return rules["brackets"][filing_key]
 
 
-def calculate_state_income_tax(total_income, year_cache, run_context):
+def calculate_state_income_tax(
+    total_income, year_cache, run_context, *, state_income=None, trial_draw=None):
+    # Legacy schedules use household income. Owner detail is read-only during trials.
+    if trial_draw is not None and state_income is None:
+        raise ValueError("A trial draw requires baseline state income.")
+
     if not run_context.state_tax_enabled:
         return 0.0
 

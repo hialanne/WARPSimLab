@@ -3,7 +3,9 @@
 from math import isfinite
 from typing import NamedTuple
 
-from . import taxEngine
+from src.warpsimlab.sim.simulationObject import StateTaxDraw
+
+from . import portfolioEngine, taxEngine
 
 TAX_FUNDING_TOLERANCE = 1.0
 MAX_TAX_FUNDING_ITERATIONS = 100
@@ -15,6 +17,51 @@ class TaxFundingResult(NamedTuple):
     tax_result: tuple
     residual: float
     insufficient_assets: bool
+
+
+class FundingOwnership(NamedTuple):
+    """Remaining first-owner balances. Household balances supply the denominators."""
+    husband_pre: float
+    husband_hsa: float
+    husband_alive: bool
+    wife_alive: bool
+
+    def allocate(self, traditional, hsa, balances):
+        draw = StateTaxDraw()
+        draw.husband_traditional, draw.wife_traditional = portfolioEngine.split_taxable_draw(
+            traditional, self.husband_pre, balances[1])
+        draw.husband_hsa, draw.wife_hsa = portfolioEngine.split_taxable_draw(
+            hsa, self.husband_hsa, balances[3])
+        draw.assign_survivor(self.husband_alive, self.wife_alive)
+        return draw
+
+
+def _taxable_parts(withdrawal, post_tax, pre_tax, hsa_start, hsa):
+    """Overlap with the traditional and HSA intervals in withdrawal order."""
+    traditional = withdrawal - post_tax
+    taxable_hsa = 0.0
+    if traditional < 0.0:
+        traditional = 0.0
+    elif traditional > pre_tax:
+        traditional = pre_tax
+        if hsa > 0.0 and withdrawal > hsa_start:
+            taxable_hsa = min(hsa, withdrawal - hsa_start)
+    return traditional, taxable_hsa
+
+
+def reconcile_funding_draw(funding, actual_taxable, balances, ownership, actual_draw, state_income):
+    """Apply only the real draw. A different allocation requires a fresh tax calculation."""
+    total_matches = actual_taxable == funding.taxable_withdrawal
+    if ownership is None:
+        return total_matches
+
+    post_tax, pre_tax, roth, hsa, _ = balances
+    traditional, taxable_hsa = _taxable_parts(
+        funding.withdrawal, post_tax, pre_tax, post_tax + pre_tax + roth, hsa)
+    predicted = ownership.allocate(traditional, taxable_hsa, balances)
+    actual_draw.assign_survivor(ownership.husband_alive, ownership.wife_alive)
+    actual_draw.add_to(state_income)
+    return total_matches and actual_draw == predicted
 
 
 class TaxFundingConvergenceError(RuntimeError):
@@ -41,7 +88,8 @@ def get_household_funding_balances(h_port, w_port, second_person_enabled):
 def solve_tax_funding(tax_shortfall, balances, initial_tax_result,
                       initial_ordinary_income, qualified_equity_distributions,
                       year_cache, sim_config, run_context,
-                      gross_social_security, tax_exempt_interest):
+                      gross_social_security, tax_exempt_interest, *,
+                      state_income=None, ownership=None):
     """
     Solve additional tax funding without modifying either portfolio.
 
@@ -62,6 +110,9 @@ def solve_tax_funding(tax_shortfall, balances, initial_tax_result,
     if tax_shortfall <= 0.0:
         return TaxFundingResult(0.0, 0.0, initial_tax_result, 0.0, False)
 
+    if (state_income is None) != (ownership is None):
+        raise ValueError("State income and funding ownership must be supplied together.")
+
     post_tax, pre_tax, roth, hsa, real_estate = balances
 
     # A withdrawal consumes each account in withdrawal order.
@@ -77,6 +128,7 @@ def solve_tax_funding(tax_shortfall, balances, initial_tax_result,
 
     initial_tax = initial_tax_result[3]
     last_taxable = 0.0
+    last_draw = None
     last_tax_result = initial_tax_result
 
     withdrawal = tax_shortfall
@@ -88,46 +140,30 @@ def solve_tax_funding(tax_shortfall, balances, initial_tax_result,
 
         #print("iteration"+str(iteration)+"\n")
 
-        # The taxable amount is the overlap of the gross withdrawal
-        # with the pre-tax and HSA intervals.
-        #
-        # Each overlap is clamped between zero and the corresponding
-        # account balance.
-        #
-        # Empty accounts and transitions between accounts therefore
-        # require no special cases.
+        traditional, taxable_hsa = _taxable_parts(
+            withdrawal, pre_tax_start, pre_tax, hsa_start, hsa)
+        taxable = traditional + taxable_hsa
 
-        taxable = withdrawal - pre_tax_start
+        trial_draw = None
+        if ownership is not None and taxable > 0.0:
+            trial_draw = ownership.allocate(traditional, taxable_hsa, balances)
 
-        if taxable < 0.0:
-            taxable = 0.0
-        elif taxable > pre_tax:
-            taxable = pre_tax
-
-            if hsa > 0.0 and withdrawal > hsa_start:
-                taxable_hsa = withdrawal - hsa_start
-
-                if taxable_hsa > hsa:
-                    taxable_hsa = hsa
-
-                taxable += taxable_hsa
-
-        # Moving through a nontaxable interval cannot change the tax
-        # result. Reuse the previous tax calculation whenever the
-        # taxable withdrawal remains unchanged.
-
+        # The baseline is fixed for this solve. Both taxable sources and owners
+        # must match before reusing a trial across a nontaxable interval.
         if taxable == 0.0:
             tax_result = initial_tax_result
-        elif taxable == last_taxable:
+        elif taxable == last_taxable and trial_draw == last_draw:
             tax_result = last_tax_result
         else:
             tax_result = taxEngine.calculate_total_income_tax_split(
                 initial_ordinary_income + taxable, qualified_equity_distributions,
                 year_cache, sim_config, run_context,
                 gross_social_security=gross_social_security,
-                tax_exempt_interest=tax_exempt_interest)
+                tax_exempt_interest=tax_exempt_interest,
+                state_income=state_income, trial_draw=trial_draw)
 
             last_taxable = taxable
+            last_draw = trial_draw
             last_tax_result = tax_result
 
         # Let:

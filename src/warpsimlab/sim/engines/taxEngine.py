@@ -15,13 +15,15 @@ from .taxFedEngine import (
 
 def calculate_total_income_tax_split(ordinary_income, qualified_equity_distributions,
                                      year_cache, sim_config, run_context=None, *,
-                                     gross_social_security, tax_exempt_interest):
+                                     gross_social_security, tax_exempt_interest,
+                                     state_income=None, trial_draw=None):
 
     """
     Calculates total tax using split treatment and returns component detail.
     ordinary_income includes gross Social Security benefits.
     Federal taxation substitutes taxable Social Security benefits.
     State taxation retains the original ordinary income basis.
+    State detail and any trial draw classify amounts already in ordinary_income.
 
     Returns
     -------
@@ -63,8 +65,8 @@ def calculate_total_income_tax_split(ordinary_income, qualified_equity_distribut
     if sim_config.calculate_state_taxes:
         state_taxable_income = ordinary_income + qualified_equity_distributions
         state_income_tax = taxStateEngine.calculate_state_income_tax(
-            state_taxable_income, year_cache, run_context
-        )
+            state_taxable_income, year_cache, run_context,
+            state_income=state_income, trial_draw=trial_draw)
 
     total_tax = (federal_ordinary_tax + federal_qualified_dividend_tax + state_income_tax)
 
@@ -249,12 +251,11 @@ def allocate_tax_proportionally_couple(total_tax, husband_income, wife_income):
 
 
 def calculate_state_income_tax(
-    total_income, year_cache, sim_config, run_context=None
-):
+    total_income, year_cache, sim_config, run_context=None, *, state_income=None, trial_draw=None):
     if run_context.tax_base_year_anchor_factor is None:
         prepare_tax_run_context(sim_config, run_context)
 
     return taxStateEngine.calculate_state_income_tax(
-        total_income, year_cache, run_context
-    )
+        total_income, year_cache, run_context,
+        state_income=state_income, trial_draw=trial_draw)
 

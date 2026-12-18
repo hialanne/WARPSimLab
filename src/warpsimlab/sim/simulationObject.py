@@ -181,6 +181,34 @@ class StateTaxIncome:
 
 
 @dataclass
+class StateTaxDraw:
+    """Taxable portion of one withdrawal, excluding RMDs already in annual income."""
+    husband_traditional: float = 0.0
+    wife_traditional: float = 0.0
+    husband_hsa: float = 0.0
+    wife_hsa: float = 0.0
+
+    def assign_survivor(self, husband_alive, wife_alive):
+        # A deceased owner's account may still hold funds after a surplus.
+        if not husband_alive:
+            self.wife_traditional += self.husband_traditional
+            self.wife_hsa += self.husband_hsa
+            self.husband_traditional = 0.0
+            self.husband_hsa = 0.0
+        elif not wife_alive:
+            self.husband_traditional += self.wife_traditional
+            self.husband_hsa += self.wife_hsa
+            self.wife_traditional = 0.0
+            self.wife_hsa = 0.0
+
+    def add_to(self, income: StateTaxIncome):
+        income.husband_traditional_distributions += self.husband_traditional
+        income.wife_traditional_distributions += self.wife_traditional
+        income.husband_taxable_hsa += self.husband_hsa
+        income.wife_taxable_hsa += self.wife_hsa
+
+
+@dataclass
 class RunContext:
     # Deterministic returns and constant inflation, as decimal fractions.
     deterministic_eq_return: float | None = None
