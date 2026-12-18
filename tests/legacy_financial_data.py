@@ -13,14 +13,15 @@ module would succeed silently without reaching the calculation, so test_legacy_f
 the prepared year caches and calculations rather than through the patched attributes.
 
 The approved behavior pins that follow restore calculation rules changed after approval: full federal inclusion of
-Social Security benefits and the pre-CF-02 Percentage + Inflation withdrawal base.
+Social Security benefits, the pre-CF-02 Percentage + Inflation withdrawal base and the pre-SURV-01 couple deposits.
 """
 
 from contextlib import ExitStack
 from math import inf
 from unittest.mock import patch
 
-from src.warpsimlab.sim.engines import medicareEngine, taxEngine, taxFedEngine, withdrawalEngine
+from src.warpsimlab.sim import run_sim_core
+from src.warpsimlab.sim.engines import medicareEngine, portfolioEngine, taxEngine, taxFedEngine, withdrawalEngine
 
 
 LEGACY_TAX_BASE_YEAR = 2026
@@ -112,4 +113,34 @@ def legacy_percentage_inflation_withdrawal_base():
 
     stack = ExitStack()
     stack.enter_context(patch.object(withdrawalEngine, "calculate_retirement_withdrawal", withdraw_with_approved_base))
+    return stack
+
+
+def legacy_survivor_couple_deposits():
+    """Context manager that restores the expense-mode couple deposits in force when the numerical references were
+    approved.
+
+    SURV-01 (state tax A3) deposits a surviving spouse's surplus, and any excess tax-funding cash, only into the
+    survivor's portfolio. The approved policy deposited both through apply_net_income_couple, refilling the deceased
+    spouse's emptied portfolio. Within a couple's expense year apply_net_income_single is reached only by those new
+    survivor deposits, so the pin routes it back to the couple policy for that year only. Single households,
+    withdrawal mode and every draw are unchanged. run_sim_core calls simulate_expense_year by its imported name, so
+    the pin replaces it there.
+    """
+    current = run_sim_core.simulate_expense_year
+
+    def expense_year_with_approved_deposits(h_port, w_port, *args):
+        second_person_enabled = args[9]
+        if not second_person_enabled:
+            return current(h_port, w_port, *args)
+
+        def couple_deposit(port, net_cash, state_draw=None):
+            assert port is h_port or port is w_port
+            return portfolioEngine.apply_net_income_couple(h_port, w_port, net_cash, state_draw)
+
+        with patch.object(portfolioEngine, "apply_net_income_single", couple_deposit):
+            return current(h_port, w_port, *args)
+
+    stack = ExitStack()
+    stack.enter_context(patch.object(run_sim_core, "simulate_expense_year", expense_year_with_approved_deposits))
     return stack

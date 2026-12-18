@@ -530,8 +530,15 @@ def simulate_withdrawal_year(
         if residual < -1e-6:
             excess_cash = -residual
 
-            husband_excess = excess_cash * husband_funding / additional_funding
-            wife_excess = excess_cash - husband_excess
+            if second_person_enabled and not husband_alive:
+                husband_excess = 0.0
+                wife_excess = excess_cash
+            elif second_person_enabled and not wife_alive:
+                husband_excess = excess_cash
+                wife_excess = 0.0
+            else:
+                husband_excess = excess_cash * husband_funding / additional_funding
+                wife_excess = excess_cash - husband_excess
 
             if husband_excess > 0.0:
                 portfolioEngine.apply_net_income_single(h_port, husband_excess)

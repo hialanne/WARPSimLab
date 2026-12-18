@@ -5,7 +5,7 @@ enable it at the run's state tax preparation and verify, for every state tax eva
 
 - complete results are bitwise identical with the detail enabled and disabled;
 - owner detail plus any trial draw reproduces the household state taxable income exactly once;
-- a deceased spouse owns no income, including investment income from a refilled account (SURV-01 is not asserted);
+- a deceased spouse owns no income or taxable draw, whichever portfolio holds the funds;
 - each year starts from fresh detail holding only that year's taxable RMDs (QCDs excluded);
 - tax-funding trials never mutate the detail, and an accepted prediction matches the actual withdrawal owners.
 """
@@ -225,8 +225,8 @@ def test_owner_detail_is_complete_and_financially_inert_for_couples_and_survivor
 
 @pytest.mark.parametrize("survivor", ["wife", "husband"])
 def test_survivor_owns_investment_income_whichever_account_holds_the_surplus(monkeypatch, survivor):
-    # Expense-mode surpluses continue after the first death. Whether or not a surplus reaches the deceased
-    # spouse's account (SURV-01), the deceased owns nothing; the contract check asserts this for every evaluation.
+    # Expense-mode surpluses continue after the first death and, since SURV-01, reach only the survivor's portfolio.
+    # The deceased owns nothing; the contract check asserts this for every evaluation.
     def build():
         case = make_execution_case(num_sims=1, always_use_expense_mode=True)
         if survivor == "husband":

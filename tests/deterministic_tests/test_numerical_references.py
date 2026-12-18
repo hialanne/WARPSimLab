@@ -12,9 +12,14 @@ equals MAGI. The provisional-income change itself is verified separately against
 CF-02 (4.7.0) removes the inflation accumulated before a delayed first Percentage + Inflation withdrawal. The approved
 references used the full current portfolio percentage as the base, so they are compared with that base pinned
 (legacy_percentage_inflation_withdrawal_base). The correction itself is verified separately against the pinned results.
+
+SURV-01 (state tax A3) deposits an expense-mode surplus after the first death only into the survivor's portfolio. The
+approved references deposited half into the deceased spouse's emptied portfolio, so every comparison pins that policy
+(legacy_survivor_couple_deposits), and production_results alone runs the correction, which is verified separately.
 """
 
 import copy
+from contextlib import ExitStack
 from functools import lru_cache
 from unittest.mock import patch
 
@@ -26,6 +31,7 @@ from src.warpsimlab.utils.rmd import determine_rmd_start_age
 from tests.invariant_helpers import reference_taxable_social_security
 from tests.legacy_financial_data import (
     legacy_2026_financial_data, legacy_full_social_security_inclusion, legacy_percentage_inflation_withdrawal_base,
+    legacy_survivor_couple_deposits,
 )
 from tests.numerical_reference_helpers import (
     ATOL, RTOL, compare_core, load_reference, read_json,
@@ -174,7 +180,8 @@ def manifest():
 def _run_case_with_approved_financial_data(name):
     """Run a case under the current RMD rule with the 2026 financial data, full Social Security inclusion and
     withdrawal base in force when the references were approved."""
-    with legacy_2026_financial_data(), legacy_full_social_security_inclusion(), legacy_percentage_inflation_withdrawal_base():
+    with legacy_2026_financial_data(), legacy_full_social_security_inclusion(), legacy_percentage_inflation_withdrawal_base(), \
+            legacy_survivor_couple_deposits():
         return run_case(name)
 
 
@@ -186,12 +193,24 @@ def current_results():
 
 @pytest.fixture(scope="module")
 def current_data_results():
-    """Current RMD rule with the bundled (2027) financial data, as production runs."""
+    """Current RMD rule with the bundled (2027) financial data, as production runs before SURV-01."""
+    return lru_cache(maxsize=None)(_run_case_with_approved_survivor_deposits)
+
+
+def _run_case_with_approved_survivor_deposits(name):
+    with legacy_survivor_couple_deposits():
+        return run_case(name)
+
+
+@pytest.fixture(scope="module")
+def production_results():
+    """Production behavior, including SURV-01."""
     return lru_cache(maxsize=None)(run_case)
 
 
 def _run_case_with_full_social_security_inclusion(name):
-    with legacy_full_social_security_inclusion(), legacy_percentage_inflation_withdrawal_base():
+    with legacy_full_social_security_inclusion(), legacy_percentage_inflation_withdrawal_base(), \
+            legacy_survivor_couple_deposits():
         return run_case(name)
 
 
@@ -203,13 +222,14 @@ def full_inclusion_data_results():
 
 
 def _run_case_with_approved_withdrawal_base(name):
-    with legacy_percentage_inflation_withdrawal_base():
+    with legacy_percentage_inflation_withdrawal_base(), legacy_survivor_couple_deposits():
         return run_case(name)
 
 
 @pytest.fixture(scope="module")
 def approved_withdrawal_base_results():
-    """Production behavior except CF-02: bundled data and provisional-income taxation with the approved withdrawal base."""
+    """Production behavior except CF-02 and SURV-01: bundled data and provisional-income taxation with the approved
+    withdrawal base and survivor deposits."""
     return lru_cache(maxsize=None)(_run_case_with_approved_withdrawal_base)
 
 
@@ -222,7 +242,8 @@ def _run_case_with_approved_rmd_start_age(name):
         return APPROVED_REFERENCE_RMD_START_AGE
 
     with patch.object(run_sim_core, "determine_rmd_start_age", approved_start_age), legacy_2026_financial_data(), \
-            legacy_full_social_security_inclusion(), legacy_percentage_inflation_withdrawal_base():
+            legacy_full_social_security_inclusion(), legacy_percentage_inflation_withdrawal_base(), \
+            legacy_survivor_couple_deposits():
         result = run_case(name)
     assert calls, f"{name}: the core no longer determines RMD starting ages through run_sim_core"
     return result
@@ -561,10 +582,10 @@ def test_2027_financial_data_changes_taxes_and_irmaa_but_not_independent_results
 
 @pytest.mark.parametrize("name,discount", [("s2_married_nominal", 1.0), ("s2_married_raw", 1.0),
     ("s2_married_real", 1.025), ("s4_correlated", 1.0), ("s4_uncorrelated", 1.0)])
-def test_first_simulated_year_irmaa_uses_published_2027_surcharges(name, discount, current_data_results):
+def test_first_simulated_year_irmaa_uses_published_2027_surcharges(name, discount, production_results):
     """Calendar year 2027 is the dataset base year: back-projection to the 2026 start and one year of 2.5% inflation
     cancel, so the modeled surcharge is the published 2027 amount."""
-    current, inputs = current_data_results(name)
+    current, inputs = production_results(name)
     assert inputs["sim_config"]["start_year"] == 2026
     assert inputs["sim_config"]["historical_magi"]["two_years_prior"] == 300_000
     assert np.all(current["year"][:, 1] == 2027)
@@ -616,12 +637,12 @@ def test_provisional_income_taxation_changes_only_tax_dependent_results_after_be
         np.testing.assert_allclose(taxable_ss, expected, rtol=0, atol=1e-6, err_msg=name)
 
 
-def test_reference_cases_exercise_social_security_inclusion_zones_for_both_filing_statuses(current_data_results):
+def test_reference_cases_exercise_social_security_inclusion_zones_for_both_filing_statuses(production_results):
     # No reference case reaches maximum inclusion for a single filer; test_taxFedEngine.py and
     # test_social_security_taxation.py cover that zone.
     zones = set()
     for name in CASES:
-        current = current_data_results(name)[0]
+        current = production_results(name)[0]
         gross_ss = current["breakdown_by_class"]["ss"]
         taxable_ss = current["taxable_social_security"]
         single = current["filing_status_single"]
@@ -634,3 +655,82 @@ def test_reference_cases_exercise_social_security_inclusion_zones_for_both_filin
             if np.any(receiving & mask & np.isclose(taxable_ss, 0.85 * gross_ss, rtol=0, atol=1e-6)):
                 zones.add((status, "maximum"))
     assert zones == {("single", "none"), ("single", "partial"), ("joint", "none"), ("joint", "partial"), ("joint", "maximum")}
+
+
+# SURV-01 changes only couples in expense mode with a surplus after the first death. In s4-s6 the You dies at 72 (2030,
+# year 4) while expense mode continues; every other case is single, uses withdrawal mode after the death, or has no death.
+SURV01_AFFECTED_CASES = ("s4_correlated", "s4_uncorrelated", "s5_historical_nominal", "s5_historical_real",
+    "s6_baseline", "s6_modified")
+
+
+def _run_case_recording_deceased_portfolios(name, approved):
+    """Run a case and record the deceased spouse's portfolio value after every couple expense year following a death."""
+    deceased = []
+    stack = ExitStack()
+    if approved:
+        stack.enter_context(legacy_survivor_couple_deposits())
+    with stack:
+        inner = run_sim_core.simulate_expense_year
+
+        def record(h_port, w_port, *args):
+            inner(h_port, w_port, *args)
+            second_person_enabled, husband_alive, wife_alive = args[9], args[10], args[11]
+            if second_person_enabled and husband_alive != wife_alive:
+                if husband_alive:
+                    deceased.append(w_port.total_value)
+                else:
+                    deceased.append(h_port.total_value)
+
+        with patch.object(run_sim_core, "simulate_expense_year", record):
+            core = run_case(name)[0]
+    return core, deceased
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_surv01_deposits_only_into_the_survivors_portfolio_and_changes_only_later_results(name, manifest,
+                                                                                         production_results,
+                                                                                         current_data_results):
+    """Verify SURV-01 against the pinned approved deposits, without regenerating references."""
+    current, current_inputs = production_results(name)
+    approved, approved_inputs = current_data_results(name)
+    assert current_inputs == approved_inputs, name
+    start_year = manifest["cases"][name]["start_year"]
+    assert activation_checks(name, current) == activation_checks(name, approved), name
+    # Mortality, scheduled income, contributions and expenses never depend on where a surplus is deposited.
+    for field in FINANCIAL_DATA_INDEPENDENT_FIELDS:
+        np.testing.assert_array_equal(_field(current, field), _field(approved, field), err_msg=f"{name}.{field}", strict=True)
+
+    corrected, corrected_deceased = _run_case_recording_deceased_portfolios(name, False)
+    legacy, legacy_deceased = _run_case_recording_deceased_portfolios(name, True)
+    np.testing.assert_array_equal(corrected["total_assets"], current["total_assets"], strict=True)
+    np.testing.assert_array_equal(legacy["total_assets"], approved["total_assets"], strict=True)
+    # The correction: the deceased spouse's emptied portfolio is never refilled.
+    for value in corrected_deceased:
+        assert value == 0.0, name
+
+    if name not in SURV01_AFFECTED_CASES:
+        for value in legacy_deceased:
+            assert value == 0.0, name
+        compare_core(current, approved, case=name, start_year=start_year)
+        return
+
+    # The approved outputs refilled the deceased spouse's portfolio, and this is the only cause of every difference.
+    assert any(value > 0.0 for value in legacy_deceased), name
+    both_alive = current["husband_alive"].astype(bool) & current["wife_alive"].astype(bool)
+    assert np.all(both_alive[:, 0]) and not np.all(both_alive)
+    first = int(np.argmax(np.any(~both_alive, axis=0)))
+    assert first == 4 and np.all(current["year"][:, first] == 2030)
+    compare_core(_year_columns_before(current, first), _year_columns_before(approved, first), case=name, start_year=start_year)
+    # In the first death year income, taxes and the household surplus are unchanged; only its destination differs.
+    for key in ("gross_income", "magi", "taxes", "funding_gap"):
+        np.testing.assert_array_equal(current[key][:, first], approved[key][:, first], err_msg=f"{name}.{key}", strict=True)
+    current_net = current["net_income_husband"][:, first] + current["net_income_wife"][:, first]
+    approved_net = approved["net_income_husband"][:, first] + approved["net_income_wife"][:, first]
+    np.testing.assert_array_equal(current_net, approved_net, err_msg=f"{name}.net_income", strict=True)
+    # The approved policy held the deceased half as cash in the emptied portfolio; the survivor's portfolio holds its
+    # own allocation, so the year-end taxable-account composition differs from the first death year onward.
+    composition_changed = False
+    for key in ("post_tax_equity", "post_tax_bonds", "post_tax_cash"):
+        if np.any(current[key][:, first] != approved[key][:, first]):
+            composition_changed = True
+    assert composition_changed, name

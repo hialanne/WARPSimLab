@@ -391,7 +391,18 @@ def simulate_expense_year(
     if state_income is not None:
         state_draw = StateTaxDraw()
 
+    # The household remains configured as a couple after the first death.
+    # Only the survivor can receive deposits. Keep the existing draw policy.
+    survivor_port = None
     if second_person_enabled:
+        if not husband_alive:
+            survivor_port = w_port
+        elif not wife_alive:
+            survivor_port = h_port
+
+    if survivor_port is not None and net_cash > 0.0:
+        net_cash_result = portfolioEngine.apply_net_income_single(survivor_port, net_cash)
+    elif second_person_enabled:
         net_cash_result = portfolioEngine.apply_net_income_couple(h_port, w_port, net_cash, state_draw)
     else:
         net_cash_result = portfolioEngine.apply_net_income_single(h_port, net_cash, state_draw)
@@ -569,7 +580,9 @@ def simulate_expense_year(
         # using the existing household deposit policy.
 
         if residual < -1e-6:
-            if second_person_enabled:
+            if survivor_port is not None:
+                portfolioEngine.apply_net_income_single(survivor_port, -residual)
+            elif second_person_enabled:
                 portfolioEngine.apply_net_income_couple(h_port, w_port, -residual)
             else:
                 portfolioEngine.apply_net_income_single(h_port, -residual)

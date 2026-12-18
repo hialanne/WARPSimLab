@@ -411,6 +411,72 @@ def test_expense_year_reconciles_tax_with_the_actual_closure_withdrawal_and_retu
     assert result.cash_flow_shortfall == pytest.approx(36_200.0)
 
 
+def _run_couple_expense_year(mod, h_port, w_port, husband_alive, wife_alive):
+    result = YearResult()
+    mod.simulate_expense_year(h_port, w_port, SimpleNamespace(), SimpleNamespace(), SimpleNamespace(),
+                              _sim_data(_config(), PathContext()), 1,
+                              {"year": 1, "filing_status_single": False, "payroll_tax_result": None}, 61, 61,
+                              {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0}, True, husband_alive, wife_alive, 1.0,
+                              _zero_irmaa(), result)
+    return result
+
+
+def _record_deposits(monkeypatch, mod, couple=True):
+    """Replace the single deposit policy, and optionally the couple policy, with recorders returning no draw."""
+    calls = []
+    zero_draw = {"post_tax_used": 0.0, "pre_tax_used": 0.0, "roth_used": 0.0, "hsa_used": 0.0,
+                 "real_estate_used": 0.0, "uncovered": 0.0}
+
+    def single(port, net_cash, state_draw=None):
+        calls.append(("single", port, net_cash))
+        return dict(zero_draw)
+
+    def couple_policy(h_port, w_port, net_cash, state_draw=None):
+        calls.append(("couple", None, net_cash))
+        return dict(zero_draw)
+
+    monkeypatch.setattr(mod.portfolioEngine, "apply_net_income_single", single)
+    if couple:
+        monkeypatch.setattr(mod.portfolioEngine, "apply_net_income_couple", couple_policy)
+    return calls
+
+
+@pytest.mark.parametrize("husband_alive, wife_alive, survivor", [(True, True, None), (False, True, "wife"),
+                                                                 (True, False, "husband")])
+def test_expense_year_deposits_a_couple_surplus_only_into_a_survivors_portfolio(mod, monkeypatch, husband_alive,
+                                                                                wife_alive, survivor):
+    # SURV-01: 100 of income less 50 of spending and 10 of tax leaves a 40 surplus. While both spouses live the
+    # couple policy splits it; after the first death only the survivor's portfolio receives it.
+    _patch_common(monkeypatch, mod)
+    calls = _record_deposits(monkeypatch, mod)
+    h_port, w_port = _funding_portfolio(), _funding_portfolio()
+    _run_couple_expense_year(mod, h_port, w_port, husband_alive, wife_alive)
+    if survivor is None:
+        assert calls == [("couple", None, 40.0)]
+    elif survivor == "wife":
+        assert calls == [("single", w_port, 40.0)]
+    else:
+        assert calls == [("single", h_port, 40.0)]
+
+
+def test_expense_year_returns_excess_tax_funding_cash_only_to_the_survivor(mod, monkeypatch):
+    # As in the reconciliation test, the closure overdraws by 50. Draws keep the couple policy after the first
+    # death; the excess returns only to the surviving wife's portfolio.
+    _patch_common(monkeypatch, mod)
+    tax_calls, net_cash_calls = _patch_closure(monkeypatch, mod, pre_available=75_000.0, second_person_enabled=True,
+                                               closure_draw=lambda amount: {"post_tax_used": 250.0,
+                                                                            "pre_tax_used": amount - 250.0})
+    calls = _record_deposits(monkeypatch, mod, couple=False)
+    h_port, w_port = _funding_portfolio(pre=75_000.0), _funding_portfolio()
+    result = _run_couple_expense_year(mod, h_port, w_port, False, True)
+    assert net_cash_calls[1:] == pytest.approx([-6_250.0])
+    assert len(calls) == 1
+    assert calls[0][1] is w_port
+    assert calls[0][2] == pytest.approx(50.0)
+    assert result.final_tax_delta_deducted == pytest.approx(6_200.0)
+    assert result.cash_flow_shortfall == pytest.approx(36_200.0)
+
+
 def _spy_social_security_inputs(monkeypatch, mod):
     """Wrap the patched tax split to record the benefit inputs of every evaluation, core and solver alike."""
     patched = mod.taxEngine.calculate_total_income_tax_split
