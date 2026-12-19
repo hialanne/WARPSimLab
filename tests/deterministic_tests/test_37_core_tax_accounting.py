@@ -219,13 +219,15 @@ def test_flat_state_tax_is_calculated_on_income(
         calculate_income_taxes=False,
         calculate_payroll_taxes=False,
         calculate_state_taxes=True,
-        state_of_residence="CO",
+        state_of_residence="IN",
     )
 
-    expected_state_tax = 100_000.0 * 0.044
+    # R6 Indiana is flat: 2.9% of federal AGI after the 1,000 Single exemption (anchor 1 for a 2026 start without
+    # inflation). Colorado, flat 4.4% under schema 1, is graduated under R6.
+    expected_state_tax = (100_000.0 - 1_000.0) * 0.029
     expected_net_income = 100_000.0 - expected_state_tax
 
-    assert expected_state_tax == pytest.approx(4_400.0)
+    assert expected_state_tax == pytest.approx(2_871.0)
 
     assert results["federal_ordinary_tax"][0, 1] == (
         pytest.approx(0.0)

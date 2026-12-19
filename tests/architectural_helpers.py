@@ -231,3 +231,21 @@ def core_row(core, index):
     return {key: core_row(value, index) if isinstance(value, dict)
             else value[index:index + 1] if isinstance(value, np.ndarray) else value
             for key, value in core.items()}
+
+
+def household_schedule_row(h_age=50, w_age=0, *, single=True, husband_alive=True, wife_alive=None,
+                           husband_death_event=False, wife_death_event=False, age_65_count=0):
+    """One row of the core household schedule, as simulate_yearly_portfolios passes it to the tax year cache.
+
+    The tuple follows _build_household_schedule: ages, mortality state, death events (None in year 0), filing,
+    expense mode, lookback filing and the federal senior count. A Single row has no living spouse by default.
+    """
+    if wife_alive is None:
+        wife_alive = not single
+    events = None
+    if husband_death_event or wife_death_event:
+        events = dict(husband_death_event=husband_death_event, wife_death_event=wife_death_event)
+    members = int(husband_alive) + int(wife_alive)
+    mortality = dict(husband_alive=husband_alive, wife_alive=wife_alive, household_members_alive=members,
+                     survivor_state=members == 1 and w_age > 0, survivor_expense_factor=1.0)
+    return (h_age, w_age, mortality, events, single, False, single, age_65_count)

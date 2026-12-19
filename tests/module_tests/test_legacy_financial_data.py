@@ -3,7 +3,8 @@ that consume them.
 
 A successful patch only proves that an attribute was replaced. These tests verify the pinned values through the prepared
 tax year cache, the combined tax and payroll calculations the core calls, the QCD limit, the IRMAA tiers and
-surcharges and the core's retirement withdrawals, and that the bundled 2027 data and CF-02 are restored afterwards.
+surcharges, the core's retirement withdrawals and the core's state tax, and that the bundled 2027 data, CF-02 and the
+C1 state engine are restored afterwards.
 """
 
 from types import SimpleNamespace
@@ -14,10 +15,14 @@ import pytest
 from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.sim.simulation import run_pipeline
 
-from src.warpsimlab.sim.engines import expenseEngine, medicareEngine, monteCarloEngine, taxEngine, withdrawalEngine
+from src.warpsimlab.sim.engines import (
+    expenseEngine, medicareEngine, monteCarloEngine, taxEngine, taxStateEngine, withdrawalEngine,
+)
 from src.warpsimlab.sim.simulationObject import PathContext, RunContext
-from tests.architectural_helpers import make_market_period_selection, make_person, make_portfolio, make_simulation
-from tests.legacy_financial_data import legacy_2026_financial_data, legacy_percentage_inflation_withdrawal_base
+from tests.architectural_helpers import household_schedule_row, make_market_period_selection, make_person, make_portfolio, make_simulation
+from tests.legacy_financial_data import (
+    legacy_2026_financial_data, legacy_percentage_inflation_withdrawal_base, legacy_schema1_state_tax,
+)
 
 
 def make_config(**overrides):
@@ -38,7 +43,8 @@ def prepared_run(config):
 def tax_year_cache(config):
     run_context, path_context = prepared_run(config)
     taxEngine.initialize_tax_engine_for_simulation(config, run_context=run_context, path_context=path_context)
-    return run_context, taxEngine.prepare_tax_year_cache(0, config, run_context=run_context, path_context=path_context)
+    row = household_schedule_row(60)
+    return run_context, taxEngine.prepare_tax_year_cache(0, config, row, run_context=run_context, path_context=path_context)
 
 
 def test_pin_reaches_the_federal_year_cache_and_the_tax_calculations_called_by_the_core():
@@ -74,7 +80,8 @@ def test_pin_removes_the_later_age_65_deduction_from_the_year_cache(filing_statu
         run_context, path_context = prepared_run(config)
         taxEngine.initialize_tax_engine_for_simulation(config, run_context=run_context, path_context=path_context)
         single = filing_status == "Single"
-        cache = taxEngine.prepare_tax_year_cache(0, config, single, run_context=run_context, path_context=path_context, age_65_count=eligible)
+        row = household_schedule_row(70, 0 if single else 70, single=single, age_65_count=eligible)
+        cache = taxEngine.prepare_tax_year_cache(0, config, row, run_context=run_context, path_context=path_context)
         return cache["ordinary_standard_deduction"]
 
     with legacy_2026_financial_data():
@@ -141,3 +148,29 @@ def test_withdrawal_base_pin_reaches_the_core_retirement_withdrawals(mode, legac
         np.testing.assert_allclose(withdrawals(), [0, 0, 0] + legacy, rtol=1e-12, atol=1e-9)
     np.testing.assert_allclose(withdrawals(), [0, 0, 0] + current, rtol=1e-12, atol=1e-9)
     assert withdrawalEngine.calculate_retirement_withdrawal.__module__ == withdrawalEngine.__name__
+
+
+def test_schema1_state_pin_reaches_the_core_state_tax_and_c1_is_restored_afterwards():
+    # Wages and qualified dividends in Colorado. Schema 1 taxed both at a flat, unscaled 4.4%; R6 Colorado starts
+    # from federal taxable income, so its liability differs.
+    config = make_simulation(years_to_simulate=2, calculate_state_taxes=True, state_of_residence="CO",
+                             post_tax_equity_dividend_yield=0.02, market_period_selection=make_market_period_selection(
+                                 equities=2.0, inflation=3.0))
+
+    def state_core():
+        return run_pipeline(make_portfolio(equity_post=500_000), make_portfolio(), make_person(age=60, income=80_000),
+                            make_person(), DynamicExpenses(), config, force_num_sims=1)["core"]
+
+    with legacy_schema1_state_tax():
+        legacy = state_core()
+    current = state_core()
+    # Wages inflate 3% from the start year and the reinvested surplus raises the second year's dividends; the pinned
+    # rate applies to whatever is paid.
+    wages = np.array([80_000.0 * 1.03, 80_000.0 * 1.03 ** 2])
+    np.testing.assert_allclose(legacy["breakdown_by_class"]["work"][0, 1:], wages, rtol=0, atol=1e-6)
+    dividends = legacy["qualified_equity_distributions"][0, 1:]
+    assert dividends[0] == pytest.approx(10_000.0, rel=0, abs=1e-6)
+    np.testing.assert_allclose(legacy["state_income_tax"][0, 1:], (wages + dividends) * 0.044, rtol=0, atol=1e-6)
+    current_dividends = current["qualified_equity_distributions"][0, 1:]
+    assert np.all(np.abs(current["state_income_tax"][0, 1:] - (wages + current_dividends) * 0.044) > 1.0)
+    assert taxStateEngine.calculate_state_income_tax_v2.__module__ == taxStateEngine.__name__

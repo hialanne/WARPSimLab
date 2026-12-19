@@ -12,7 +12,7 @@ from src.warpsimlab.sim.engines import diagnosticEngine, expenseEngine, incomeEn
 from src.warpsimlab.sim.engines import monteCarloEngine, rothEngine, taxEngine, withdrawalEngine
 from src.warpsimlab.sim.simulation import run_pipeline
 from src.warpsimlab.sim.simulationObject import PathContext, RunContext, SimData, SimulationConfig
-from tests.architectural_helpers import assert_tree_equal, make_execution_case, prepare_run_context
+from tests.architectural_helpers import assert_tree_equal, household_schedule_row, make_execution_case, prepare_run_context
 
 
 def config_case(**overrides):
@@ -136,17 +136,19 @@ def test_tax_year_cache_keeps_both_filing_statuses_and_reuses_entries():
     taxEngine.prepare_tax_run_context(config, run)
     for path in (first, second):
         taxEngine.initialize_tax_engine_for_simulation(config, run_context=run, path_context=path)
-    joint = taxEngine.prepare_tax_year_cache(1, config, False, run_context=run, path_context=first)
-    single = taxEngine.prepare_tax_year_cache(1, config, True, run_context=run, path_context=first)
+    joint_row = household_schedule_row(51, 51, single=False)
+    single_row = household_schedule_row(51, 51, single=True, wife_alive=False)
+    joint = taxEngine.prepare_tax_year_cache(1, config, joint_row, run_context=run, path_context=first)
+    single = taxEngine.prepare_tax_year_cache(1, config, single_row, run_context=run, path_context=first)
     assert first.tax_year_cache[1] == {"Other": joint, "Single": single}
     assert joint is not single
     assert joint["ordinary_standard_deduction"] != single["ordinary_standard_deduction"]
-    assert taxEngine.prepare_tax_year_cache(1, config, False, run_context=run, path_context=first) is joint
-    assert taxEngine.prepare_tax_year_cache(1, config, True, run_context=run, path_context=first) is single
+    assert taxEngine.prepare_tax_year_cache(1, config, joint_row, run_context=run, path_context=first) is joint
+    assert taxEngine.prepare_tax_year_cache(1, config, single_row, run_context=run, path_context=first) is single
     # 4.7.0: constant-inflation paths share the run-wide cache, so the second path reuses both entries.
     assert second.tax_year_cache is first.tax_year_cache is run.constant_tax_year_cache
-    assert taxEngine.prepare_tax_year_cache(1, config, False, run_context=run, path_context=second) is joint
-    assert taxEngine.prepare_tax_year_cache(1, config, True, run_context=run, path_context=second) is single
+    assert taxEngine.prepare_tax_year_cache(1, config, joint_row, run_context=run, path_context=second) is joint
+    assert taxEngine.prepare_tax_year_cache(1, config, single_row, run_context=run, path_context=second) is single
 
 
 def test_retirement_base_is_captured_on_first_withdrawal_for_each_path(monkeypatch):

@@ -671,6 +671,49 @@ def test_portfolio_settings_round_trip_through_save_and_load(tmp_path, monkeypat
     assert _portfolio_settings(loaded) == PORTFOLIO_SETTINGS
 
 
+@pytest.mark.parametrize("code", ["", "DC", "NH", "OH", "OK", "WI"])
+def test_state_of_residence_round_trips_through_saved_scenarios_and_selects_r6_rules(code, tmp_path, monkeypatch,
+                                                                                     scenario_builders):
+    # C1: every saved code, blank included, reloads unchanged and remains one the R6 engine accepts.
+    from src.warpsimlab.gui import gui_io as mod
+    from src.warpsimlab.sim.engines.taxStateEngine import select_state_tax_v2
+    from src.warpsimlab.sim.validation.simulationValidation import US_STATE_CODES
+    from src.warpsimlab.utils.io_utils import load_state_tax_data
+
+    gui = _make_dummy_gui(tmp_path)
+    gui.simulation_controls["state_of_residence"] = code
+    path = tmp_path / "state.json"
+    errors = []
+    monkeypatch.setattr(mod.filedialog, "asksaveasfilename", lambda **kwargs: str(path))
+    monkeypatch.setattr(mod.messagebox, "showinfo", lambda *args, **kwargs: None)
+    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: errors.append(args))
+    gui.save_values_to_json()
+    assert json.loads(path.read_text())["STATE_OF_RESIDENCE"] == code
+
+    loaded = _make_dummy_gui(tmp_path)
+    loaded.expensesDict = scenario_builders.DynamicExpenses()
+    loaded._sync_tax_status_from_second_person = Mock()
+    loaded._load_from_json(path, remember_directory=False)
+    assert errors == []
+    assert loaded.simulation_controls["state_of_residence"] == code
+    assert code in US_STATE_CODES
+    # Blank and New Hampshire (no 2027 income tax) select no state schedule; the others select their R6 rules.
+    if code in ("", "NH"):
+        assert code == "" or select_state_tax_v2(load_state_tax_data(), code) is None
+    else:
+        assert select_state_tax_v2(load_state_tax_data(), code).state == code
+
+
+def test_example_financial_files_name_supported_r6_states():
+    from src.warpsimlab.sim.engines.taxStateEngine import select_state_tax_v2
+    from src.warpsimlab.utils.io_utils import load_state_tax_data
+
+    for example_file in _example_files():
+        code = json.loads(example_file.read_text(encoding="utf-8")).get("STATE_OF_RESIDENCE", "")
+        if code:
+            assert select_state_tax_v2(load_state_tax_data(), code).state == code, example_file.name
+
+
 def test_older_file_without_portfolio_settings_receives_application_defaults(tmp_path, monkeypatch, scenario_builders):
     from src.warpsimlab.gui import gui_io as mod
 

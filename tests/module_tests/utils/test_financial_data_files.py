@@ -10,11 +10,13 @@ import json
 import re
 from math import inf
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from src.warpsimlab.sim.engines import medicareEngine, taxEngine, taxFedEngine, taxStateEngine, withdrawalEngine
 from src.warpsimlab.sim.simulation import run_pipeline
+from src.warpsimlab.sim.simulationObject import RunContext
 from src.warpsimlab.utils import io_utils
 from tests.architectural_helpers import make_execution_case
 
@@ -57,7 +59,7 @@ def assert_marginal_brackets(brackets, label):
 # Federal dataset 1.2 (schema 2) added the Social Security benefit taxation section; 1.3 added the additional
 # standard deduction for age 65 or older.
 @pytest.mark.parametrize("filename,schema_version,dataset_version,tax_year", [
-    ("us_federal_tax.json", 2, "1.3", 2027), ("us_medicare.json", 1, "1.1", 2027), ("us_state_tax.json", 1, "1.0", None)])
+    ("us_federal_tax.json", 2, "1.3", 2027), ("us_medicare.json", 1, "1.1", 2027)])
 def test_dataset_metadata_versions_and_base_years(filename, schema_version, dataset_version, tax_year):
     metadata = read_raw(filename)["metadata"]
     assert METADATA_KEYS <= metadata.keys(), sorted(METADATA_KEYS - metadata.keys())
@@ -137,25 +139,70 @@ def test_joint_federal_amounts_keep_statutory_relationship_to_single_amounts():
     assert qualified["Other"]["brackets"][0][0] == 2 * qualified["Single"]["brackets"][0][0]
 
 
-def test_state_dataset_rule_types_and_bracket_structure():
+def test_state_dataset_schema_2_metadata_and_source_registry():
+    # C1 promoted the frozen R6 candidate with production purpose; its own metadata replaces the schema 1 keys.
+    metadata = read_raw("us_state_tax.json")["metadata"]
+    assert (metadata["schema_version"], metadata["dataset_version"], metadata["tax_year"]) == (2, "research-R6", 2027)
+    assert metadata["purpose"] == "production" and not metadata.get("fixtures_only")
+    assert metadata["filing_status"] == {"Single": "Single", "Other": "Married filing jointly"}
+    assert metadata["units"] == {"money": "USD", "rate": "decimal", "age": "years"}
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", metadata["last_updated"])
+    for source_id, url in metadata["sources"].items():
+        assert url.startswith("https://"), source_id
+    for state, rule in read_raw("us_state_tax.json")["state_tax_rules"].items():
+        for source_id in rule.get("sources", ()):
+            assert source_id in metadata["sources"], (state, source_id)
+
+
+def _assert_state_schedule(brackets, label):
+    """Strictly increasing finite inclusive bounds, then null; decimal rates; optional nonnegative entry charge."""
+    assert len(brackets) >= 2, label
+    previous_upper = 0.0
+    for index, bracket in enumerate(brackets):
+        assert len(bracket) in (2, 3), label
+        upper, rate = bracket[:2]
+        assert isinstance(rate, (int, float)) and 0.0 <= rate < 1.0, f"{label}[{index}] rate {rate}"
+        if len(bracket) == 3:
+            assert bracket[2] >= 0.0, f"{label}[{index}] entry charge"
+        if index == len(brackets) - 1:
+            assert upper is None, f"{label}: last bracket must be unbounded"
+        else:
+            assert isinstance(upper, (int, float)) and upper > previous_upper, f"{label}[{index}] threshold {upper}"
+            previous_upper = upper
+
+
+def test_state_dataset_rule_types_status_and_schedule_structure():
     rules = read_raw("us_state_tax.json")["state_tax_rules"]
+    statuses = {}
     for state, rule in rules.items():
         assert re.fullmatch(r"[A-Z]{2}", state), state
-        assert rule["type"] in {"none", "flat", "progressive"}, state
-        if rule["type"] == "none":
-            assert set(rule) == {"type"}, state
-        elif rule["type"] == "flat":
-            assert set(rule) == {"type", "rate"}, state
-            assert 0.0 < rule["rate"] < 1.0, state
+        statuses[rule["status"]] = statuses.get(rule["status"], 0) + 1
+        schedule = rule["tax_schedule"]
+        assert schedule["type"] in {"none", "flat", "progressive"}, state
+        if schedule["type"] == "none":
+            assert set(rule) <= {"status", "sources", "notes", "tax_schedule"}, state
+            continue
+        assert rule["income_base"] in {"federal_agi", "independent"}, state
+        assert "social_security" in rule, state
+        if schedule["type"] == "flat":
+            assert set(schedule) == {"type", "rate"} and 0.0 < schedule["rate"] < 1.0, state
         else:
-            assert set(rule) == {"type", "brackets"}, state
-            assert set(rule["brackets"]) == FILING_STATUSES, state
-            for status, brackets in rule["brackets"].items():
-                assert_marginal_brackets(brackets, f"{state}.{status}")
+            assert set(schedule) == {"type", "brackets"}, state
+            assert set(schedule["brackets"]) == FILING_STATUSES, state
+            for status, brackets in schedule["brackets"].items():
+                _assert_state_schedule(brackets, f"{state}.{status}")
+    # R6 retains 7 verified, 27 provisional and 17 estimated jurisdictions; none is unresolved.
+    assert statuses == {"verified": 7, "provisional": 27, "estimated": 17}
+    # Ohio and Arkansas charge once on entry above the previous bound.
+    entry_charges = set()
+    for state, rule in rules.items():
+        for brackets in rule["tax_schedule"].get("brackets", {}).values():
+            for bracket in brackets:
+                if len(bracket) == 3:
+                    entry_charges.add(state)
+    assert entry_charges == {"AR", "OH"}
 
 
-@pytest.mark.xfail(strict=True, reason="Known limitation deferred to Block C: OH, OK and NH are absent from the "
-                                       "legacy state dataset. Update this test when Block C adds them.")
 def test_state_dataset_covers_every_state_and_district_of_columbia():
     jurisdictions = set("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM "
                         "NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY".split())
@@ -225,14 +272,13 @@ def test_loaders_convert_unbounded_null_thresholds_to_infinity_and_preserve_valu
     assert federal["qcd"] == raw_federal["qcd"]
     assert federal["metadata"] == raw_federal["metadata"]
 
-    state_rules = io_utils.load_state_tax_data()["state_tax_rules"]
+    # Schema 2 state data loads unconverted; null bounds become infinity only in yearly preparation.
+    assert io_utils.load_state_tax_data() == read_raw("us_state_tax.json")
     for state, rule in read_raw("us_state_tax.json")["state_tax_rules"].items():
-        if rule["type"] != "progressive":
-            assert state_rules[state] == rule, state
-            continue
-        for status, brackets in rule["brackets"].items():
-            assert state_rules[state]["brackets"][status][-1] == (inf, brackets[-1][1]), state
-            assert len(state_rules[state]["brackets"][status]) == len(brackets), state
+        for status, brackets in rule["tax_schedule"].get("brackets", {}).items():
+            prepared = io_utils.state_tax_parameters(rule, status, 1.0)
+            assert prepared["tax_schedule"]["brackets"][-1][:2] == (inf, brackets[-1][1]), state
+            assert len(prepared["tax_schedule"]["brackets"]) == len(brackets), state
 
     raw_medicare = read_raw("us_medicare.json")
     medicare = io_utils.load_medicare_data()
@@ -247,8 +293,6 @@ def test_loader_conversion_applies_only_to_null_upper_thresholds(monkeypatch):
         "us_federal_tax.json": {"metadata": {"tax_year": 2099}, "payroll": {"x": None}, "qcd": {"annual_limit": 1.0},
                                 "ordinary_income": {"Single": {"standard_deduction": 5, "brackets": [[10, 0.1], [None, 0.2]]}},
                                 "qualified_dividends_ltcg": {"Single": {"brackets": [[7, 0.0], [None, 0.15]]}}},
-        "us_state_tax.json": {"state_tax_rules": {"ZZ": {"type": "flat", "rate": 0.01},
-                                                  "YY": {"type": "progressive", "brackets": {"Single": [[3, 0.01], [None, 0.02]]}}}},
         "us_medicare.json": {"irmaa_thresholds": {"Single": [1, 2]}, "part_b_irmaa_multipliers": [0, 1],
                              "part_d_irmaa_monthly": [0, 2]},
     }
@@ -258,9 +302,6 @@ def test_loader_conversion_applies_only_to_null_upper_thresholds(monkeypatch):
     assert federal["ordinary_income"]["Single"]["brackets"] == ((10, 0.1), (inf, 0.2))
     assert federal["qualified_dividends_ltcg"]["Single"]["brackets"] == ((7, 0.0), (inf, 0.15))
     assert federal["payroll"] == {"x": None}
-    state = io_utils.load_state_tax_data.__wrapped__()["state_tax_rules"]
-    assert state["ZZ"] == {"type": "flat", "rate": 0.01}
-    assert state["YY"]["brackets"]["Single"] == [(3, 0.01), (inf, 0.02)]
     medicare = io_utils.load_medicare_data.__wrapped__()
     assert medicare["irmaa_thresholds"]["Single"] == (1, 2)
     assert medicare["part_b_irmaa_multipliers"] == (0, 1)
@@ -285,7 +326,9 @@ def test_engines_share_the_cached_datasets():
     assert taxFedEngine._federal_tax_data is federal
     assert withdrawalEngine._federal_tax_data is federal
     assert medicareEngine._medicare_data is io_utils.load_medicare_data()
-    assert taxStateEngine.STATE_TAX_RULES is io_utils.load_state_tax_data()["state_tax_rules"]
+    run_context = RunContext()
+    taxStateEngine.prepare_state_tax_run_context(SimpleNamespace(calculate_state_taxes=True, state_of_residence="OH"), run_context)
+    assert run_context.state_tax_selection.rules is io_utils.load_state_tax_data()["state_tax_rules"]["OH"]
 
 
 # Federal and state tax parameters, each owned by exactly one tax module.
@@ -338,14 +381,20 @@ def test_engine_parameters_match_the_raw_datasets():
         assert list(taxFedEngine.FEDERAL_ORDINARY_TAX_TABLES[status][1]) == raw_brackets(federal["ordinary_income"][status]["brackets"])
         assert list(taxFedEngine.FEDERAL_QUALIFIED_DIVIDEND_TAX_TABLES[status][1]) == raw_brackets(federal["qualified_dividends_ltcg"][status]["brackets"])
     state = read_raw("us_state_tax.json")["state_tax_rules"]
-    assert taxStateEngine.STATE_TAX_RULES.keys() == state.keys()
     for code, rules in state.items():
-        assert taxStateEngine.STATE_TAX_RULES[code]["type"] == rules["type"], code
-        if rules["type"] == "flat":
-            assert taxStateEngine.STATE_TAX_RULES[code]["rate"] == rules["rate"], code
-        if rules["type"] == "progressive":
-            for status in FILING_STATUSES:
-                assert taxStateEngine.STATE_TAX_RULES[code]["brackets"][status] == raw_brackets(rules["brackets"][status]), (code, status)
+        for status in FILING_STATUSES:
+            prepared = io_utils.state_tax_parameters(rules, status, 1.0)["tax_schedule"]
+            assert prepared["type"] == rules["tax_schedule"]["type"], code
+            if prepared["type"] == "flat":
+                assert prepared["rate"] == rules["tax_schedule"]["rate"], code
+            if prepared["type"] == "progressive":
+                expected = []
+                for row in rules["tax_schedule"]["brackets"][status]:
+                    upper = row[0]
+                    if upper is None:
+                        upper = inf
+                    expected.append((upper, *row[1:]))
+                assert list(prepared["brackets"]) == expected, (code, status)
     assert withdrawalEngine.QCD_ANNUAL_LIMIT == federal["qcd"]["annual_limit"]
     medicare = read_raw("us_medicare.json")
     assert medicareEngine.IRMAA_BASE_YEAR == medicare["metadata"]["tax_year"] == 2027

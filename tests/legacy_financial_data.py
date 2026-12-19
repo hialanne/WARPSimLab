@@ -8,12 +8,14 @@ deliberate 2027 data update (Block B). These values are historical test inputs, 
 
 Each parameter is pinned in the module that owns it and from which production reads it at call time: federal tax and
 payroll data in taxFedEngine (taxEngine reads them as taxFedEngine attributes), QCD data in withdrawalEngine and Medicare
-data in medicareEngine. State tax data was not changed by Block B and is not pinned. Pinning a copy held by another
+data in medicareEngine. State tax data was not changed by Block B; the C1 replacement of the schema 1 state rules is
+pinned separately (legacy_schema1_state_tax). Pinning a copy held by another
 module would succeed silently without reaching the calculation, so test_legacy_financial_data.py verifies the pin through
 the prepared year caches and calculations rather than through the patched attributes.
 
 The approved behavior pins that follow restore calculation rules changed after approval: full federal inclusion of
-Social Security benefits, the pre-CF-02 Percentage + Inflation withdrawal base and the pre-SURV-01 couple deposits.
+Social Security benefits, the pre-CF-02 Percentage + Inflation withdrawal base, the pre-SURV-01 couple deposits and
+the pre-C1 schema 1 state income tax.
 """
 
 from contextlib import ExitStack
@@ -21,7 +23,9 @@ from math import inf
 from unittest.mock import patch
 
 from src.warpsimlab.sim import run_sim_core
-from src.warpsimlab.sim.engines import medicareEngine, portfolioEngine, taxEngine, taxFedEngine, withdrawalEngine
+from src.warpsimlab.sim.engines import (
+    medicareEngine, portfolioEngine, taxEngine, taxFedEngine, taxStateEngine, withdrawalEngine,
+)
 
 
 LEGACY_TAX_BASE_YEAR = 2026
@@ -53,6 +57,10 @@ LEGACY_PART_D_IRMAA_MONTHLY = (0.0, 14.50, 37.50, 60.40, 83.30, 91.00)
 # Unchanged by Block B; pinned so the legacy context is complete.
 LEGACY_PART_B_IRMAA_MULTIPLIERS = (0.0, 0.4, 1.0, 1.6, 2.2, 2.4)
 LEGACY_IRMAA_TOP_THRESHOLD_FROZEN_THROUGH_YEAR = 2027
+
+# Schema 1 state data (us_state_tax.json before C1) for the only state the approved references use: Colorado taxed
+# nonnegative ordinary income plus qualified dividends at a flat, unscaled 4.4%.
+LEGACY_SCHEMA1_FLAT_STATE_RATES = {"CO": 0.044}
 
 
 def legacy_2026_financial_data():
@@ -143,4 +151,30 @@ def legacy_survivor_couple_deposits():
 
     stack = ExitStack()
     stack.enter_context(patch.object(run_sim_core, "simulate_expense_year", expense_year_with_approved_deposits))
+    return stack
+
+
+def legacy_schema1_state_tax():
+    """Context manager that restores the schema 1 state income tax in force when the numerical references were
+    approved.
+
+    C1 replaces the schema 1 rules with the R6 schema 2 dataset and engine. The combined tax engine calls
+    calculate_state_income_tax_v2 through the taxStateEngine module namespace, so the pin replaces it there. Run and
+    year preparation, owner detail and every federal, payroll and funding step stay in production; only the state
+    liability returns to the approved flat rate, which used no owner detail, benefits, exempt interest or scaling.
+    """
+    def approved_state_tax(ordinary_income, qualified_equity_distributions, year_cache, state_year, *,
+                           gross_social_security, tax_exempt_interest, state_income=None, trial_draw=None,
+                           breakdown=None):
+        tax = 0.0
+        if state_year is not None:
+            rate = LEGACY_SCHEMA1_FLAT_STATE_RATES[state_year.state]
+            tax = (max(0.0, ordinary_income) + max(0.0, qualified_equity_distributions)) * rate
+        if breakdown is not None:
+            breakdown.clear()
+            breakdown["state_tax"] = tax
+        return tax
+
+    stack = ExitStack()
+    stack.enter_context(patch.object(taxStateEngine, "calculate_state_income_tax_v2", approved_state_tax))
     return stack

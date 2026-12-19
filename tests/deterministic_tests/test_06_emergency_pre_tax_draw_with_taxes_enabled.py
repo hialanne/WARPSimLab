@@ -7,6 +7,7 @@ import pytest
 from types import SimpleNamespace
 
 from src.warpsimlab.sim.engines import monteCarloEngine
+from src.warpsimlab.sim import run_sim_core
 from src.warpsimlab.sim.run_sim_core import simulate_yearly_portfolios
 from tests.architectural_helpers import make_market_period_selection, make_simulation
 
@@ -140,7 +141,8 @@ def test_emergency_pre_tax_draw_with_taxes_enabled_nominal():
     # Run preparation supplies the constant inflation used by the tax anchor, as in the core.
     monteCarloEngine.prepare_market_path_sampling(cfg, run_context=run_context)
     taxEngine.initialize_tax_engine_for_simulation(cfg, run_context=run_context, path_context=path_context)
-    year_cache = taxEngine.prepare_tax_year_cache(0, cfg, run_context=run_context, path_context=path_context)
+    schedule_row = run_sim_core._build_household_schedule(cfg, husband, wife, cfg.years_to_simulate)[0]
+    year_cache = taxEngine.prepare_tax_year_cache(0, cfg, schedule_row, run_context=run_context, path_context=path_context)
 
     results = run_sim(cfg, husband, wife, expenses, husband_portfolio, wife_portfolio)
 

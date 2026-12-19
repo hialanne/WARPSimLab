@@ -49,7 +49,11 @@ def test_schema_and_required_inputs_match_approved_design(scenario_builders):
     # State tax A1: owner income detail is opt-in per run and disabled by default.
     assert "state_income_required" in run_fields
     assert RunContext().state_income_required is False
-    assert len(run_fields) == 36
+    # C1: one state_tax_selection replaces the three schema 1 fields.
+    assert "state_tax_selection" in run_fields
+    assert RunContext().state_tax_selection is None
+    assert not {"state_tax_enabled", "state_tax_type", "state_tax_rate"} & run_fields
+    assert len(run_fields) == 34
     path_fields = {f.name for f in fields(PathContext)}
     assert "roth_active_years" in path_fields
     # Per-path year caches, replaced by the shared run-wide caches on constant-inflation paths.

@@ -16,6 +16,12 @@ references used the full current portfolio percentage as the base, so they are c
 SURV-01 (state tax A3) deposits an expense-mode surplus after the first death only into the survivor's portfolio. The
 approved references deposited half into the deceased spouse's emptied portfolio, so every comparison pins that policy
 (legacy_survivor_couple_deposits), and production_results alone runs the correction, which is verified separately.
+
+C1 replaces the schema 1 state rules (a flat, unscaled 4.4% Colorado tax on ordinary income and dividends) with the
+R6 schema 2 dataset and engine. Every reference comparison and every approved-behavior fixture pins the schema 1
+liability (legacy_schema1_state_tax), so earlier corrections stay verified against the rules they changed. Only
+production_results runs R6; approved_state_tax_results differs from it by the state pin alone, and the C1 change is
+verified against it separately, without regenerating any reference.
 """
 
 import copy
@@ -31,7 +37,7 @@ from src.warpsimlab.utils.rmd import determine_rmd_start_age
 from tests.invariant_helpers import reference_taxable_social_security
 from tests.legacy_financial_data import (
     legacy_2026_financial_data, legacy_full_social_security_inclusion, legacy_percentage_inflation_withdrawal_base,
-    legacy_survivor_couple_deposits,
+    legacy_schema1_state_tax, legacy_survivor_couple_deposits,
 )
 from tests.numerical_reference_helpers import (
     ATOL, RTOL, compare_core, load_reference, read_json,
@@ -178,10 +184,10 @@ def manifest():
 
 
 def _run_case_with_approved_financial_data(name):
-    """Run a case under the current RMD rule with the 2026 financial data, full Social Security inclusion and
-    withdrawal base in force when the references were approved."""
+    """Run a case under the current RMD rule with the 2026 financial data, full Social Security inclusion, withdrawal
+    base, survivor deposits and schema 1 state tax in force when the references were approved."""
     with legacy_2026_financial_data(), legacy_full_social_security_inclusion(), legacy_percentage_inflation_withdrawal_base(), \
-            legacy_survivor_couple_deposits():
+            legacy_survivor_couple_deposits(), legacy_schema1_state_tax():
         return run_case(name)
 
 
@@ -193,24 +199,35 @@ def current_results():
 
 @pytest.fixture(scope="module")
 def current_data_results():
-    """Current RMD rule with the bundled (2027) financial data, as production runs before SURV-01."""
+    """Current RMD rule with the bundled (2027) financial data, as production runs before SURV-01 and C1."""
     return lru_cache(maxsize=None)(_run_case_with_approved_survivor_deposits)
 
 
 def _run_case_with_approved_survivor_deposits(name):
-    with legacy_survivor_couple_deposits():
+    with legacy_survivor_couple_deposits(), legacy_schema1_state_tax():
         return run_case(name)
 
 
 @pytest.fixture(scope="module")
 def production_results():
-    """Production behavior, including SURV-01."""
+    """Production behavior, including SURV-01 and the C1 R6 state tax."""
     return lru_cache(maxsize=None)(run_case)
+
+
+def _run_case_with_approved_state_tax(name):
+    with legacy_schema1_state_tax():
+        return run_case(name)
+
+
+@pytest.fixture(scope="module")
+def approved_state_tax_results():
+    """Production behavior except C1: the schema 1 state tax in force when the references were approved."""
+    return lru_cache(maxsize=None)(_run_case_with_approved_state_tax)
 
 
 def _run_case_with_full_social_security_inclusion(name):
     with legacy_full_social_security_inclusion(), legacy_percentage_inflation_withdrawal_base(), \
-            legacy_survivor_couple_deposits():
+            legacy_survivor_couple_deposits(), legacy_schema1_state_tax():
         return run_case(name)
 
 
@@ -222,14 +239,14 @@ def full_inclusion_data_results():
 
 
 def _run_case_with_approved_withdrawal_base(name):
-    with legacy_percentage_inflation_withdrawal_base(), legacy_survivor_couple_deposits():
+    with legacy_percentage_inflation_withdrawal_base(), legacy_survivor_couple_deposits(), legacy_schema1_state_tax():
         return run_case(name)
 
 
 @pytest.fixture(scope="module")
 def approved_withdrawal_base_results():
-    """Production behavior except CF-02 and SURV-01: bundled data and provisional-income taxation with the approved
-    withdrawal base and survivor deposits."""
+    """Production behavior except CF-02, SURV-01 and C1: bundled data and provisional-income taxation with the approved
+    withdrawal base, survivor deposits and schema 1 state tax."""
     return lru_cache(maxsize=None)(_run_case_with_approved_withdrawal_base)
 
 
@@ -243,7 +260,7 @@ def _run_case_with_approved_rmd_start_age(name):
 
     with patch.object(run_sim_core, "determine_rmd_start_age", approved_start_age), legacy_2026_financial_data(), \
             legacy_full_social_security_inclusion(), legacy_percentage_inflation_withdrawal_base(), \
-            legacy_survivor_couple_deposits():
+            legacy_survivor_couple_deposits(), legacy_schema1_state_tax():
         result = run_case(name)
     assert calls, f"{name}: the core no longer determines RMD starting ages through run_sim_core"
     return result
@@ -667,6 +684,7 @@ def _run_case_recording_deceased_portfolios(name, approved):
     """Run a case and record the deceased spouse's portfolio value after every couple expense year following a death."""
     deceased = []
     stack = ExitStack()
+    stack.enter_context(legacy_schema1_state_tax())
     if approved:
         stack.enter_context(legacy_survivor_couple_deposits())
     with stack:
@@ -688,10 +706,11 @@ def _run_case_recording_deceased_portfolios(name, approved):
 
 @pytest.mark.parametrize("name", CASES)
 def test_surv01_deposits_only_into_the_survivors_portfolio_and_changes_only_later_results(name, manifest,
-                                                                                         production_results,
+                                                                                         approved_state_tax_results,
                                                                                          current_data_results):
-    """Verify SURV-01 against the pinned approved deposits, without regenerating references."""
-    current, current_inputs = production_results(name)
+    """Verify SURV-01 against the pinned approved deposits, without regenerating references. Both sides keep the
+    approved schema 1 state tax, so SURV-01 is the only difference; C1 is verified separately."""
+    current, current_inputs = approved_state_tax_results(name)
     approved, approved_inputs = current_data_results(name)
     assert current_inputs == approved_inputs, name
     start_year = manifest["cases"][name]["start_year"]
@@ -734,3 +753,50 @@ def test_surv01_deposits_only_into_the_survivors_portfolio_and_changes_only_late
         if np.any(current[key][:, first] != approved[key][:, first]):
             composition_changed = True
     assert composition_changed, name
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_c1_state_tax_changes_only_the_direct_state_liability_in_the_first_projected_year(name, production_results,
+                                                                                         approved_state_tax_results):
+    """Verify C1 against the pinned schema 1 state tax, without regenerating references.
+
+    In the first projected year the direct effect is the state liability alone: income, MAGI, federal and payroll
+    taxes are unchanged and the household's net income absorbs the difference. Funding effects follow only where the
+    tax is funded by a withdrawal (s3_expenses draws taxable emergency funds, whose federal tax follows; s3_tax_funding
+    funds the tax from Roth savings without MAGI). Later years add return and funding effects.
+    """
+    current, current_inputs = production_results(name)
+    approved, approved_inputs = approved_state_tax_results(name)
+    assert current_inputs == approved_inputs, name
+    assert activation_checks(name, current) == activation_checks(name, approved), name
+    for field in FINANCIAL_DATA_INDEPENDENT_FIELDS:
+        np.testing.assert_array_equal(_field(current, field), _field(approved, field), err_msg=f"{name}.{field}", strict=True)
+    start_year = current["year"][0, 0]
+    compare_core(_year_columns_before(current, 1), _year_columns_before(approved, 1), case=name, start_year=start_year)
+
+    def change(key):
+        return current[key][:, 1] - approved[key][:, 1]
+
+    state = change("state_income_tax")
+    assert np.all(np.abs(state) > 1.0), name
+    for key in ("payroll_tax", "federal_qualified_dividend_tax"):
+        np.testing.assert_array_equal(current[key][:, 1], approved[key][:, 1], err_msg=f"{name}.{key}", strict=True)
+    np.testing.assert_allclose(change("taxes"), state + change("federal_ordinary_tax"), rtol=0, atol=1e-6, err_msg=name)
+    if name == "s3_expenses":
+        # Expenses are fixed, so the whole change in the taxable emergency draw pays the changed tax.
+        assert np.all(change("emergency_pre_tax_used") != 0.0)
+        np.testing.assert_allclose(change("emergency_pre_tax_used"), change("taxes"), rtol=0, atol=1e-6)
+        np.testing.assert_allclose(change("magi"), change("emergency_pre_tax_used"), rtol=0, atol=1e-6)
+        np.testing.assert_allclose(change("gross_income"), change("magi"), rtol=0, atol=1e-6)
+        assert np.all(change("federal_ordinary_tax") != 0.0)
+        return
+    for key in ("magi", "federal_ordinary_tax", "emergency_pre_tax_used", "final_tax_delta", "funding_gap"):
+        np.testing.assert_array_equal(current[key][:, 1], approved[key][:, 1], err_msg=f"{name}.{key}", strict=True)
+    if name == "s3_tax_funding":
+        # Withdrawals are off; the changed tax is funded from Roth savings, which add gross income but not MAGI.
+        np.testing.assert_allclose(change("gross_income"), state, rtol=0, atol=1e-6)
+        np.testing.assert_allclose(change("total_assets"), -state, rtol=0, atol=1e-6)
+        return
+    np.testing.assert_array_equal(current["gross_income"][:, 1], approved["gross_income"][:, 1], strict=True)
+    net = change("net_income_husband") + change("net_income_wife")
+    np.testing.assert_allclose(net, -state, rtol=0, atol=1e-6, err_msg=name)

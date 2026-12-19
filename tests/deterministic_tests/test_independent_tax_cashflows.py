@@ -30,9 +30,10 @@ def test_dividend_stacking_state_tax_and_cash_deposit_have_independent_dollar_or
         husband=dict(age=65, retire_age=65, pension=pension, pension_age=65),
         h_assets=dict(equity_post=starting_equity), market_period_selection=make_market_period_selection(equities=2.0), 
         post_tax_equity_dividend_yield=.02, calculate_income_taxes=True,
-        calculate_state_taxes=True, state_of_residence="CO",
+        calculate_state_taxes=True, state_of_residence="IN",
     )
-    state_tax = (pension + dividend) * .044
+    # R6 Indiana: 2.9% of federal AGI (pension plus dividends) after the 1,000 Single exemption, anchor 1.
+    state_tax = (pension + dividend - 1_000) * .029
     total_tax = federal + qualified + state_tax
     assert result["qualified_equity_distributions"][0, 1] == pytest.approx(dividend, rel=0, abs=1e-7)
     assert result["federal_ordinary_tax"][0, 1] == pytest.approx(federal, rel=0, abs=1e-7)
@@ -108,19 +109,23 @@ def test_survivor_progressive_state_brackets_change_after_death_year_with_inflat
 ):
     survivor = "wife" if deceased == "husband" else "husband"
     people = {deceased: dict(age=70, modeled_death_age=72),
-              survivor: dict(age=70, pension=10_000, pension_age=70)}
+              survivor: dict(age=70, pension=60_000, pension_age=70)}
     result = run_financial_case(
         **people, years_to_simulate=3, market_period_selection=make_market_period_selection(inflation=10.0), inflation_mode=dollar_mode,
         second_person_enabled=True, tax_filing_status="Married filing jointly",
-        calculate_income_taxes=True, calculate_state_taxes=True, state_of_residence="AL",
+        calculate_income_taxes=False, calculate_state_taxes=True, state_of_residence="KS",
     )
-    # Joint brackets at 1.1 and 1.21 times (1,000, 6,000); then single
-    # brackets at 1.331 times (500, 3,000). Pension has no COLA.
-    state = np.array([0, 22 + 220 + 3_400 * .05,
-                      24.2 + 242 + 2_740 * .05,
-                      13.31 + 133.1 + 6_007 * .05])
+    # R6 Kansas (schema 1 Alabama brackets no longer exist and R6 Alabama excludes the pension). State dollars scale by
+    # the 2026-to-2027 anchor 1 / 1.1 times path inflation: 1, 1.1 and 1.21 in the three years. The final joint year
+    # keeps both filers. Joint: standard 8,240 + 700 per senior and exemption 18,320, all below the 46,000 bracket.
+    # Single: standard 3,605 + 850 and exemption 9,160 with the 23,000 bracket. The pension has no COLA.
+    joint_allowance = 8_240 + 2 * 700 + 18_320
+    single_allowance = 3_605 + 850 + 9_160
+    single_taxable = 60_000 - single_allowance * 1.21
+    state = np.array([0, (60_000 - joint_allowance) * .052, (60_000 - joint_allowance * 1.1) * .052,
+                      23_000 * 1.21 * .052 + (single_taxable - 23_000 * 1.21) * .0558])
     factors = np.array([1, 1.1, 1.21, 1.331]) if dollar_mode == "real" else np.ones(4)
-    income = np.array([0, 10_000, 10_000, 10_000])
+    income = np.array([0, 60_000, 60_000, 60_000])
     assert result["filing_status_single"][0].tolist() == [False, False, False, True]
     assert result["state_income_tax"][0] == pytest.approx(state / factors, rel=0, abs=1e-7)
     assert result["federal_ordinary_tax"][0] == pytest.approx(np.zeros(4), rel=0, abs=1e-7)

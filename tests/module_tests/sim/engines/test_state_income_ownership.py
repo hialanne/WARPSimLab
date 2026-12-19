@@ -15,6 +15,7 @@ from src.warpsimlab.sim.engines import incomeEngine, portfolioEngine, taxEngine,
 from src.warpsimlab.sim.engines import taxStateEngine, withdrawalEngine
 from src.warpsimlab.sim.simulationObject import PathContext, RunContext, StateTaxDraw, StateTaxIncome
 from tests.architectural_helpers import make_person
+from tests.module_tests.sim.engines.tax_test_helpers import household_year
 
 
 def detail_total(detail):
@@ -86,21 +87,32 @@ def test_completion_records_wages_net_of_401k_and_owner_roth_conversions_for_a_c
     assert detail.wife_bond_interest == 1.0
 
 
-# ----- Legacy state tax and the trial contract -----
+# ----- Schema 2 state tax and the trial contract -----
 
-def test_owner_detail_and_trial_draws_never_change_the_legacy_household_state_tax():
-    run_context = RunContext(state_tax_enabled=True, state_tax_type="progressive")
-    year_cache = {"state_brackets": ((10_000.0, 0.02), (50_000.0, 0.04), (float("inf"), 0.06))}
-    legacy = taxStateEngine.calculate_state_income_tax(80_000.0, year_cache, run_context)
+def test_owner_detail_and_trial_draws_are_inert_without_owner_rules_and_never_mutate_the_detail():
+    # DC needs no owner detail: supplying it, with or without a trial, leaves the household liability unchanged.
+    _, _, dc_cache = household_year("DC", 60)
+    totals = dict(gross_social_security=0.0, tax_exempt_interest=0.0)
+    household = taxStateEngine.calculate_state_income_tax_v2(80_000.0, 0.0, dc_cache, dc_cache["state_tax"], **totals)
     detail = StateTaxIncome(husband_adjusted_wages=80_000.0)
     before = replace(detail)
-    owner = taxStateEngine.calculate_state_income_tax(80_000.0, year_cache, run_context, state_income=detail,
-                                                      trial_draw=StateTaxDraw(wife_traditional=5_000.0))
-    assert owner == legacy == pytest.approx(200.0 + 1_600.0 + 1_800.0)
+    owner = taxStateEngine.calculate_state_income_tax_v2(80_000.0, 0.0, dc_cache, dc_cache["state_tax"], state_income=detail,
+                                                         trial_draw=StateTaxDraw(wife_traditional=5_000.0), **totals)
+    assert owner == household > 0.0
     assert detail == before
-    with pytest.raises(ValueError):
-        taxStateEngine.calculate_state_income_tax(80_000.0, year_cache, run_context,
-                                                  trial_draw=StateTaxDraw(wife_traditional=5_000.0))
+    # Colorado classifies retirement income by owner and refuses a household total.
+    _, _, co_cache = household_year("CO", 66)
+    with pytest.raises(ValueError, match="owner income detail"):
+        taxStateEngine.calculate_state_income_tax_v2(80_000.0, 0.0, co_cache, co_cache["state_tax"],
+                                                     trial_draw=StateTaxDraw(husband_traditional=5_000.0), **totals)
+    retired = StateTaxIncome(husband_pension=60_000.0)
+    snapshot = replace(retired)
+    with_trial = taxStateEngine.calculate_state_income_tax_v2(65_000.0, 0.0, co_cache, co_cache["state_tax"], state_income=retired,
+                                                              trial_draw=StateTaxDraw(husband_traditional=5_000.0), **totals)
+    posted = StateTaxIncome(husband_pension=60_000.0, husband_traditional_distributions=5_000.0)
+    assert with_trial == taxStateEngine.calculate_state_income_tax_v2(65_000.0, 0.0, co_cache, co_cache["state_tax"],
+                                                                      state_income=posted, **totals)
+    assert retired == snapshot
 
 
 # ----- Ownership of taxable portfolio draws -----

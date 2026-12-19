@@ -76,8 +76,8 @@ def test_terminal_year_freezes_all_buckets_before_returns_fees_and_scheduled_flo
 
 
 @pytest.mark.parametrize("premium,remaining_roth,roth_spent,gap", [
-    (3_252, 49_858.08, 141.92, 0),
-    (70_000, 0, 50_000, 16_889.92),
+    (4_031, 49_858.08, 141.92, 0),
+    (70_000, 0, 50_000, 16_110.92),
 ])
 def test_retirement_conversion_tax_funding_competes_with_medicare_and_irmaa(
     run_financial_case, premium, remaining_roth, roth_spent, gap,
@@ -86,7 +86,7 @@ def test_retirement_conversion_tax_funding_competes_with_medicare_and_irmaa(
         husband=dict(age=65, retire_age=65, medicare_annual_cost=premium),
         h_assets=dict(cash_pre=50_000, cash_post=10_000),
         always_use_expense_mode=False, retirement_withdraw_mode="Off",
-        calculate_income_taxes=True, calculate_state_taxes=True, state_of_residence="CO",
+        calculate_income_taxes=True, calculate_state_taxes=True, state_of_residence="IN",
         irmaa_enabled=True, historical_magi=dict(two_years_prior=120_000, one_year_prior=0),
         roth_flows=[dict(name="Conversion with health costs", owner="husband", enabled=True,
                          type="roth_conversion", amount=50_000, start_age=66, end_age=66,
@@ -95,15 +95,17 @@ def test_retirement_conversion_tax_funding_competes_with_medicare_and_irmaa(
     # 2027 values, 0% inflation. The 120,000 lookback is Single tier 1 (over 112,000):
     # IRMAA 12 * (209.40 * 0.4 + 15.40) = 1,189.92.
     # Conversion: 50k - 18,700 deduction (16,600 plus 2,100 at age 66); federal 1,280 + 18,500*.12 = 3,500,
-    # state 50k*.044 = 2,200. Neither Roth nor taxable cash withdrawals add MAGI.
-    # Health costs draw first. In the affordable case, 5,558.08 taxable cash
-    # remains for 5,700 tax; the remaining 141.92 tax comes from Roth.
+    # R6 Indiana state (50k - 1,000 exemption) * 2.9% = 1,421. Neither Roth nor taxable cash
+    # withdrawals add MAGI.
+    # Health costs draw first. In the affordable case, 4,779.08 taxable cash
+    # remains for 4,921 tax; the remaining 141.92 tax comes from Roth. (Before C1 the premium was 3,252 against a
+    # 2,200 Colorado tax; it rises by the 779 tax difference to keep the same partial Roth funding.)
     # At 70k premium all 60k assets deplete, leaving 11,189.92 health costs
-    # plus the 5,700 tax unpaid.
+    # plus the 4,921 tax unpaid.
     assert result["medicare_cost"][0, 1] == premium
     assert result["irmaa"][0, 1] == pytest.approx(1_189.92, rel=0, abs=1e-7)
     assert result["federal_ordinary_tax"][0, 1] == pytest.approx(3_500, rel=0, abs=1e-9)
-    assert result["state_income_tax"][0, 1] == 2_200
+    assert result["state_income_tax"][0, 1] == pytest.approx((50_000 - 1_000) * .029, rel=0, abs=1e-9)
     assert result["magi"][0, 1] == 50_000
     assert result["roth_withdrawals"][0, 1] == pytest.approx(roth_spent, rel=0, abs=1e-7)
     assert result["roth_assets"][0, 1] == pytest.approx(remaining_roth, rel=0, abs=1e-7)

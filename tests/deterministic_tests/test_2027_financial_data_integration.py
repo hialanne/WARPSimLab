@@ -24,7 +24,7 @@ def test_qcd_limit_rmd_federal_state_tax_and_irmaa_reconcile_in_one_year(run_fin
         husband=dict(age=74, retire_age=65, medicare_annual_cost=2_000), h_assets=dict(cash_pre=3_690_000),
         start_year=2027, market_period_selection=make_market_period_selection(inflation=inflation * 100.0),
         include_rmd=True, qcd_settings=settings, calculate_income_taxes=True, calculate_state_taxes=True,
-        state_of_residence="CO", irmaa_enabled=True, historical_magi=dict(two_years_prior=160_000, one_year_prior=0),
+        state_of_residence="IN", irmaa_enabled=True, historical_magi=dict(two_years_prior=160_000, one_year_prior=0),
     )
     # Simulation year 1 is 2028: one year of modeled inflation from the 2027 base values.
     factor = 1.0 + inflation
@@ -36,7 +36,8 @@ def test_qcd_limit_rmd_federal_state_tax_and_irmaa_reconcile_in_one_year(run_fin
     # is 16,600 + 2,100 = 18,700, so the 10% band ends at 31,500 of income.
     assert 12_800.0 * factor < taxable_rmd - 18_700.0 * factor <= 52_025.0 * factor
     federal = 1_280.0 * factor + (taxable_rmd - 31_500.0 * factor) * 0.12
-    state = taxable_rmd * 0.044
+    # R6 Indiana: 2.9% of federal AGI after the 1,000 Single exemption, scaled like every state dollar.
+    state = (taxable_rmd - 1_000.0 * factor) * 0.029
     # Lookback 160,000 is Single tier 2 (over 141,000 through 177,000, also after rounding the inflated thresholds).
     irmaa = 12 * (209.40 * 1.0 + 39.70) * factor
     medicare = 2_000.0 * factor

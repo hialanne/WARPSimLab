@@ -1,9 +1,12 @@
-"""State tax modernization A1/A2 through the complete core.
+"""State tax owner detail through the complete core.
 
-Owner detail is opt-in per run (RunContext.state_income_required); production does not yet enable it. These tests
-enable it at the run's state tax preparation and verify, for every state tax evaluation of every year and path:
+Since C1, production enables owner detail per run (RunContext.state_income_required) exactly when the selected R6
+state has owner-based rules. The scenarios reside in Colorado, which has them. For every state tax evaluation of every
+year and path these tests verify:
 
-- complete results are bitwise identical with the detail enabled and disabled;
+- production sets the flag from the state selection, and forcing it off for Colorado raises instead of guessing;
+- in a state without owner rules (Indiana, substituted only in the run's state selection) complete results are
+  bitwise identical with the detail enabled and disabled;
 - owner detail plus any trial draw reproduces the household state taxable income exactly once;
 - a deceased spouse owns no income or taxable draw, whichever portfolio holds the funds;
 - each year starts from fresh detail holding only that year's taxable RMDs (QCDs excluded);
@@ -11,6 +14,7 @@ enable it at the run's state tax preparation and verify, for every state tax eva
 """
 
 from dataclasses import fields, replace
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -40,8 +44,10 @@ def amount_total(item, owner=None):
 class Recorder:
     """Wrap the production functions that carry owner detail, recording without changing any result."""
 
-    def __init__(self, monkeypatch, enabled):
+    def __init__(self, monkeypatch, enabled, state=None):
         self.enabled = enabled
+        self.state = state
+        self.required = []
         self.years = []
         self.calls = []
         self.trials = {}
@@ -56,8 +62,13 @@ class Recorder:
         monkeypatch.setattr(taxFundingEngine, "reconcile_funding_draw", self.reconcile_draw)
 
     def prepare_run(self, sim_config, run_context):
-        self.prepare(sim_config, run_context)
-        run_context.state_income_required = self.enabled
+        if self.state is None:
+            self.prepare(sim_config, run_context)
+        else:
+            self.prepare(SimpleNamespace(calculate_state_taxes=True, state_of_residence=self.state), run_context)
+        self.required.append(run_context.state_income_required)
+        if self.enabled is not None:
+            run_context.state_income_required = self.enabled
 
     def complete_year(self, detail, husband_alive, wife_alive, *args):
         self.complete(detail, husband_alive, wife_alive, *args)
@@ -100,8 +111,8 @@ class Recorder:
         raise AssertionError("state tax detail was not completed for its year")
 
 
-def run_recorded(monkeypatch, builder, enabled):
-    recorder = Recorder(monkeypatch, enabled)
+def run_recorded(monkeypatch, builder, enabled, state=None):
+    recorder = Recorder(monkeypatch, enabled, state)
     with patch.object(monteCarloEngine, "MONTE_CARLO_SEED", SEED):
         core = builder()
     monkeypatch.undo()
@@ -152,12 +163,22 @@ def assert_disabled(recorder):
 
 
 def compare_enabled_and_disabled(monkeypatch, builder):
-    disabled, off = run_recorded(monkeypatch, builder, False)
-    enabled, on = run_recorded(monkeypatch, builder, True)
+    # Production: Colorado's owner rules enable the detail for the whole run.
+    production, recorder = run_recorded(monkeypatch, builder, None)
+    assert recorder.required and all(recorder.required)
+    assert_detail_contract(recorder)
+    # Without the detail Colorado cannot be evaluated; the engine refuses rather than inventing ownership.
+    with pytest.raises(ValueError, match="CO requires owner income detail"):
+        run_recorded(monkeypatch, builder, False)
+    monkeypatch.undo()
+    # Where no owner rule applies the detail stays financially inert.
+    disabled, off = run_recorded(monkeypatch, builder, False, "IN")
+    enabled, on = run_recorded(monkeypatch, builder, True, "IN")
+    assert not any(off.required)
     assert_tree_equal(enabled, disabled, "core")
     assert_disabled(off)
     assert_detail_contract(on)
-    return enabled, on
+    return production, recorder
 
 
 def execution_builder(**overrides):

@@ -16,7 +16,7 @@ import numpy as np
 
 from tests.legacy_financial_data import (
     legacy_2026_financial_data, legacy_full_social_security_inclusion, legacy_percentage_inflation_withdrawal_base,
-    legacy_survivor_couple_deposits,
+    legacy_schema1_state_tax, legacy_survivor_couple_deposits,
 )
 from tests.numerical_reference_helpers import ATOL, RTOL, describe_tree
 from tests.numerical_reference_scenarios import CASES, DATA, activation_checks, run_case
@@ -52,7 +52,7 @@ def main():
         tick = perf_counter()
         if args.approved_financial_data:
             with legacy_2026_financial_data(), legacy_full_social_security_inclusion(), legacy_percentage_inflation_withdrawal_base(), \
-                    legacy_survivor_couple_deposits():
+                    legacy_survivor_couple_deposits(), legacy_schema1_state_tax():
                 core, inputs = run_case(name)
         else:
             core, inputs = run_case(name)

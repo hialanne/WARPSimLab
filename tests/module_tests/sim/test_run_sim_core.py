@@ -245,9 +245,9 @@ def _patch_baseline(monkeypatch, mod, sim_config: DummySimConfig):
     monkeypatch.setattr(
         mod.taxEngine,
         "prepare_tax_year_cache",
-        lambda year, cfg, filing_status_single, run_context=None, *, path_context=None, age_65_count=0: {
+        lambda year, cfg, schedule_row, run_context=None, path_context=None: {
             "year": year,
-            "filing_status_single": filing_status_single,
+            "filing_status_single": schedule_row[4],
             "social_security_wage_base": 200000.0,
             "additional_medicare_threshold": 200000.0,
             "payroll_tax_result": None,

@@ -10,6 +10,7 @@ import pytest
 
 from src.warpsimlab.sim.engines import taxEngine, taxFedEngine
 from src.warpsimlab.sim.simulationObject import PathContext, RunContext
+from tests.architectural_helpers import household_schedule_row
 from tests.module_tests.sim.engines.tax_test_helpers import init_year, make_config
 
 
@@ -318,7 +319,8 @@ def test_filing_status_change_after_a_spouse_dies_switches_to_the_single_thresho
     path_context = PathContext()
     run_context = RunContext()
     joint_cache = init_year(cfg, 1, path_context=path_context, run_context=run_context)
-    survivor_cache = taxEngine.prepare_tax_year_cache(2, cfg, filing_status_single=True, run_context=run_context, path_context=path_context)
+    survivor_row = household_schedule_row(52, 52, single=True, wife_alive=False)
+    survivor_cache = taxEngine.prepare_tax_year_cache(2, cfg, survivor_row, run_context=run_context, path_context=path_context)
     assert not joint_cache["filing_status_single"] and survivor_cache["filing_status_single"]
     assert federal_ordinary(30_000.0, 20_000.0, year_cache=joint_cache)[1] == pytest.approx(4_000.0)
     assert federal_ordinary(30_000.0, 20_000.0, year_cache=survivor_cache)[1] == pytest.approx(9_600.0)

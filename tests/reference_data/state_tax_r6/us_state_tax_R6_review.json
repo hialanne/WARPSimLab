@@ -1,0 +1,2752 @@
+{
+  "metadata": {
+    "schema_version": 2,
+    "dataset_version": "research-R6",
+    "tax_year": 2027,
+    "checked": "2026-12-18",
+    "purpose": "review_only",
+    "units": {
+      "money": "USD",
+      "rate": "decimal",
+      "age": "years"
+    },
+    "filing_status": {
+      "Single": "Single",
+      "Other": "Married filing jointly"
+    },
+    "projection": "Scale state dollars once by federal anchor times path inflation. Freeze policy.",
+    "limitations": "Final candidate for independent verification only. See State_Tax_Methodology_R6.md and State_Evidence_R6.csv. Earlier-year estimates remain.",
+    "sources": {
+      "GA1": "https://gov.georgia.gov/document/2026-signed-legislation/hb-463/download",
+      "GA2": "https://dor.georgia.gov/retirees-faq",
+      "GA3": "https://dor.georgia.gov/taxes/important-tax-updates",
+      "GA4": "https://dor.georgia.gov/document/document/2025-it-511-individual-income-tax-booklet/download",
+      "IL1": "https://tax.illinois.gov/localgovernments/income.html",
+      "IL2": "https://tax.illinois.gov/questionsandanswers/answer.99.html",
+      "IL3": "https://tax.illinois.gov/questionsandanswers/answer.851.html",
+      "NJ1": "https://www.nj.gov/treasury/taxation/pdf/current/1040i.pdf",
+      "NJ2": "https://www.nj.gov/treasury/taxation/njit7.shtml",
+      "NJ4": "https://www.nj.gov/treasury/taxation/pdf/pubs/tgi-ee/git1%262.pdf",
+      "NJ3": "https://www.nj.gov/treasury/taxation/njit13.shtml",
+      "OH1": "https://codes.ohio.gov/ohio-revised-code/section-5747.02/9-30-2025",
+      "OH2": "https://codes.ohio.gov/ohio-revised-code/section-5747.025",
+      "OH3": "https://codes.ohio.gov/ohio-revised-code/section-5747.01",
+      "OH4": "https://tax.ohio.gov/individual/who-must-file/whats-new",
+      "OH5": "https://www.lsc.ohio.gov/assets/legislation/136/hb96/en0/files/hb96-tax-greenbook-as-enacted-136th-general-assembly.pdf#page=4",
+      "TX1": "https://tmd.texas.gov/Data/Sites/1/media/texasconstitution/2022/april/6april/txconst.pdf#page=151",
+      "UT1": "https://le.utah.gov/xcode/title59/chapter10/C59-10-S104_2026050620260506.pdf",
+      "UT2": "https://le.utah.gov/interim/2026/pdf/00003360.pdf#page=2",
+      "UT3": "https://le.utah.gov/xcode/Title59/Chapter10/C59-10-S1042_2026010120250507.pdf",
+      "C1_rates": "https://taxfoundation.org/data/all/state/state-income-tax-rates-2026/",
+      "C1_retirement": "https://taxmath.org/articles/how-states-tax-retirement-income-2026/",
+      "L001": "https://taxfoundation.org/location/alaska/",
+      "L002": "https://www.revenue.alabama.gov/faqs/what-is-alabamas-individual-income-tax-rate/",
+      "L003": "https://arkleg.state.ar.us/Home/FTPDocument?path=%2FActs%2F2026S1%2FPublic%2FACT2.pdf#page=1",
+      "L004": "https://azdor.gov/individuals/withholding-calculations",
+      "L005": "https://www.ftb.ca.gov/about-ftb/newsroom/tax-news/2026/10.html",
+      "L006": "https://tax.colorado.gov/sites/default/files/2026-11/DR0004_2027.pdf#page=7",
+      "L007": "https://portal.ct.gov/-/media/drs/forms/2025/income/ct1040es-flat0126.pdf?rev=67a1aab5b38b4c9ca2732157970af963#page=7",
+      "L008": "https://otr.cfo.dc.gov/am/page/dc-individual-and-fiduciary-income-tax-rates",
+      "L009": "https://revenue.delaware.gov/frequently-asked-questions/personal-income-tax-faqs/",
+      "L010": "https://floridarevenue.com/faq/Pages/FAQDetails.aspx?FAQID=1466",
+      "L011": "https://gov.georgia.gov/document/2026-signed-legislation/hb-463/download",
+      "L012": "https://tax.hawaii.gov/blog/blog16-estimated-impacts-of-2024-tax-cut-bill/",
+      "L013": "https://revenue.iowa.gov/taxes/tax-guidance/withholding-tax/iowa-withholding-tax-information",
+      "L014": "https://tax.idaho.gov/wp-content/uploads/forms/EIN00046/EIN00046_03-02-2026.pdf#page=4",
+      "L015": "https://tax.illinois.gov/questionsandanswers/answer.851.html",
+      "L016": "https://secure.in.gov/dor/resources/tax-rates-and-reports/rates-fees-and-penalties/",
+      "L017": "https://www.ksrevenue.gov/taxnotices/notice24-08.pdf#page=1",
+      "L018": "https://revenue.ky.gov/News/Pages/Kentucky-DOR-Announces-2027-Standard-Deduction.aspx",
+      "L019": "https://revenue.louisiana.gov/tax-education-and-faqs/faqs/income-tax-reform/what-are-the-individual-income-tax-rates-and-brackets",
+      "L020": "https://www.mass.gov/info-details/massachusetts-4-surtax-on-taxable-income",
+      "L021": "https://services.marylandcomptroller.gov/taxes/en/maryland-pension-exclusion?id=kb_article_view&sysparm_article=KB0010012",
+      "L022": "https://www.maine.gov/revenue/sites/maine.gov.revenue/files/2026-05/ind_tax_rate_sched_2026_rev.pdf#page=1",
+      "L023": "https://www.michigan.gov/taxes/business-taxes/withholding/calendar-year-tax-information",
+      "L024": "https://www.revenue.state.mn.us/press-release/2026-12-15/minnesota-income-tax-brackets-standard-deduction-and-dependent-exemption",
+      "L025": "https://dor.mo.gov/taxation/individual/tax-types/income/year-changes/?3959a88c_page=6&707e5c93_page=4",
+      "L026": "https://www.dor.ms.gov/sites/default/files/tax-forms/individual/80100251%202.pdf#page=3",
+      "L027": "https://revenue.mt.gov/news/recent-news/HB-337",
+      "L028": "https://ncleg.gov/Legislation/SummariesPublication/Summary/2026/11/S257-SMSV-136%28sl%29-v-4/",
+      "L029": "https://www.tax.nd.gov/sites/www/files/documents/forms/individual/2025-iit/28709-form-nd-1es-2026.pdf#page=2",
+      "L030": "https://revenue.nebraska.gov/sites/default/files/doc/tax-forms/2026/f_1040n-es.pdf#page=6",
+      "L031": "https://www.revenue.nh.gov/news-and-media/repeal-nh-interest-and-dividends-tax-now-effect",
+      "L032": "https://www.nj.gov/treasury/taxation/pdf/current/1040i.pdf#page=16",
+      "L033": "https://www.tax.newmexico.gov/social-security-income-tax-exemption/",
+      "L034": "https://tax.nv.gov/about-nevada-department-of-taxation/income-tax-in-nevada/",
+      "L035": "https://www.nysenate.gov/legislation/laws/TAX/601",
+      "L036": "https://tax.ohio.gov/individual/who-must-file/whats-new",
+      "L037": "https://oklahoma.gov/content/dam/ok/en/tax/documents/resources/publications/legislation/2025LegislativeUpdate.pdf#page=7",
+      "L038": "https://www.oregon.gov/dor/programs/individuals/Pages/PIT-withholding.aspx",
+      "L039": "https://www.pa.gov/agencies/revenue/resources/tax-types-and-information/personal-income-tax",
+      "L040": "https://tax.ri.gov/sites/g/files/xkgbur541/files/2026-11/ADV_2026_24_Inflation_Adjustments.pdf#page=2",
+      "L041": "https://dor.sc.gov/news/information-about-h-4216",
+      "L042": "https://dor.sd.gov/media/avyep2sr/2026-7_sales-use-tax-guide.pdf#page=4",
+      "L043": "https://www.tn.gov/content/dam/tn/revenue/documents/tax_manuals/august-2022/Hall-Income-Tax.pdf#page=3",
+      "L044": "https://tmd.texas.gov/Data/Sites/1/media/texasconstitution/2022/april/6april/txconst.pdf#page=151",
+      "L045": "https://le.utah.gov/xcode/Title59/Chapter10/C59-10-S1042_2026010120250507.pdf",
+      "L046": "https://law.lis.virginia.gov/vacodefull/title58.1/subtitleI/",
+      "L047": "https://legislature.vermont.gov/statutes/section/32/151/05830e",
+      "L048": "https://dor.wa.gov/taxes-rates/income-tax",
+      "L049": "https://www.revenue.wi.gov/TaxForms2026/2026-ScheduleSB-Inst.pdf#page=7",
+      "L050": "https://code.wvlegislature.gov/11-21-12/",
+      "L051": "https://wyomingbusiness.org/wp-content/uploads/2025/09/25_WhyWyoming_Mag_Digital.pdf#page=5",
+      "L052": "https://www.revenue.wi.gov/Pages/TaxPro/2026/TaxPractitonerFall2025QandA.aspx",
+      "L053": "https://www.revenue.wi.gov/TaxForms2026/2026-Form1.pdf",
+      "L054": "https://portal.ct.gov/-/media/drs/forms/2025/income/ct1040es-flat0126.pdf?rev=67a1aab5b38b4c9ca2732157970af963#page=6",
+      "L055": "https://portal.ct.gov/drs/individuals/resident-income-tax/tax-information/",
+      "L056": "https://content.leg.colorado.gov/sites/default/files/r26-1108-fiscal-policy-changes-under-2026-ballot-measures-accessible%20%285%29.pdf#page=4",
+      "L057": "https://tax.colorado.gov/individual-income-tax-guide",
+      "L058": "https://tax.colorado.gov/sites/tax/files/documents/ITT_Social_Security_Pensions_and_Annuities_Jan_2025.pdf#page=3",
+      "L059": "https://www.revenue.state.mn.us/sites/default/files/2026-12/inflation-adjusted-amounts-2027.pdf#page=2",
+      "L060": "https://www.revisor.mn.gov/statutes/cite/290.0123",
+      "L061": "https://www.revisor.mn.gov/statutes/cite/290.0132",
+      "L062": "https://www.revenue.state.mn.us/sites/default/files/2026-10/m1m-26_1.pdf#page=5",
+      "L063": "https://www.revenue.state.mn.us/so/mndor-pp/20626?type=html",
+      "L064": "https://www.marylandcomptroller.gov/content/dam/mdcomp/tax/forms/worksheets/Pension-Exclusion-Worksheet.pdf#page=1",
+      "L065": "https://legislature.maine.gov/statutes/36/title36sec5122.pdf#page=6",
+      "L066": "https://www.maine.gov/revenue/sites/maine.gov.revenue/files/inline-files/26_1040es_fillable.pdf#page=2",
+      "L067": "https://www.tax.virginia.gov/sites/default/files/vatax-pdf/2026-760-instructions.pdf#page=18",
+      "L068": "https://revenue.iowa.gov/media/2725/download?inline=#page=1",
+      "L069": "https://revenue.iowa.gov/media/4387/download?inline=#page=1",
+      "L070": "https://revenue.iowa.gov/taxes/tax-guidance/individual-income-tax/1040-expanded-instructions/iowa-tax",
+      "L071": "https://www.pa.gov/content/dam/copapwp-pagov/en/revenue/documents/formsandpublications/formsforindividuals/pit/documents/2025/2025_pa-40sp.pdf#page=7",
+      "L072": "https://www.ftb.ca.gov/forms/2026/2026-540-tax-rate-schedules.pdf#page=1",
+      "L073": "https://www.ftb.ca.gov/about-ftb/newsroom/tax-news/2026/10.html",
+      "L074": "https://portal.ct.gov/-/media/drs/forms/2026/income/2026-ct-1040-instructions_1226.pdf#page=25",
+      "L075": "https://files.hawaii.gov/tax/stats/trc/docs2025/2026-11-24-UHERO-Final-Report-2026-11-21.pdf#page=31",
+      "L076": "https://data.capitol.hawaii.gov/sessions/session2026/bills/SB3125_CD1_.HTM",
+      "L077": "https://revenue.iowa.gov/taxes/tax-guidance/individual-income-tax/retirement-income-tax-guidance",
+      "L078": "https://revenue.ky.gov/Individual/Individual-Income-Tax/Pages/Do-I-Need-to-File-a-Return.aspx",
+      "L079": "https://www.marylandcomptroller.gov/content/dam/mdcomp/tax/forms/2025/502cr.pdf#page=10",
+      "L080": "https://www.marylandcomptroller.gov/content/dam/mdcomp/tax/forms/worksheets/Exemptions_Worksheet.pdf#page=1",
+      "L081": "https://services.marylandcomptroller.gov/taxes/en/what-s-new-for-the-2026-tax-filing-season-2025-tax-year?id=kb_article_view&sysparm_article=KB0010023",
+      "L082": "https://www.maine.gov/revenue/sites/maine.gov.revenue/files/inline-files/26_1040es_fillable.pdf#page=2",
+      "L083": "https://www.maine.gov/revenue/sites/maine.gov.revenue/files/inline-files/26_item_stand_%20ded_phaseout_wksht_0.pdf#page=1",
+      "L084": "https://www.maine.gov/revenue/sites/maine.gov.revenue/files/inline-files/26_1040es_pers_exempt_phaseout_wksht.pdf#page=1",
+      "L085": "https://www.tax.ny.gov/forms/html-instructions/2026/it/it201i-2026.htm",
+      "L086": "https://www.tax.ny.gov/pdf/memos/income/m98_7i.pdf#page=5",
+      "L087": "https://dam.assets.ohio.gov/image/upload/tax.ohio.gov/forms/DRAFTS/2026/it1040-booklet-draft.pdf#page=20",
+      "L088": "https://codes.ohio.gov/ohio-revised-code/section-5747.055",
+      "L089": "https://www.oregon.gov/dor/forms/FormsPubs/publication-or-estimate_101-026_2026.pdf#page=3",
+      "L090": "https://www.pa.gov/content/dam/copapwp-pagov/en/revenue/documents/formsandpublications/formsforindividuals/pit/documents/2025/2025_pa-40sp.pdf#page=7",
+      "L091": "https://webserver.rilegislature.gov/Statutes/TITLE44/44-30/44-II/44-30-12.htm",
+      "L092": "https://tax.ri.gov/sites/g/files/xkgbur541/files/2026-11/ADV_2026_24_Inflation_Adjustments.pdf#page=4",
+      "L093": "https://www.tax.virginia.gov/exemptions",
+      "L094": "https://tax.vermont.gov/sites/tax/files/documents/2026%20PIT%20Substitute%20Forms%20Handbook.pdf#page=4",
+      "L095": "https://www.revenue.wi.gov/TaxForms2026/2026-Form1-Inst.pdf#page=35",
+      "L096": "https://www.revenue.wi.gov/Pages/FAQS/pcs-taxrates.aspx?707e5c93_page=1",
+      "L097": "https://www.revenue.wi.gov/TaxForms2026/2026-Form1-ES-Inst.pdf#page=2",
+      "L098": "https://tax.wv.gov/Individuals/SeniorCitizens/Pages/SeniorCitizenSocialSecurityModification.aspx/1-800-982-8297",
+      "L099": "https://revenue.support.tn.gov/hc/en-us/articles/360057595051-GEN-34-Income-Tax-Withholding",
+      "L100": "https://www.dfa.arkansas.gov/wp-content/uploads/206-PensionsAnnuities.pdf#page=1",
+      "L101": "https://azdor.gov/forms/individual-income-tax-highlights",
+      "L102": "https://www.revenue.alabama.gov/wp-content/uploads/2026/01/25f40bk.pdf#page=9",
+      "L103": "https://www.revenue.alabama.gov/wp-content/uploads/2025/01/24schrsinstr.pdf#page=1",
+      "L104": "https://revenue.louisiana.gov/tax-education-and-faqs/faqs/individual-income-tax/is-there-a-list-of-retirement-system-benefits-that-may-be-excluded-from-louisiana-income-tax/",
+      "L105": "https://dor.mo.gov/software-vendors/early-release-forms/documents/MOREVMO-1040A.pdf#page=2",
+      "L106": "https://www.dor.ms.gov/sites/default/files/Individual/Part%20III%20Income%20and%20Franchise.pdf#page=18",
+      "L107": "https://www.pa.gov/content/dam/copapwp-pagov/en/revenue/documents/formsandpublications/formsforindividuals/pit/documents/dfo-02.pdf#page=30",
+      "L108": "https://www.pa.gov/content/dam/copapwp-pagov/en/revenue/documents/formsandpublications/formsforindividuals/pit/documents/2024/2024_pa-40sp.pdf#page=7",
+      "L109": "https://revenue.nebraska.gov/sites/default/files/doc/tax-forms/2026/f_1040n-es.pdf#page=4",
+      "L110": "https://www.michigan.gov/ors/public-act-4-of-2023-faq",
+      "L111": "https://realfile.tax.newmexico.gov/2021pit-adj-ins.pdf#page=5",
+      "L112": "https://revenue.mt.gov/montana-tax-simplification-resource-hub",
+      "L113": "https://oklahoma.gov/content/dam/ok/en/tax/documents/resources/rules-and-policies/agency-rules/2025/Chapter_50-Income_Tax-2025.pdf#page=44",
+      "L114": "https://www.oregon.gov/dor/forms/FormsPubs/publication-or-17_101-431_2025.pdf#page=72",
+      "L115": "https://www.oregon.gov/dor/forms/FormsPubs/withholding-tax-formulas_206-436_2026.pdf#page=7",
+      "R5_01": "https://www.azjlbc.gov/revenues/26taxbk.pdf#page=28",
+      "R5_02": "https://azdor.gov/sites/default/files/document/FORMS_INDIVIDUAL_2025_140i.pdf#page=20",
+      "R5_03": "https://dor.georgia.gov/taxes/important-tax-updates",
+      "R5_04": "https://gsfic.georgia.gov/document/document/gastate-pos-26abc/download#page=69",
+      "R5_05": "https://data.capitol.hawaii.gov/hrscurrent/Vol04_Ch0201-0257/HRS0235/HRS_0235-0002_0004.htm",
+      "R5_06": "https://files.hawaii.gov/tax/stats/trc/docs2025/2026-11-24-UHERO-Final-Report-2026-11-21.pdf#page=32",
+      "R5_07": "https://tax.hawaii.gov/faq/",
+      "R5_08": "https://files.hawaii.gov/tax/stats/trc/docs2025/2026-11-24-UHERO-Final-Report-2026-11-21.pdf#page=55",
+      "R5_09": "https://tax.idaho.gov/taxes/income-tax/individual-income/individual-income-tax-rate-schedule/",
+      "R5_10": "https://tax.idaho.gov/wp-content/uploads/forms/EFO00089/EFO00089_03-02-2026.pdf#page=2",
+      "R5_11": "https://www1.maine.gov/revenue/sites/maine.gov.revenue/files/inline-files/27_wh_tab_instr.pdf#page=1",
+      "R5_12": "https://www1.maine.gov/revenue/sites/maine.gov.revenue/files/inline-files/legischange26.pdf#page=9",
+      "R5_13": "https://www.nmlegis.gov/handouts/RSTP%20121525%20Item%202%20B%20Tax%20Expenditure%20Report.pdf#page=227",
+      "R5_14": "https://law.justia.com/codes/new-mexico/chapter-7/article-2/section-7-2-5-2/",
+      "R5_15": "https://tax.ohio.gov/individual/who-must-file/whats-new",
+      "R5_16": "https://tax.ohio.gov/individual/file-now/ohio-tax-credits-and-their-required-documentation",
+      "R5_17": "https://codes.ohio.gov/ohio-revised-code/section-5747.98",
+      "R5_18": "https://codes.ohio.gov/ohio-revised-code/section-5747.05",
+      "R5_19": "https://www.oregon.gov/dor/forms/FormsPubs/publication-or-estimate_101-026_2026.pdf#page=3",
+      "R5_20": "https://www.oregon.gov/dor/forms/FormsPubs/publication-or-17_101-431_2025.pdf#page=72",
+      "R5_21": "https://dor.sc.gov/sites/dor/files/policies/IL26-20.pdf#page=2",
+      "R5_22": "https://rfa.sc.gov/sites/rfa/files/2026-12/FY%2028-30%20Report.pdf#page=9",
+      "R5_23": "https://dor.sc.gov/resources-site/lawandpolicy/Documents/SCTIED-2025/Chapter%203-Individual%20Income%20Taxes.pdf#page=2",
+      "R5_24": "https://ksrevenue.gov/pdf/ip26.pdf#page=34",
+      "R5_25": "https://www.mass.gov/doc/draft-massachusetts-circular-m-income-tax-withholding-tables-at-50-effective-january-1-2027/download#page=12",
+      "R5_26": "https://www.michigan.gov/taxes/business-taxes/withholding/calendar-year-tax-information",
+      "R5_27": "https://revenue.delaware.gov/employers-guide-withholding-regulations-employers-duties/",
+      "R5_28": "https://tax.illinois.gov/forms/incometax/currentyear/individual/il-1040-instr/step-4---exemptions.html",
+      "R5_29": "https://www.pa.gov/agencies/revenue/forms-and-publications/pa-personal-income-tax-guide/tax-forgiveness",
+      "R5_30": "https://dor.mo.gov/taxation/individual/tax-types/income/year-changes/?3959a88c_page=6&707e5c93_page=4",
+      "R5_31": "https://revenue.la.gov/tax-education-and-faqs/faqs/income-tax-reform/does-louisiana-still-have-individual-income-tax-triggers/",
+      "R5_32": "https://www.revenue.la.gov/tax-education-and-faqs/faqs/income-tax-reform/what-are-the-individual-income-tax-rates-and-brackets/",
+      "R5_33": "https://www.revenue.alabama.gov/wp-content/uploads/2025/01/24schrsinstr.pdf#page=1",
+      "R6_01": "https://www.irs.gov/pub/irs-pdf/f8606.pdf#page=2",
+      "R6_02": "https://tax.colorado.gov/sites/default/files/2026-11/DR_1098_2027.pdf#page=2",
+      "R6_03": "https://tax.colorado.gov/income-tax-topics-social-security-pensions-and-annuities",
+      "R6_04": "https://portal.ct.gov/-/media/drs/forms/2026/income/2026-ct-1040-instructions_1226.pdf#page=24",
+      "R6_05": "https://dor.georgia.gov/document/document/2025-it-511-individual-income-tax-booklet/download#page=24",
+      "R6_06": "https://www.maine.gov/revenue/sites/maine.gov.revenue/files/inline-files/25_1040me_gen_instr_w_cover_pg.pdf#page=8",
+      "R6_07": "https://www.michigan.gov/taxes/questions/iit/accordion/roth/are-conversions-from-a-regular-ira-to-a-roth-ira-subject-to-michigan-individual-income-tax-1",
+      "R6_08": "https://revenue.mt.gov/files/Forms/Publication-1/Publication-1-2027.pdf#page=11",
+      "R6_09": "https://www.marylandcomptroller.gov/content/dam/mdcomp/tax/legal-publications/technical-bulletins/tb-51.pdf#page=1",
+      "R6_10": "https://services.marylandcomptroller.gov/taxes/en/seniors-and-retirees?id=kb_article_view&sysparm_article=KB0010205",
+      "R6_11": "https://www.tax.virginia.gov/sites/default/files/inline-files/2026-legislative-summary.pdf#page=9",
+      "R6_12": "https://tax.ri.gov/sites/g/files/xkgbur541/files/2026-11/ADV_2026_24_Inflation_Adjustments.pdf#page=4"
+    },
+    "last_updated": "2026-12-18",
+    "history": ["R1 examples", "R2 ownership and name changes", "R3 components", "R4 initial 51-record working draft", "R5 priority states and household benchmarks", "R6 final review candidate. Reconciled conversion sources and Montana age amount."]
+  },
+  "state_tax_rules": {
+    "AK": {
+      "tax_schedule": {
+        "type": "none"
+      },
+      "status": "estimated",
+      "notes": "screen only, no broad individual income tax. Confirm legal source.",
+      "sources": ["L001"]
+    },
+    "AL": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [500, 0.02],
+            [3000, 0.04],
+            [null, 0.05]
+          ],
+          "Other": [
+            [1000, 0.02],
+            [6000, 0.04],
+            [null, 0.05]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 3000,
+          "Other": 8500
+        },
+        "reduction": {
+          "measure": "state_adjusted_income",
+          "first_step_at": 26000,
+          "step": 500,
+          "amount_per_step": {
+            "Single": 25,
+            "Other": 175
+          },
+          "minimum": {
+            "Single": 2500,
+            "Other": 5000
+          }
+        }
+      },
+      "personal_exemption": {
+        "type": "fixed",
+        "amount": {
+          "Single": 1500,
+          "Other": 3000
+        }
+      },
+      "retirement_exclusions": [
+        {
+          "type": "full",
+          "minimum_age": 0,
+          "income_sources": ["pension"]
+        },
+        {
+          "type": "per_person",
+          "age_limits": [
+            [65, 6000]
+          ],
+          "income_sources": ["annuity", "traditional_distributions"]
+        }
+      ],
+      "federal_tax_deduction": {
+        "rate": 1
+      },
+      "status": "estimated",
+      "notes": "2025 deduction steps. Generic pension assumed defined benefit. Federal liability proxy excludes payroll.",
+      "sources": ["L002", "L102", "L103", "C1_rates", "C1_retirement", "R5_33"]
+    },
+    "AR": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [5600, 0],
+            [11200, 0.02],
+            [16000, 0.03],
+            [26400, 0.034],
+            [94800, 0.037],
+            [94900, 0.037, 7.3],
+            [95000, 0.037, 10],
+            [95100, 0.037, 10],
+            [95200, 0.037, 10],
+            [95300, 0.037, 10],
+            [95400, 0.037, 10],
+            [95500, 0.037, 10],
+            [95600, 0.037, 10],
+            [95700, 0.037, 10],
+            [95800, 0.037, 10],
+            [95900, 0.037, 10],
+            [96000, 0.037, 10],
+            [96100, 0.037, 10],
+            [96200, 0.037, 10],
+            [96300, 0.037, 10],
+            [96400, 0.037, 10],
+            [96500, 0.037, 10],
+            [96600, 0.037, 10],
+            [96700, 0.037, 10],
+            [96800, 0.037, 10],
+            [96900, 0.037, 10],
+            [97000, 0.037, 10],
+            [97100, 0.037, 10],
+            [97200, 0.037, 10],
+            [97300, 0.037, 10],
+            [97400, 0.037, 10],
+            [97500, 0.037, 10],
+            [97600, 0.037, 10],
+            [null, 0.037, 10]
+          ],
+          "Other": [
+            [5600, 0],
+            [11200, 0.02],
+            [16000, 0.03],
+            [26400, 0.034],
+            [94800, 0.037],
+            [94900, 0.037, 7.3],
+            [95000, 0.037, 10],
+            [95100, 0.037, 10],
+            [95200, 0.037, 10],
+            [95300, 0.037, 10],
+            [95400, 0.037, 10],
+            [95500, 0.037, 10],
+            [95600, 0.037, 10],
+            [95700, 0.037, 10],
+            [95800, 0.037, 10],
+            [95900, 0.037, 10],
+            [96000, 0.037, 10],
+            [96100, 0.037, 10],
+            [96200, 0.037, 10],
+            [96300, 0.037, 10],
+            [96400, 0.037, 10],
+            [96500, 0.037, 10],
+            [96600, 0.037, 10],
+            [96700, 0.037, 10],
+            [96800, 0.037, 10],
+            [96900, 0.037, 10],
+            [97000, 0.037, 10],
+            [97100, 0.037, 10],
+            [97200, 0.037, 10],
+            [97300, 0.037, 10],
+            [97400, 0.037, 10],
+            [97500, 0.037, 10],
+            [97600, 0.037, 10],
+            [null, 0.037, 10]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 2470,
+          "Other": 4940
+        }
+      },
+      "credits": [
+        {
+          "type": "fixed",
+          "amount": {
+            "Single": 29,
+            "Other": 58
+          }
+        }
+      ],
+      "retirement_exclusions": [
+        {
+          "type": "per_person",
+          "age_limits": [
+            [60, 6000]
+          ],
+          "income_sources": ["pension", "annuity", "traditional_distributions"]
+        }
+      ],
+      "status": "estimated",
+      "notes": "2026 approximate transition. Age 60 proxy also used for employer plan benefits. Joint income pooled.",
+      "sources": ["L003", "L100", "C1_rates", "C1_retirement"]
+    },
+    "AZ": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "flat",
+        "rate": 0.025
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 16600,
+          "Other": 33200
+        }
+      },
+      "status": "estimated",
+      "notes": "2027 federal basic amounts proxy the separately indexed state deduction. Age exemption carried. Public-plan exception omitted.",
+      "sources": ["L004", "L101", "C1_rates", "C1_retirement", "R5_01", "R5_02"],
+      "age_deduction": {
+        "type": "per_person",
+        "age_limits": [
+          [65, 2100]
+        ]
+      }
+    },
+    "CA": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [11456, 0.01],
+            [27157, 0.02],
+            [42861, 0.04],
+            [59498, 0.06],
+            [75197, 0.08],
+            [384109, 0.093],
+            [460927, 0.103],
+            [768213, 0.113],
+            [null, 0.123]
+          ],
+          "Other": [
+            [22912, 0.01],
+            [54314, 0.02],
+            [85722, 0.04],
+            [118996, 0.06],
+            [150394, 0.08],
+            [768218, 0.093],
+            [921854, 0.103],
+            [1536426, 0.113],
+            [null, 0.123]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 5900,
+          "Other": 11800
+        }
+      },
+      "credits": [
+        {
+          "type": "per_person",
+          "amount": 158,
+          "age_limits": [
+            [65, 158]
+          ]
+        }
+      ],
+      "surtax": {
+        "measure": "state_taxable_income",
+        "threshold": 1000000,
+        "rate": 0.01
+      },
+      "status": "provisional",
+      "notes": "2026 rate and credit update. Senior credit equals personal credit. Credit phaseout not modeled.",
+      "sources": ["L005", "L072", "L073", "C1_rates", "C1_retirement"]
+    },
+    "CO": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "income_threshold",
+        "minimum_age": 55,
+        "unconditional_age": 65,
+        "test": {
+          "measure": "federal_agi",
+          "operator": "<=",
+          "limit": {
+            "Single": 75000,
+            "Other": 95000
+          }
+        },
+        "fallback_owner_cap": 20000
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [25000, 0.037],
+            [100000, 0.042],
+            [500000, 0.044],
+            [750000, 0.074],
+            [1000000, 0.079],
+            [null, 0.084]
+          ],
+          "Other": [
+            [25000, 0.037],
+            [100000, 0.042],
+            [500000, 0.044],
+            [750000, 0.074],
+            [1000000, 0.079],
+            [null, 0.084]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "federal_linked",
+        "base": "federal_standard_with_age",
+        "conditional_cap": {
+          "test": {
+            "measure": "federal_agi",
+            "operator": ">",
+            "limit": 300000
+          },
+          "amount": {
+            "Single": 1000,
+            "Other": 2000
+          }
+        }
+      },
+      "retirement_exclusions": [
+        {
+          "type": "per_person",
+          "age_limits": [
+            [55, 20000],
+            [65, 24000]
+          ],
+          "income_sources": ["pension", "annuity", "traditional_distributions", "roth_conversion"],
+          "offset": {
+            "measure": "excluded_social_security",
+            "scope": "owner"
+          }
+        }
+      ],
+      "status": "provisional",
+      "notes": "2027 graduated rates. Assume eligible taxable traditional IRA conversions share the owner cap after excluded SS. Early distribution exceptions omitted.",
+      "sources": ["L006", "L056", "L057", "L058", "C1_rates", "C1_retirement", "R6_01", "R6_02", "R6_03"]
+    },
+    "CT": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "ct_worksheet",
+        "test": {
+          "measure": "federal_agi",
+          "operator": "<",
+          "limit": {
+            "Single": 75000,
+            "Other": 100000
+          }
+        },
+        "retained_fraction": 0.25
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [10000, 0.02],
+            [50000, 0.045],
+            [100000, 0.055],
+            [200000, 0.06],
+            [250000, 0.065],
+            [500000, 0.069],
+            [null, 0.0699]
+          ],
+          "Other": [
+            [20000, 0.02],
+            [100000, 0.045],
+            [200000, 0.055],
+            [400000, 0.06],
+            [500000, 0.065],
+            [1000000, 0.069],
+            [null, 0.0699]
+          ]
+        }
+      },
+      "personal_exemption": {
+        "type": "fixed",
+        "amount": {
+          "Single": 15000,
+          "Other": 24000
+        },
+        "reduction": {
+          "measure": "state_adjusted_income",
+          "start": {
+            "Single": 30000,
+            "Other": 48000
+          },
+          "step": 1000,
+          "amount_per_step": 1000
+        }
+      },
+      "tax_adjustment": {
+        "type": "fixed_table",
+        "measure": "state_adjusted_income",
+        "bands": {
+          "Single": [
+            [56500, 0],
+            [61500, 25],
+            [66500, 50],
+            [71500, 75],
+            [76500, 100],
+            [81500, 125],
+            [86500, 150],
+            [91500, 175],
+            [96500, 200],
+            [101500, 225],
+            [105000, 250],
+            [110000, 275],
+            [115000, 300],
+            [120000, 325],
+            [125000, 350],
+            [130000, 375],
+            [135000, 400],
+            [140000, 425],
+            [145000, 450],
+            [150000, 475],
+            [200000, 500],
+            [205000, 590],
+            [210000, 680],
+            [215000, 770],
+            [220000, 860],
+            [225000, 950],
+            [230000, 1040],
+            [235000, 1130],
+            [240000, 1220],
+            [245000, 1310],
+            [250000, 1400],
+            [255000, 1490],
+            [260000, 1580],
+            [265000, 1670],
+            [270000, 1760],
+            [275000, 1850],
+            [280000, 1940],
+            [285000, 2030],
+            [290000, 2120],
+            [295000, 2210],
+            [300000, 2300],
+            [305000, 2390],
+            [310000, 2480],
+            [315000, 2570],
+            [320000, 2660],
+            [325000, 2750],
+            [330000, 2840],
+            [335000, 2930],
+            [340000, 3020],
+            [345000, 3110],
+            [500000, 3200],
+            [505000, 3250],
+            [510000, 3300],
+            [515000, 3350],
+            [520000, 3400],
+            [525000, 3450],
+            [530000, 3500],
+            [535000, 3550],
+            [540000, 3600],
+            [null, 3650]
+          ],
+          "Other": [
+            [100500, 0],
+            [105500, 50],
+            [110500, 100],
+            [115500, 150],
+            [120500, 200],
+            [125500, 250],
+            [130500, 300],
+            [135500, 350],
+            [140500, 400],
+            [145500, 450],
+            [210000, 500],
+            [220000, 550],
+            [230000, 600],
+            [240000, 650],
+            [250000, 700],
+            [260000, 750],
+            [270000, 800],
+            [280000, 850],
+            [290000, 900],
+            [300000, 950],
+            [400000, 1000],
+            [410000, 1180],
+            [420000, 1360],
+            [430000, 1540],
+            [440000, 1720],
+            [450000, 1900],
+            [460000, 2080],
+            [470000, 2260],
+            [480000, 2440],
+            [490000, 2620],
+            [500000, 2800],
+            [510000, 2980],
+            [520000, 3160],
+            [530000, 3340],
+            [540000, 3520],
+            [550000, 3700],
+            [560000, 3880],
+            [570000, 4060],
+            [580000, 4240],
+            [590000, 4420],
+            [600000, 4600],
+            [610000, 4780],
+            [620000, 4960],
+            [630000, 5140],
+            [640000, 5320],
+            [650000, 5500],
+            [660000, 5680],
+            [670000, 5860],
+            [680000, 6040],
+            [690000, 6220],
+            [1000000, 6400],
+            [1010000, 6500],
+            [1020000, 6600],
+            [1030000, 6700],
+            [1040000, 6800],
+            [1050000, 6900],
+            [1060000, 7000],
+            [1070000, 7100],
+            [1080000, 7200],
+            [null, 7300]
+          ]
+        }
+      },
+      "retirement_exclusions": [
+        {
+          "type": "full",
+          "minimum_age": 0,
+          "income_sources": ["pension", "annuity", "traditional_distributions", "roth_conversion"],
+          "factor": {
+            "target": "eligible_income",
+            "measure": "federal_agi",
+            "lower_bounds": {
+              "Single": [
+                [0, 1],
+                [75000, 0.85],
+                [77500, 0.7],
+                [80000, 0.55],
+                [82500, 0.4],
+                [85000, 0.25],
+                [87500, 0.1],
+                [90000, 0.05],
+                [95000, 0.025],
+                [100000, 0]
+              ],
+              "Other": [
+                [0, 1],
+                [100000, 0.85],
+                [105000, 0.7],
+                [110000, 0.55],
+                [115000, 0.4],
+                [120000, 0.25],
+                [125000, 0.1],
+                [130000, 0.05],
+                [140000, 0.025],
+                [150000, 0]
+              ]
+            }
+          }
+        }
+      ],
+      "credits": [
+        {
+          "type": "percentage_table",
+          "base": "pre_credit_tax",
+          "measure": "state_adjusted_income",
+          "bands": {
+            "Single": [
+              [18800, 0.75],
+              [19300, 0.7],
+              [19800, 0.65],
+              [20300, 0.6],
+              [20800, 0.55],
+              [21300, 0.5],
+              [21800, 0.45],
+              [22300, 0.4],
+              [25000, 0.35],
+              [25500, 0.3],
+              [26000, 0.25],
+              [26500, 0.2],
+              [31300, 0.15],
+              [31800, 0.14],
+              [32300, 0.13],
+              [32800, 0.12],
+              [33300, 0.11],
+              [60000, 0.1],
+              [60500, 0.09],
+              [61000, 0.08],
+              [61500, 0.07],
+              [62000, 0.06],
+              [62500, 0.05],
+              [63000, 0.04],
+              [63500, 0.03],
+              [64000, 0.02],
+              [64500, 0.01],
+              [null, 0]
+            ],
+            "Other": [
+              [30000, 0.75],
+              [30500, 0.7],
+              [31000, 0.65],
+              [31500, 0.6],
+              [32000, 0.55],
+              [32500, 0.5],
+              [33000, 0.45],
+              [33500, 0.4],
+              [40000, 0.35],
+              [40500, 0.3],
+              [41000, 0.25],
+              [41500, 0.2],
+              [50000, 0.15],
+              [50500, 0.14],
+              [51000, 0.13],
+              [51500, 0.12],
+              [52000, 0.11],
+              [96000, 0.1],
+              [96500, 0.09],
+              [97000, 0.08],
+              [97500, 0.07],
+              [98000, 0.06],
+              [98500, 0.05],
+              [99000, 0.04],
+              [99500, 0.03],
+              [100000, 0.02],
+              [100500, 0.01],
+              [null, 0]
+            ]
+          }
+        }
+      ],
+      "status": "provisional",
+      "notes": "2026 instructions. Traditional IRA conversions use line 4b proxy before AGI phaseout. Combined adjustments C and D applied once.",
+      "sources": ["L007", "L054", "L055", "L074", "C1_rates", "C1_retirement", "R6_01", "R6_04"]
+    },
+    "DC": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [10000, 0.04],
+            [40000, 0.06],
+            [60000, 0.065],
+            [250000, 0.085],
+            [500000, 0.0925],
+            [1000000, 0.0975],
+            [null, 0.1075]
+          ],
+          "Other": [
+            [10000, 0.04],
+            [40000, 0.06],
+            [60000, 0.065],
+            [250000, 0.085],
+            [500000, 0.0925],
+            [1000000, 0.0975],
+            [null, 0.1075]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "federal_linked",
+        "base": "federal_standard_with_age"
+      },
+      "status": "estimated",
+      "notes": "Federal deduction linkage assumed. Local and special credits omitted.",
+      "sources": ["L008", "C1_rates", "C1_retirement"]
+    },
+    "DE": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [2000, 0.0],
+            [5000, 0.022],
+            [10000, 0.039],
+            [20000, 0.048],
+            [25000, 0.052],
+            [60000, 0.0555],
+            [null, 0.066]
+          ],
+          "Other": [
+            [2000, 0.0],
+            [5000, 0.022],
+            [10000, 0.039],
+            [20000, 0.048],
+            [25000, 0.052],
+            [60000, 0.0555],
+            [null, 0.066]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 3250,
+          "Other": 6500
+        }
+      },
+      "credits": [
+        {
+          "type": "fixed",
+          "amount": {
+            "Single": 110,
+            "Other": 220
+          }
+        }
+      ],
+      "retirement_exclusions": [
+        {
+          "type": "per_person",
+          "age_limits": [
+            [0, 2000]
+          ],
+          "income_sources": ["pension", "annuity"],
+          "maximum_age": 59
+        },
+        {
+          "type": "per_person",
+          "age_limits": [
+            [60, 12500]
+          ],
+          "income_sources": ["pension", "annuity", "traditional_distributions", "interest", "qualified_dividends"]
+        }
+      ],
+      "status": "estimated",
+      "notes": "2026 survey. Joint pooling. Younger owner plan eligibility approximate.",
+      "sources": ["L009", "C1_rates", "C1_retirement", "R5_27"]
+    },
+    "FL": {
+      "tax_schedule": {
+        "type": "none"
+      },
+      "status": "verified",
+      "notes": "No personal income tax in baseline.",
+      "sources": ["L010"]
+    },
+    "GA": {
+      "status": "estimated",
+      "sources": ["GA1", "GA2", "GA3", "GA4", "L011", "C1_rates", "C1_retirement", "R5_03", "R5_04", "R6_01", "R6_05"],
+      "notes": "2027 retirement caps. Traditional IRA conversions use taxable IRA proxy. Carry 2026 rate and deductions pending confirmed trigger outcome.",
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "retirement_exclusions": [
+        {
+          "type": "per_person",
+          "age_limits": [
+            [62, 35000],
+            [65, 70000]
+          ],
+          "income_sources": ["pension", "annuity", "traditional_distributions", "interest", "qualified_dividends", "employment", "roth_conversion"],
+          "source_limits": {
+            "employment": 4000
+          }
+        }
+      ],
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 15000,
+          "Other": 30000
+        }
+      },
+      "tax_schedule": {
+        "type": "flat",
+        "rate": 0.0499
+      }
+    },
+    "HI": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [14400, 0.014],
+            [19200, 0.025],
+            [24000, 0.05],
+            [36000, 0.064],
+            [48000, 0.068],
+            [125000, 0.072],
+            [175000, 0.076],
+            [225000, 0.0825],
+            [275000, 0.09],
+            [325000, 0.1],
+            [500000, 0.11],
+            [null, 0.13]
+          ],
+          "Other": [
+            [28800, 0.014],
+            [38400, 0.025],
+            [48000, 0.05],
+            [72000, 0.064],
+            [96000, 0.068],
+            [250000, 0.072],
+            [350000, 0.076],
+            [450000, 0.0825],
+            [550000, 0.09],
+            [650000, 0.1],
+            [1000000, 0.11],
+            [null, 0.13]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 8000,
+          "Other": 16000
+        }
+      },
+      "personal_exemption": {
+        "type": "fixed",
+        "amount": {
+          "Single": 1144,
+          "Other": 2288
+        }
+      },
+      "retirement_exclusions": [
+        {
+          "type": "full",
+          "minimum_age": 0,
+          "income_sources": ["pension"]
+        }
+      ],
+      "status": "provisional",
+      "notes": "2027 Act 24 rates and 8000/16000 basic deductions. Additional age exemption. Assume pension fully employer funded. IRA and generic annuity taxable.",
+      "sources": ["L012", "L075", "L076", "C1_rates", "C1_retirement", "R5_05", "R5_06", "R5_07", "R5_08"],
+      "age_deduction": {
+        "type": "per_person",
+        "age_limits": [
+          [65, 1144]
+        ]
+      }
+    },
+    "IA": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "flat",
+        "rate": 0.038
+      },
+      "standard_deduction": {
+        "type": "federal_linked",
+        "base": "federal_standard_with_age"
+      },
+      "credits": [
+        {
+          "type": "fixed",
+          "amount": {
+            "Single": 40,
+            "Other": 80
+          }
+        }
+      ],
+      "retirement_exclusions": [
+        {
+          "type": "full",
+          "minimum_age": 55,
+          "income_sources": ["pension", "annuity", "traditional_distributions", "roth_conversion"]
+        }
+      ],
+      "liability_exemption": {
+        "measure": "state_adjusted_income",
+        "operator": "<=",
+        "limit": {
+          "Single": 9000,
+          "Other": 13500
+        },
+        "any_filer_age": 65,
+        "age_limit": {
+          "Single": 24000,
+          "Other": 32000
+        }
+      },
+      "status": "provisional",
+      "notes": "2026 limits and 2027 federal deduction. Forgo narrow single tax transition. Conversions eligible at 55.",
+      "sources": ["L013", "L068", "L069", "L070", "L077", "C1_rates", "C1_retirement"]
+    },
+    "ID": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [4811, 0.0],
+            [null, 0.053]
+          ],
+          "Other": [
+            [9622, 0.0],
+            [null, 0.053]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "federal_linked",
+        "base": "federal_standard_with_age"
+      },
+      "status": "estimated",
+      "notes": "Hold 2025 zero bands and 5.3 percent. Federal standard including age used as proxy. No special public pension.",
+      "sources": ["L014", "C1_rates", "C1_retirement", "R5_09", "R5_10"]
+    },
+    "IL": {
+      "status": "provisional",
+      "sources": ["IL1", "IL2", "IL3", "L015", "C1_rates", "C1_retirement", "R5_28"],
+      "notes": "2026 personal amount. Qualified generic plans and IRA conversions. Confirm 2027 amount.",
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "retirement_exclusions": [
+        {
+          "type": "full",
+          "income_sources": ["pension", "annuity", "traditional_distributions", "roth_conversion"]
+        }
+      ],
+      "personal_exemption": {
+        "type": "per_person",
+        "amount": 2925,
+        "age_limits": [
+          [65, 1000]
+        ],
+        "test": {
+          "measure": "federal_agi",
+          "operator": "<=",
+          "limit": {
+            "Single": 250000,
+            "Other": 500000
+          }
+        }
+      },
+      "tax_schedule": {
+        "type": "flat",
+        "rate": 0.0495
+      }
+    },
+    "IN": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "flat",
+        "rate": 0.029
+      },
+      "personal_exemption": {
+        "type": "fixed",
+        "amount": {
+          "Single": 1000,
+          "Other": 2000
+        }
+      },
+      "status": "provisional",
+      "notes": "2027 state rate. 2026 allowances. No county tax, supplemental senior or public plan relief.",
+      "sources": ["L016", "C1_rates", "C1_retirement"]
+    },
+    "KS": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [23000, 0.052],
+            [null, 0.0558]
+          ],
+          "Other": [
+            [46000, 0.052],
+            [null, 0.0558]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 3605,
+          "Other": 8240
+        },
+        "additional_age_65": {
+          "Single": 850,
+          "Other": 700
+        }
+      },
+      "personal_exemption": {
+        "type": "fixed",
+        "amount": {
+          "Single": 9160,
+          "Other": 18320
+        }
+      },
+      "status": "provisional",
+      "notes": "2026 schedules and age worksheet. Hold pending 2027 trigger check. Special pensions omitted.",
+      "sources": ["L017", "C1_rates", "C1_retirement", "R5_24"]
+    },
+    "KY": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "flat",
+        "rate": 0.035
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 3470,
+          "Other": 3470
+        }
+      },
+      "retirement_exclusions": [
+        {
+          "type": "per_person",
+          "age_limits": [
+            [0, 31110]
+          ],
+          "income_sources": ["pension", "annuity", "traditional_distributions"]
+        }
+      ],
+      "status": "provisional",
+      "notes": "2027 deduction once per return. Generic retirement exclusion per person. No public-service adjustment.",
+      "sources": ["L018", "L078", "C1_rates", "C1_retirement"]
+    },
+    "LA": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "flat",
+        "rate": 0.03
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 12875,
+          "Other": 25750
+        }
+      },
+      "retirement_exclusions": [
+        {
+          "type": "per_person",
+          "age_limits": [
+            [65, 12324]
+          ],
+          "income_sources": ["pension", "annuity", "traditional_distributions"]
+        }
+      ],
+      "status": "estimated",
+      "notes": "Earlier indexed estimates retained. Refresh age exclusion and standard deduction for 2027.",
+      "sources": ["L019", "L104", "C1_rates", "C1_retirement", "R5_31", "R5_32"]
+    },
+    "MA": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "flat",
+        "rate": 0.05
+      },
+      "personal_exemption": {
+        "type": "fixed",
+        "amount": {
+          "Single": 4400,
+          "Other": 8800
+        }
+      },
+      "surtax": {
+        "measure": "state_taxable_income",
+        "threshold": 1143700,
+        "rate": 0.04
+      },
+      "age_deduction": {
+        "type": "per_person",
+        "age_limits": [
+          [65, 700]
+        ]
+      },
+      "liability_exemption": {
+        "measure": "state_adjusted_income",
+        "operator": "<=",
+        "limit": {
+          "Single": 8000,
+          "Other": 16400
+        }
+      },
+      "status": "provisional",
+      "notes": "2027 draft surtax threshold. No-tax status uses state adjusted income. Limited income credit omitted.",
+      "sources": ["L020", "C1_rates", "C1_retirement", "R5_25"]
+    },
+    "MD": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [1000, 0.02],
+            [2000, 0.03],
+            [3000, 0.04],
+            [100000, 0.0475],
+            [125000, 0.05],
+            [150000, 0.0525],
+            [250000, 0.055],
+            [500000, 0.0575],
+            [1000000, 0.0625],
+            [null, 0.065]
+          ],
+          "Other": [
+            [1000, 0.02],
+            [2000, 0.03],
+            [3000, 0.04],
+            [150000, 0.0475],
+            [175000, 0.05],
+            [225000, 0.0525],
+            [300000, 0.055],
+            [600000, 0.0575],
+            [1200000, 0.0625],
+            [null, 0.065]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 3350,
+          "Other": 6700
+        }
+      },
+      "personal_exemption": {
+        "type": "per_person_table",
+        "measure": "federal_agi",
+        "bands": {
+          "Single": [
+            [100000, 3200],
+            [125000, 1600],
+            [150000, 800],
+            [null, 0]
+          ],
+          "Other": [
+            [150000, 3200],
+            [175000, 1600],
+            [200000, 800],
+            [null, 0]
+          ]
+        }
+      },
+      "retirement_exclusions": [
+        {
+          "type": "per_person",
+          "age_limits": [
+            [65, 40600]
+          ],
+          "income_sources": ["pension", "annuity"],
+          "offset": {
+            "measure": "gross_social_security",
+            "scope": "owner"
+          }
+        }
+      ],
+      "age_deduction": {
+        "type": "per_person",
+        "age_limits": [
+          [65, 1000]
+        ]
+      },
+      "credits": [
+        {
+          "type": "eligible_count",
+          "minimum_age": 65,
+          "amounts": [0, 1000, 1750],
+          "test": {
+            "measure": "federal_agi",
+            "operator": "<=",
+            "limit": {
+              "Single": 100000,
+              "Other": 150000
+            }
+          }
+        }
+      ],
+      "status": "provisional",
+      "notes": "2026 owner pension cap. 2025 standard and senior credit. Traditional accounts treated as IRAs. No local taxes.",
+      "sources": ["L021", "L064", "L079", "L080", "L081", "C1_rates", "C1_retirement", "R6_09", "R6_10"]
+    },
+    "ME": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [28250, 0.058],
+            [66850, 0.0675],
+            [1000000, 0.0715],
+            [null, 0.0915]
+          ],
+          "Other": [
+            [56500, 0.058],
+            [133750, 0.0675],
+            [1500000, 0.0715],
+            [null, 0.0915]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 16600,
+          "Other": 33200
+        },
+        "additional_age_65": {
+          "Single": 2100,
+          "Other": 1700
+        },
+        "reduction": {
+          "measure": "state_adjusted_income",
+          "start": {
+            "Single": 105400,
+            "Other": 210850
+          },
+          "width": {
+            "Single": 75000,
+            "Other": 150000
+          }
+        }
+      },
+      "personal_exemption": {
+        "type": "per_person",
+        "amount": 5450,
+        "reduction": {
+          "measure": "state_adjusted_income",
+          "start": {
+            "Single": 341000,
+            "Other": 409150
+          },
+          "width": 125000
+        }
+      },
+      "retirement_exclusions": [
+        {
+          "type": "per_person",
+          "age_limits": [
+            [60, 49824]
+          ],
+          "income_sources": ["pension", "annuity", "traditional_distributions"],
+          "offset": {
+            "measure": "gross_social_security",
+            "scope": "owner"
+          },
+          "factor": {
+            "target": "actual_claim",
+            "measure": "federal_agi",
+            "start": {
+              "Single": 125000,
+              "Other": 250000
+            },
+            "width": 100000
+          }
+        }
+      ],
+      "status": "estimated",
+      "notes": "2027 withholding thresholds and allowances, federal age amounts. Hold 2026 pension cap and exemption phaseout starts and 2025 pension starts. Age 60 proxies distribution eligibility.",
+      "sources": ["L022", "L065", "L066", "L082", "L083", "L084", "C1_rates", "C1_retirement", "R5_11", "R5_12", "R6_06"]
+    },
+    "MI": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "flat",
+        "rate": 0.0425
+      },
+      "personal_exemption": {
+        "type": "per_person",
+        "amount": 6100
+      },
+      "retirement_exclusions": [
+        {
+          "type": "household",
+          "minimum_age": 60,
+          "amount": {
+            "Single": 67610,
+            "Other": 135220
+          },
+          "income_sources": ["pension", "annuity", "traditional_distributions", "roth_conversion"]
+        }
+      ],
+      "status": "estimated",
+      "notes": "2027 withholding proxy. 2026 plan cap and age 60 proxy. No survivor-specific election.",
+      "sources": ["L023", "L110", "C1_rates", "C1_retirement", "R5_26", "R6_07"]
+    },
+    "MN": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "phaseout",
+        "reduction": {
+          "measure": "federal_agi",
+          "start": {
+            "Single": 89210,
+            "Other": 114370
+          },
+          "step": 4000,
+          "fraction_per_step": 0.1
+        }
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [34390, 0.0535],
+            [112980, 0.068],
+            [209740, 0.0785],
+            [null, 0.0985]
+          ],
+          "Other": [
+            [50280, 0.0535],
+            [199750, 0.068],
+            [348890, 0.0785],
+            [null, 0.0985]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 15800,
+          "Other": 31600
+        },
+        "additional_age_65": {
+          "Single": 2100,
+          "Other": 1650
+        },
+        "reduction": {
+          "measure": "federal_agi",
+          "marginal_bands": [
+            [252350, 0],
+            [348750, 0.03],
+            [null, 0.1]
+          ],
+          "maximum_fraction": 0.8
+        }
+      },
+      "status": "provisional",
+      "notes": "2027 rates, deduction and stepped SS. Alternate SS and investment surtax excluded by decision.",
+      "sources": ["L024", "L059", "L060", "L061", "L062", "L063", "C1_rates", "C1_retirement"]
+    },
+    "MO": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [1348, 0.0],
+            [2696, 0.02],
+            [4044, 0.025],
+            [5392, 0.03],
+            [6740, 0.035],
+            [8088, 0.04],
+            [9436, 0.045],
+            [null, 0.047]
+          ],
+          "Other": [
+            [1348, 0.0],
+            [2696, 0.02],
+            [4044, 0.025],
+            [5392, 0.03],
+            [6740, 0.035],
+            [8088, 0.04],
+            [9436, 0.045],
+            [null, 0.047]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "federal_linked",
+        "base": "federal_standard_with_age"
+      },
+      "retirement_exclusions": [
+        {
+          "type": "per_person",
+          "age_limits": [
+            [0, 6000]
+          ],
+          "income_sources": ["pension", "annuity", "traditional_distributions"],
+          "reduction": {
+            "measure": "federal_agi",
+            "start": {
+              "Single": 25000,
+              "Other": 32000
+            },
+            "per_dollar": 1
+          }
+        }
+      ],
+      "federal_tax_deduction": {
+        "measure": "state_adjusted_income",
+        "bands": [
+          [25000, 0.35],
+          [50000, 0.25],
+          [100000, 0.15],
+          [125000, 0.05],
+          [null, 0]
+        ],
+        "cap": {
+          "Single": 5000,
+          "Other": 10000
+        }
+      },
+      "status": "estimated",
+      "notes": "2026 schedule, joint pooled. Private pension reduction per recipient. Federal liability on modeled state AGI. Public pensions and special gains omitted.",
+      "sources": ["L025", "L105", "C1_rates", "C1_retirement", "R5_30"]
+    },
+    "MS": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [10000, 0.0],
+            [null, 0.0375]
+          ],
+          "Other": [
+            [10000, 0.0],
+            [null, 0.0375]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 2300,
+          "Other": 4600
+        }
+      },
+      "personal_exemption": {
+        "type": "fixed",
+        "amount": {
+          "Single": 6000,
+          "Other": 12000
+        }
+      },
+      "retirement_exclusions": [
+        {
+          "type": "full",
+          "minimum_age": 60,
+          "income_sources": ["pension", "annuity", "traditional_distributions"]
+        }
+      ],
+      "status": "provisional",
+      "notes": "2027 rate. Qualifying plan and normal retirement at 60 assumed. Conversions taxable.",
+      "sources": ["L026", "L106", "C1_rates", "C1_retirement"]
+    },
+    "MT": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "federal"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [65000, 0.047],
+            [null, 0.054]
+          ],
+          "Other": [
+            [130000, 0.047],
+            [null, 0.054]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "federal_linked",
+        "base": "federal_standard_with_age"
+      },
+      "age_deduction": {
+        "type": "per_person",
+        "age_limits": [
+          [65, 5660]
+        ]
+      },
+      "status": "provisional",
+      "notes": "2027 ordinary schedule and age subtraction. SS follows federal. Separate net long-term gains rates omitted.",
+      "sources": ["L027", "L112", "C1_rates", "C1_retirement", "R6_08"]
+    },
+    "NC": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "flat",
+        "rate": 0.0349
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 12750,
+          "Other": 25500
+        }
+      },
+      "status": "provisional",
+      "notes": "2027 rate. Prior deduction. Bailey and military exceptions omitted.",
+      "sources": ["L028", "C1_rates", "C1_retirement"]
+    },
+    "ND": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [49575, 0],
+            [250400, 0.0195],
+            [null, 0.025]
+          ],
+          "Other": [
+            [82800, 0],
+            [304850, 0.0195],
+            [null, 0.025]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "federal_linked",
+        "base": "federal_standard_with_age"
+      },
+      "status": "estimated",
+      "notes": "2026 estimated schedules. Federal standard assumed. Verify 2027 thresholds.",
+      "sources": ["L029", "C1_rates", "C1_retirement"]
+    },
+    "NE": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [4270, 0.0246],
+            [25570, 0.0351],
+            [null, 0.0399]
+          ],
+          "Other": [
+            [8520, 0.0246],
+            [51150, 0.0351],
+            [null, 0.0399]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 9100,
+          "Other": 18200
+        },
+        "additional_age_65": {
+          "Single": 2150,
+          "Other": 1750
+        }
+      },
+      "credits": [
+        {
+          "type": "fixed",
+          "amount": {
+            "Single": 181,
+            "Other": 362
+          }
+        }
+      ],
+      "status": "provisional",
+      "notes": "2027 estimated schedule and allowances. Final return pending.",
+      "sources": ["L030", "L109", "C1_rates", "C1_retirement"]
+    },
+    "NH": {
+      "tax_schedule": {
+        "type": "none"
+      },
+      "status": "verified",
+      "notes": "Interest and dividend tax repealed effective 2025. No broad personal income tax.",
+      "sources": ["L031"]
+    },
+    "NJ": {
+      "status": "provisional",
+      "sources": ["NJ1", "NJ2", "NJ3", "NJ4", "L032", "C1_rates", "C1_retirement"],
+      "notes": "2026 Worksheet D. Federal taxable IRA basis proxy. Taxable conversions included in line 20a. Other pass limited to modeled earnings, dividends and interest.",
+      "income_base": "independent",
+      "social_security": {
+        "type": "exempt"
+      },
+      "retirement_exclusions": [
+        {
+          "type": "household",
+          "minimum_age": 62,
+          "income_sources": ["pension", "annuity", "traditional_distributions", "roth_conversion"],
+          "measure": "state_pre_retirement_income",
+          "bands": {
+            "Single": [
+              [100000, "cap", 75000],
+              [125000, "eligible_income", 0.375],
+              [150000, "eligible_income", 0.1875],
+              [null, "eligible_income", 0]
+            ],
+            "Other": [
+              [100000, "cap", 100000],
+              [125000, "eligible_income", 0.5],
+              [150000, "eligible_income", 0.25],
+              [null, "eligible_income", 0]
+            ]
+          },
+          "unused_allowance": {
+            "percentage_base": "state_pre_retirement_income",
+            "test": {
+              "measure": "household_employment",
+              "operator": "<=",
+              "limit": 3000
+            },
+            "income_sources": ["interest", "qualified_dividends", "employment"]
+          }
+        }
+      ],
+      "personal_exemption": {
+        "type": "per_person",
+        "amount": 1000,
+        "age_limits": [
+          [65, 1000]
+        ]
+      },
+      "liability_exemption": {
+        "measure": "state_adjusted_income",
+        "operator": "<=",
+        "limit": {
+          "Single": 10000,
+          "Other": 20000
+        }
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [20000, 0.014],
+            [35000, 0.0175],
+            [40000, 0.035],
+            [75000, 0.05525],
+            [500000, 0.0637],
+            [1000000, 0.0897],
+            [null, 0.1075]
+          ],
+          "Other": [
+            [20000, 0.014],
+            [50000, 0.0175],
+            [70000, 0.0245],
+            [80000, 0.035],
+            [150000, 0.05525],
+            [500000, 0.0637],
+            [1000000, 0.0897],
+            [null, 0.1075]
+          ]
+        }
+      }
+    },
+    "NM": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "income_threshold",
+        "test": {
+          "measure": "federal_agi",
+          "operator": "<=",
+          "limit": {
+            "Single": 100000,
+            "Other": 150000
+          }
+        }
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [5500, 0.015],
+            [16500, 0.032],
+            [33500, 0.043],
+            [66500, 0.047],
+            [210000, 0.049],
+            [null, 0.059]
+          ],
+          "Other": [
+            [8000, 0.015],
+            [25000, 0.032],
+            [50000, 0.043],
+            [100000, 0.047],
+            [315000, 0.049],
+            [null, 0.059]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "federal_linked",
+        "base": "federal_standard_with_age"
+      },
+      "age_deduction": {
+        "type": "per_person_table",
+        "minimum_age": 65,
+        "measure": "federal_agi",
+        "bands": {
+          "Single": [
+            [18000, 8000],
+            [19500, 7000],
+            [21000, 6000],
+            [22500, 5000],
+            [24000, 4000],
+            [25500, 3000],
+            [27000, 2000],
+            [28500, 1000],
+            [null, 0]
+          ],
+          "Other": [
+            [30000, 8000],
+            [33000, 7000],
+            [36000, 6000],
+            [39000, 5000],
+            [42000, 4000],
+            [45000, 3000],
+            [48000, 2000],
+            [51000, 1000],
+            [null, 0]
+          ]
+        }
+      },
+      "status": "provisional",
+      "notes": "SS included in exemption at equality. Senior amounts per eligible person. Additional low-income relief omitted.",
+      "sources": ["L033", "L111", "C1_rates", "C1_retirement", "R5_13", "R5_14"]
+    },
+    "NV": {
+      "tax_schedule": {
+        "type": "none"
+      },
+      "status": "verified",
+      "notes": "No individual income tax in baseline.",
+      "sources": ["L034"]
+    },
+    "NY": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [8500, 0.038],
+            [11700, 0.043],
+            [13900, 0.0505],
+            [80650, 0.053],
+            [215400, 0.058],
+            [1077550, 0.0685],
+            [5000000, 0.0965],
+            [25000000, 0.103],
+            [null, 0.109]
+          ],
+          "Other": [
+            [17150, 0.038],
+            [23600, 0.043],
+            [27900, 0.0505],
+            [161550, 0.053],
+            [323200, 0.058],
+            [2155350, 0.0685],
+            [5000000, 0.0965],
+            [25000000, 0.103],
+            [null, 0.109]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 8000,
+          "Other": 16050
+        }
+      },
+      "tax_adjustment": {
+        "type": "ny_recapture",
+        "measure": "state_adjusted_income",
+        "selector": "state_taxable_income",
+        "start": 107650,
+        "width": 50000,
+        "high_threshold": 25000000,
+        "high_rate": 0.109,
+        "low_limit": {
+          "Single": 80650,
+          "Other": 27900
+        },
+        "low_rate": {
+          "Single": 0.058,
+          "Other": 0.053
+        },
+        "bands": {
+          "Single": [
+            [215400, 0, 568, 107650],
+            [1077550, 568, 2261, 215400],
+            [5000000, 2829, 30172, 1077550],
+            [25000000, 33001, 32500, 5000000]
+          ],
+          "Other": [
+            [161550, 0, 333, 107650],
+            [323200, 333, 808, 161550],
+            [2155350, 1141, 3393, 323200],
+            [5000000, 4534, 60350, 2155350],
+            [25000000, 64884, 32500, 5000000]
+          ]
+        }
+      },
+      "retirement_exclusions": [
+        {
+          "type": "per_person",
+          "age_limits": [
+            [60, 20000]
+          ],
+          "income_sources": ["pension", "annuity", "traditional_distributions", "roth_conversion"]
+        }
+      ],
+      "status": "provisional",
+      "notes": "2027 schedule and recapture. 2026 deductions. Age 60 approximates 59.5. Generic retirement includes IRA conversions. No local tax.",
+      "sources": ["L035", "L085", "L086", "C1_rates", "C1_retirement"]
+    },
+    "OH": {
+      "status": "estimated",
+      "sources": ["OH1", "OH2", "OH3", "OH4", "OH5", "L036", "L087", "L088", "C1_rates", "C1_retirement", "R5_15", "R5_16", "R5_17", "R5_18"],
+      "notes": "Carry 2026 entry charge, thresholds and exemptions pending 2027 indexing. Assume qualifying retirement payouts and no prior lump sum elections. Joint credit uses remaining tax. See R5 proxy.",
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [26050, 0],
+            [null, 0.0275, 332]
+          ],
+          "Other": [
+            [26050, 0],
+            [null, 0.0275, 332]
+          ]
+        }
+      },
+      "personal_exemption": {
+        "type": "per_person_table",
+        "measure": "state_adjusted_income",
+        "test": {
+          "measure": "state_adjusted_income",
+          "operator": "<",
+          "limit": 500000
+        },
+        "bands": [
+          [40000, 2400],
+          [80000, 2150],
+          [null, 1900]
+        ]
+      },
+      "credits": [
+        {
+          "type": "amount_table",
+          "measure": "retirement_income",
+          "test": {
+            "measure": "state_taxable_income",
+            "operator": "<",
+            "limit": 100000
+          },
+          "bands": [
+            [500, 0],
+            [1500, 25],
+            [3000, 50],
+            [5000, 80],
+            [8000, 130],
+            [null, 200]
+          ]
+        },
+        {
+          "type": "fixed",
+          "amount": 50,
+          "any_filer_age": 65,
+          "test": {
+            "measure": "state_taxable_income",
+            "operator": "<",
+            "limit": 100000
+          }
+        },
+        {
+          "type": "percentage_table",
+          "base": "remaining_tax",
+          "filing": "Other",
+          "minimum_each_qualifying_income": 500,
+          "test": {
+            "measure": "state_adjusted_income",
+            "operator": "<",
+            "limit": 500000
+          },
+          "measure": "state_taxable_income",
+          "bands": [
+            [25000, 0.2],
+            [50000, 0.15],
+            [75000, 0.1],
+            [null, 0.05]
+          ],
+          "cap": 650
+        }
+      ]
+    },
+    "OK": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [3750, 0.0],
+            [4900, 0.025],
+            [7200, 0.035],
+            [null, 0.045]
+          ],
+          "Other": [
+            [7500, 0.0],
+            [9800, 0.025],
+            [14400, 0.035],
+            [null, 0.045]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 6350,
+          "Other": 12700
+        }
+      },
+      "personal_exemption": {
+        "type": "fixed",
+        "amount": {
+          "Single": 1000,
+          "Other": 2000
+        }
+      },
+      "retirement_exclusions": [
+        {
+          "type": "per_person",
+          "age_limits": [
+            [0, 10000]
+          ],
+          "income_sources": ["pension", "annuity", "traditional_distributions"]
+        }
+      ],
+      "status": "provisional",
+      "notes": "2026 schedule. Retirement cap per owner. No government plan variants.",
+      "sources": ["L037", "L113", "C1_rates", "C1_retirement"]
+    },
+    "OR": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [4550, 0.0475],
+            [11400, 0.0675],
+            [125000, 0.0875],
+            [null, 0.099]
+          ],
+          "Other": [
+            [9100, 0.0475],
+            [22800, 0.0675],
+            [250000, 0.0875],
+            [null, 0.099]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 2900,
+          "Other": 5800
+        },
+        "additional_age_65": {
+          "Single": 1200,
+          "Other": 1000
+        }
+      },
+      "credits": [
+        {
+          "type": "per_person",
+          "amount": 260,
+          "test": {
+            "measure": "federal_agi",
+            "operator": "<=",
+            "limit": {
+              "Single": 100000,
+              "Other": 200000
+            }
+          }
+        }
+      ],
+      "federal_tax_deduction": {
+        "rate": 1,
+        "cap": 8750,
+        "reduction": {
+          "measure": "federal_agi",
+          "first_step_at": {
+            "Single": 125000,
+            "Other": 250000
+          },
+          "step": {
+            "Single": 5000,
+            "Other": 10000
+          },
+          "fraction_per_step": 0.2,
+          "target": "maximum_allowance"
+        }
+      },
+      "status": "estimated",
+      "notes": "2026 estimate schedule and 8750 federal cap. Carry 2025 age additions and cap phaseout steps. Retirement credit omitted.",
+      "sources": ["L038", "L089", "L114", "L115", "C1_rates", "C1_retirement", "R5_19", "R5_20"]
+    },
+    "PA": {
+      "income_base": "independent",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "flat",
+        "rate": 0.0307
+      },
+      "retirement_exclusions": [
+        {
+          "type": "full",
+          "minimum_age": 0,
+          "income_sources": ["roth_conversion"]
+        },
+        {
+          "type": "full",
+          "minimum_age": 60,
+          "income_sources": ["pension", "annuity", "traditional_distributions"]
+        }
+      ],
+      "credits": [
+        {
+          "type": "percentage",
+          "base": "pre_credit_tax",
+          "rate": 1,
+          "reduction": {
+            "measure": "pa_eligibility_income",
+            "start": {
+              "Single": 6500,
+              "Other": 13000
+            },
+            "step": 250,
+            "fraction_per_step": 0.1
+          }
+        }
+      ],
+      "status": "provisional",
+      "notes": "Normal retirement proxy at age 60. IRA conversions assumed eligible transfers. DOR forgiveness tables 1 and 2, no dependents. Eligibility uses available income only.",
+      "sources": ["L039", "L071", "L090", "L107", "L108", "C1_rates", "C1_retirement", "R5_29"]
+    },
+    "RI": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "income_threshold",
+        "test": {
+          "measure": "federal_agi",
+          "operator": "<",
+          "limit": {
+            "Single": 110500,
+            "Other": 138100
+          }
+        }
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [84700, 0.0375],
+            [192550, 0.0475],
+            [null, 0.0599]
+          ],
+          "Other": [
+            [84700, 0.0375],
+            [192550, 0.0475],
+            [null, 0.0599]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 11550,
+          "Other": 23150
+        },
+        "reduction": {
+          "measure": "federal_agi",
+          "start": 269550,
+          "step": 7700,
+          "fraction_per_step": 0.25
+        }
+      },
+      "personal_exemption": {
+        "type": "per_person",
+        "amount": 5400,
+        "reduction": {
+          "measure": "federal_agi",
+          "start": 269550,
+          "step": 7700,
+          "fraction_per_step": 0.25
+        }
+      },
+      "surtax": {
+        "measure": "state_taxable_income",
+        "threshold": 1000000,
+        "rate": 0.01
+      },
+      "retirement_exclusions": [
+        {
+          "type": "per_person",
+          "age_limits": [
+            [67, 50000]
+          ],
+          "income_sources": ["pension", "annuity"],
+          "test": {
+            "measure": "federal_agi",
+            "operator": "<",
+            "limit": {
+              "Single": 110500,
+              "Other": 138100
+            }
+          }
+        }
+      ],
+      "status": "provisional",
+      "notes": "2027 brackets, deduction, exemption and surtax. Strict 2026 income limit proxies. Pension FRA approximated by 67. Traditional accounts treated as IRAs. No age test for SS.",
+      "sources": ["L040", "L091", "L092", "C1_rates", "C1_retirement", "R6_12"]
+    },
+    "SC": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [30000, 0.0199],
+            [null, 0.0521]
+          ],
+          "Other": [
+            [30000, 0.0199],
+            [null, 0.0521]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 15000,
+          "Other": 30000
+        },
+        "reduction": {
+          "measure": "federal_agi",
+          "start": {
+            "Single": 40000,
+            "Other": 80000
+          },
+          "width": {
+            "Single": 55000,
+            "Other": 110000
+          }
+        }
+      },
+      "retirement_exclusions": [
+        {
+          "type": "per_person",
+          "income_sources": ["pension", "annuity", "traditional_distributions"],
+          "age_limits": [
+            [0, 3000],
+            [65, 10000]
+          ]
+        }
+      ],
+      "age_deduction": {
+        "type": "per_person",
+        "age_limits": [
+          [65, 15000]
+        ],
+        "offset": {
+          "measure": "claimed_retirement",
+          "scope": "owner"
+        }
+      },
+      "status": "provisional",
+      "notes": "2027 no-cut forecast. Recheck February determination. SCIAD uses federal AGI. Owner retirement amount reduces age allowance.",
+      "sources": ["L041", "C1_rates", "C1_retirement", "R5_21", "R5_22", "R5_23"]
+    },
+    "SD": {
+      "tax_schedule": {
+        "type": "none"
+      },
+      "status": "verified",
+      "notes": "No individual income tax in baseline.",
+      "sources": ["L042"]
+    },
+    "TN": {
+      "tax_schedule": {
+        "type": "none"
+      },
+      "status": "verified",
+      "notes": "No wage tax and Hall tax repealed.",
+      "sources": ["L043", "L099"]
+    },
+    "TX": {
+      "status": "verified",
+      "sources": ["TX1", "L044"],
+      "notes": "Constitutional prohibition on individual net income tax.",
+      "tax_schedule": {
+        "type": "none"
+      }
+    },
+    "UT": {
+      "status": "provisional",
+      "sources": ["UT1", "UT2", "UT3", "L045", "C1_rates", "C1_retirement"],
+      "notes": "2026 amounts with 2027 federal base. Social Security credit preferred over competing older-cohort credit.",
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "federal"
+      },
+      "tax_schedule": {
+        "type": "flat",
+        "rate": 0.0445
+      },
+      "credits": [
+        {
+          "type": "percentage",
+          "base": "federal_standard_with_age",
+          "rate": 0.06,
+          "reduction": {
+            "measure": "state_taxable_income",
+            "start": {
+              "Single": 18696,
+              "Other": 37392
+            },
+            "per_dollar": 0.013
+          }
+        },
+        {
+          "type": "percentage",
+          "base": "state_included_social_security",
+          "rate": "schedule_rate",
+          "reduction": {
+            "measure": "agi_plus_exempt_interest",
+            "start": {
+              "Single": 54000,
+              "Other": 90000
+            },
+            "per_dollar": 0.025
+          }
+        }
+      ]
+    },
+    "VA": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [3000, 0.02],
+            [5000, 0.03],
+            [17000, 0.05],
+            [null, 0.0575]
+          ],
+          "Other": [
+            [3000, 0.02],
+            [5000, 0.03],
+            [17000, 0.05],
+            [null, 0.0575]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 9200,
+          "Other": 18400
+        }
+      },
+      "personal_exemption": {
+        "type": "per_person",
+        "amount": 930,
+        "age_limits": [
+          [65, 800]
+        ]
+      },
+      "age_deduction": {
+        "type": "household",
+        "minimum_age": 65,
+        "amount_per_eligible_person": 12000,
+        "unreduced_birth_year_through": 1938,
+        "reduction": {
+          "measure": "agi_less_taxable_ss",
+          "start": {
+            "Single": 50000,
+            "Other": 75000
+          },
+          "per_dollar": 1
+        }
+      },
+      "status": "provisional",
+      "notes": "2027 deduction. Earlier age worksheet. Treat birth through 1938 as protected, ignore Jan 1 exception. No spouse tax adjustment.",
+      "sources": ["L046", "L067", "L093", "C1_rates", "C1_retirement", "R6_11"]
+    },
+    "VT": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "phaseout",
+        "reduction": {
+          "measure": "federal_agi",
+          "start": {
+            "Single": 55000,
+            "Other": 70000
+          },
+          "width": 10000
+        }
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [49400, 0.0335],
+            [119700, 0.066],
+            [249700, 0.076],
+            [null, 0.0875]
+          ],
+          "Other": [
+            [82500, 0.0335],
+            [199450, 0.066],
+            [304000, 0.076],
+            [null, 0.0875]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 7850,
+          "Other": 15700
+        },
+        "additional_age_65": 1300
+      },
+      "personal_exemption": {
+        "type": "per_person",
+        "amount": 5400
+      },
+      "status": "estimated",
+      "notes": "2026 standard and exemption updates. Older bracket widths. SS linear phaseout. Public pension alternatives and minimum tax omitted.",
+      "sources": ["L047", "L094", "C1_rates", "C1_retirement"]
+    },
+    "WA": {
+      "tax_schedule": {
+        "type": "none"
+      },
+      "status": "verified",
+      "notes": "No broad personal income tax in 2027. Disregard 2028 changes and specialized gains.",
+      "sources": ["L048"]
+    },
+    "WI": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [15110, 0.035],
+            [51950, 0.044],
+            [332720, 0.053],
+            [null, 0.0765]
+          ],
+          "Other": [
+            [20150, 0.035],
+            [69260, 0.044],
+            [443630, 0.053],
+            [null, 0.0765]
+          ]
+        }
+      },
+      "standard_deduction": {
+        "type": "fixed",
+        "amount": {
+          "Single": 13960,
+          "Other": 25840
+        },
+        "reduction": {
+          "measure": "state_adjusted_income",
+          "start": {
+            "Single": 20117,
+            "Other": 29038
+          },
+          "per_dollar": {
+            "Single": 0.12,
+            "Other": 0.19778
+          }
+        }
+      },
+      "personal_exemption": {
+        "type": "per_person",
+        "amount": 700,
+        "age_limits": [
+          [65, 250]
+        ]
+      },
+      "retirement_exclusions": [
+        {
+          "type": "household",
+          "minimum_age": 67,
+          "amount_per_eligible_person": 24000,
+          "income_sources": ["pension", "annuity", "traditional_distributions", "roth_conversion"],
+          "disallow_credits_if_claimed": true
+        },
+        {
+          "type": "per_person",
+          "age_limits": [
+            [65, 5000]
+          ],
+          "test": {
+            "measure": "federal_agi",
+            "operator": "<",
+            "limit": {
+              "Single": 15000,
+              "Other": 30000
+            }
+          },
+          "income_sources": ["pension", "annuity", "traditional_distributions", "roth_conversion"]
+        }
+      ],
+      "credits": [
+        {
+          "type": "percentage",
+          "base": "lesser_qualified_employment",
+          "filing": "Other",
+          "rate": 0.03,
+          "cap": 480
+        }
+      ],
+      "status": "provisional",
+      "notes": "2026 reference amounts. Continuous standard deduction fit. Positive line 16 claim blocks credits. Adjusted employment proxies qualified earned income.",
+      "sources": ["L049", "L052", "L053", "L095", "L096", "L097", "C1_rates", "C1_retirement"]
+    },
+    "WV": {
+      "income_base": "federal_agi",
+      "social_security": {
+        "type": "exempt"
+      },
+      "tax_schedule": {
+        "type": "progressive",
+        "brackets": {
+          "Single": [
+            [10000, 0.0211],
+            [25000, 0.0281],
+            [40000, 0.0316],
+            [60000, 0.0422],
+            [null, 0.0458]
+          ],
+          "Other": [
+            [10000, 0.0211],
+            [25000, 0.0281],
+            [40000, 0.0316],
+            [60000, 0.0422],
+            [null, 0.0458]
+          ]
+        }
+      },
+      "personal_exemption": {
+        "type": "fixed",
+        "amount": {
+          "Single": 2000,
+          "Other": 4000
+        }
+      },
+      "age_deduction": {
+        "type": "per_person",
+        "age_limits": [
+          [65, 8000]
+        ],
+        "offset": {
+          "measure": "excluded_social_security",
+          "scope": "owner"
+        }
+      },
+      "status": "provisional",
+      "notes": "2026 rates. Owner age allowance reduced by SS actually excluded. Public pension offset variants omitted.",
+      "sources": ["L050", "L098", "C1_rates", "C1_retirement"]
+    },
+    "WY": {
+      "tax_schedule": {
+        "type": "none"
+      },
+      "status": "estimated",
+      "notes": "No broad personal income tax. Secondary confirmation only.",
+      "sources": ["L051"]
+    }
+  }
+}

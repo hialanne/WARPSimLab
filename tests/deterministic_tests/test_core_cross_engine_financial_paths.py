@@ -385,7 +385,7 @@ def test_ordinary_income_qualified_dividends_and_state_tax_reconcile_exactly(
     config = make_config(
         calculate_income_taxes=True,
         calculate_state_taxes=True,
-        state_of_residence="CO",
+        state_of_residence="IN",
         dividend_yield=0.10,
     )
 
@@ -397,7 +397,8 @@ def test_ordinary_income_qualified_dividends_and_state_tax_reconcile_exactly(
         equity_return=0.10,
     )
 
-    expected_state_tax = 70_000.0 * 0.044
+    # R6 Indiana: 2.9% of federal AGI (60,000 wages plus 10,000 qualified dividends) after the 1,000 exemption.
+    expected_state_tax = (70_000.0 - 1_000.0) * 0.029
     component_total = (
         results["federal_ordinary_tax"][0, 1]
         + results["federal_qualified_dividend_tax"][0, 1]

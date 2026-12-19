@@ -260,15 +260,16 @@ def test_shared_tax_cache_entries_match_fresh_preparation_after_multi_path_run()
     fresh_path = PathContext()
     taxEngine.initialize_tax_engine_for_simulation(config, run_context=fresh_run, path_context=fresh_path)
     # Both spouses are 65 or older from the start, so joint entries carry two additional age 65 deductions and the
-    # survivor's single entries one.
+    # survivor's single entries one. Fresh entries are prepared from the core's own household schedule rows.
     assert case["husband"].age >= 65 and case["wife"].age >= 65
-    eligible = {"Other": 2, "Single": 1}
+    schedule = run_sim_core._build_household_schedule(config, case["husband"], case["wife"], config.years_to_simulate)
     filled = set()
     memoized = 0
     for year, entries in enumerate(run_context.constant_tax_year_cache):
         for filing_key, shared in entries.items():
-            fresh = taxEngine.prepare_tax_year_cache(year, config, filing_key == "Single", run_context=fresh_run,
-                                                     path_context=fresh_path, age_65_count=eligible[filing_key])
+            assert schedule[year][4] == (filing_key == "Single")
+            assert schedule[year][7] == {"Other": 2, "Single": 1}[filing_key]
+            fresh = taxEngine.prepare_tax_year_cache(year, config, schedule[year], run_context=fresh_run, path_context=fresh_path)
             # Prepared tax tables match exactly; the payroll memo is filled by the first path using the entry.
             assert fresh["payroll_tax_result"] is None
             payroll = shared["payroll_tax_result"]

@@ -7,6 +7,7 @@ import pytest
 from types import SimpleNamespace
 
 from src.warpsimlab.sim.engines import monteCarloEngine, taxEngine
+from src.warpsimlab.sim import run_sim_core
 from src.warpsimlab.sim.run_sim_core import simulate_yearly_portfolios
 from tests.architectural_helpers import make_market_period_selection, make_simulation
 
@@ -148,7 +149,9 @@ def test_taxable_account_income_components_nominal():
     # Run preparation supplies the constant inflation used by the tax anchor, as in the core.
     monteCarloEngine.prepare_market_path_sampling(cfg, run_context=run_context)
     taxEngine.initialize_tax_engine_for_simulation(cfg, run_context=run_context, path_context=path_context)
-    year_cache = taxEngine.prepare_tax_year_cache(1, cfg, run_context=run_context, path_context=path_context)
+    husband, wife = make_person(age=40, retire_age=100), make_person(age=0, retire_age=0)
+    schedule_row = run_sim_core._build_household_schedule(cfg, husband, wife, cfg.years_to_simulate)[1]
+    year_cache = taxEngine.prepare_tax_year_cache(1, cfg, schedule_row, run_context=run_context, path_context=path_context)
 
     federal_ordinary_tax, federal_qualified_dividend_tax, state_income_tax, total_tax, *_ = (
         taxEngine.calculate_total_income_tax_split(

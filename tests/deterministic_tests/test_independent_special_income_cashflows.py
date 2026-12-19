@@ -17,7 +17,7 @@ def test_delayed_special_income_escalation_and_tax_cashflow(
         husband=dict(age=60, retire_age=60, pension=50_000, pension_age=60),
         years_to_simulate=4, market_period_selection=make_market_period_selection(inflation=10.0), inflation_mode=dollar_mode,
         calculate_income_taxes=True, calculate_payroll_taxes=True,
-        calculate_state_taxes=True, state_of_residence="CO",
+        calculate_state_taxes=True, state_of_residence="IN",
         special_income_streams=[dict(name="Delayed payment", owner="husband", amount=10_000,
             start_age=62, end_age=63, enabled=True, taxable=taxable,
             adjustment_mode=adjustment_mode, adjustment_pct=adjustment_pct)],
@@ -40,7 +40,9 @@ def test_delayed_special_income_escalation_and_tax_cashflow(
     # Guard the single-bracket premise above with the inflated 12% band ceiling (16,600 + 52,025).
     assert np.all(ordinary[1:] > 29_400 * tax_factors[1:])
     assert np.all(ordinary[1:] <= 68_625 * tax_factors[1:])
-    state = ordinary * .044
+    # R6 Indiana: 2.9% of federal AGI after the 1,000 Single exemption, which scales like the federal tables.
+    state = np.zeros(5)
+    state[1:] = (ordinary[1:] - 1_000 * tax_factors[1:]) * .029
     discount = factors if dollar_mode == "real" else np.ones(5)
     assert result["breakdown_by_class"]["special_income"][0] == pytest.approx(special / discount, rel=0, abs=1e-7)
     assert result["gross_income"][0] == pytest.approx(gross / discount, rel=0, abs=1e-7)

@@ -223,8 +223,9 @@ def test_marginal_tax_of_at_least_one_hundred_percent_exhausts_assets_instead_of
     assert result.residual == pytest.approx(20_000.0, rel=0, abs=1e-6)
 
 
-def test_oscillating_tax_function_raises_convergence_error(solve):
-    # The trial alternates between 20,000 (tax 30,000) and 50,000 (tax 0) and never closes.
+def test_oscillating_tax_function_selects_funded_withdrawal(solve):
+    # A tax discontinuity prevents ordinary convergence.
+    # Select the funded withdrawal and return the excess cash.
     calls = []
 
     def evaluate(taxable):
@@ -233,9 +234,14 @@ def test_oscillating_tax_function_raises_convergence_error(solve):
             return tax_result(30_000.0)
         return tax_result(0.0)
 
-    with pytest.raises(tfe.TaxFundingConvergenceError, match="did not converge"):
-        solve(20_000.0, (0.0, 1e6, 0.0, 0.0, 0.0), INITIAL, evaluate)
-    assert len(calls) == tfe.MAX_TAX_FUNDING_ITERATIONS
+    result = solve(20_000.0, (0.0, 1e6, 0.0, 0.0, 0.0), INITIAL, evaluate)
+
+    assert result.withdrawal == 50_000.0
+    assert result.taxable_withdrawal == 50_000.0
+    assert result.tax_result == tax_result(0.0)
+    assert result.residual == -30_000.0
+    assert not result.insufficient_assets
+    assert len(calls) < tfe.MAX_TAX_FUNDING_ITERATIONS
 
 
 @pytest.mark.parametrize("bad", [math.nan, math.inf, -math.inf])
