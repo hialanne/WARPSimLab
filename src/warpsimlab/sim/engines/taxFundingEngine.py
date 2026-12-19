@@ -9,6 +9,7 @@ from . import portfolioEngine, taxEngine
 
 TAX_FUNDING_TOLERANCE = 1.0
 MAX_TAX_FUNDING_ITERATIONS = 100
+CYCLE_MATCH_TOLERANCE = 1e-7
 
 
 class TaxFundingResult(NamedTuple):
@@ -131,6 +132,7 @@ def solve_tax_funding(tax_shortfall, balances, initial_tax_result,
     last_draw = None
     last_tax_result = initial_tax_result
 
+    trials = []
     withdrawal = tax_shortfall
 
     if withdrawal > total_available:
@@ -231,6 +233,35 @@ def solve_tax_funding(tax_shortfall, balances, initial_tax_result,
                     withdrawal = total_available
 
                 continue
+
+        # Track only fixed-point steps. The first extrapolation is not a cycle.
+        for index, previous in enumerate(trials):
+            if abs(previous.withdrawal - withdrawal) > CYCLE_MATCH_TOLERANCE:
+                continue
+            if abs(previous.residual - residual) > CYCLE_MATCH_TOLERANCE:
+                continue
+
+            cycle = trials[index:]
+            funded = None
+            for candidate in cycle:
+                if candidate.residual > 0.0:
+                    continue
+                if funded is None or candidate.withdrawal < funded.withdrawal:
+                    funded = candidate
+
+            # A larger draw can trigger a credit. Require a material tax drop
+            # from a smaller, underfunded draw before accepting excess cash.
+            if funded is not None:
+                for candidate in cycle:
+                    if candidate.residual <= 0.0 or candidate.withdrawal >= funded.withdrawal:
+                        continue
+                    tax_drop = candidate.tax_result[3] - funded.tax_result[3]
+                    if tax_drop > TAX_FUNDING_TOLERANCE:
+                        return funded
+
+            raise TaxFundingConvergenceError("Funding cycle without a qualifying tax drop")
+
+        trials.append(TaxFundingResult(withdrawal, taxable, tax_result, residual, False))
 
         # Fixed-point iteration fallback.
         #

@@ -92,16 +92,9 @@ def load_federal_tax_data():
 @cache
 def load_state_tax_data():
     """Load and cache bundled state income tax data."""
-    dataset = _load_bundled_json("us_state_tax.json")
-
-    for rules in dataset["state_tax_rules"].values():
-        if rules["type"] == "progressive":
-            for filing_status, brackets in rules["brackets"].items():
-                rules["brackets"][filing_status] = (
-                    _convert_tax_brackets(brackets)
-                )
-
-    return dataset
+    file_path = get_data_file_path("us_state_tax.json")
+    with open(file_path, "r", encoding="utf-8") as f:
+        return read_state_tax_v2(f.read(), mode="production")
 
 
 @cache
@@ -210,7 +203,7 @@ def save_financial_data_to_file(file_path, data):
 
 
 def read_state_tax_v2(text, *, mode="review"):
-    """Read trusted schema 2 JSON separately from the bundled schema 1 cache."""
+    """Read trusted schema 2 JSON for the requested purpose."""
     dataset = json.loads(text)
     metadata = dataset["metadata"]
 

@@ -22,7 +22,7 @@ def calculate_total_income_tax_split(ordinary_income, qualified_equity_distribut
     Calculates total tax using split treatment and returns component detail.
     ordinary_income includes gross Social Security benefits.
     Federal taxation substitutes taxable Social Security benefits.
-    State taxation retains the original ordinary income basis.
+    The state engine receives gross-inclusive ordinary income and separate dividends.
     State detail and any trial draw classify amounts already in ordinary_income.
 
     Returns
@@ -63,9 +63,9 @@ def calculate_total_income_tax_split(ordinary_income, qualified_equity_distribut
             federal_ordinary_income, qualified_equity_distributions, year_cache)
 
     if sim_config.calculate_state_taxes:
-        state_taxable_income = ordinary_income + qualified_equity_distributions
-        state_income_tax = taxStateEngine.calculate_state_income_tax(
-            state_taxable_income, year_cache, run_context,
+        state_income_tax = taxStateEngine.calculate_state_income_tax_v2(
+            ordinary_income, qualified_equity_distributions, year_cache, year_cache["state_tax"],
+            gross_social_security=gross_social_security, tax_exempt_interest=tax_exempt_interest,
             state_income=state_income, trial_draw=trial_draw)
 
     total_tax = (federal_ordinary_tax + federal_qualified_dividend_tax + state_income_tax)
@@ -150,13 +150,12 @@ def initialize_tax_engine_for_simulation(sim_config, run_context=None, path_cont
     return run_context
 
 
-def prepare_tax_year_cache(year, sim_config, filing_status_single=None,
-                           run_context=None, path_context=None, age_65_count=0):
+def prepare_tax_year_cache(year, sim_config, schedule_row, run_context, path_context):
     if run_context.tax_base_year_anchor_factor is None:
         prepare_tax_run_context(sim_config, run_context)
-    if filing_status_single is None:
-        filing_status_single = sim_config.tax_filing_status == "Single"
 
+    # Each core run has one household schedule, fixed across return paths.
+    _, _, _, _, filing_status_single, _, _, age_65_count = schedule_row
     filing_key = "Other"
     if filing_status_single:
         filing_key = "Single"
@@ -184,22 +183,16 @@ def prepare_tax_year_cache(year, sim_config, filing_status_single=None,
     ordinary_brackets = _inflate_brackets(ordinary_brackets_base, federal_inflation_factor)
     qd_brackets = _inflate_brackets(qd_brackets_base, federal_inflation_factor)
 
-    state_brackets_base = taxStateEngine.get_state_tax_brackets(
-        sim_config, filing_key, run_context
-    )
-
-    state_brackets = None
-    if state_brackets_base is not None:
-        state_brackets = _inflate_brackets(
-            state_brackets_base, simulation_inflation_factor
-        )
+    state_tax = taxStateEngine.prepare_state_tax_year_v2(
+        run_context.state_tax_selection, schedule_row, sim_config.start_year + year,
+        run_context.tax_base_year_anchor_factor, simulation_inflation_factor)
 
     year_cache = {
         "filing_status_single": filing_status_single,
         "ordinary_standard_deduction": ordinary_standard_deduction,
         "ordinary_brackets": ordinary_brackets,
         "qd_brackets": qd_brackets,
-        "state_brackets": state_brackets,
+        "state_tax": state_tax,
         "social_security_wage_base": taxFedEngine.SOCIAL_SECURITY_WAGE_BASE * federal_inflation_factor,
         "payroll_tax_result": None,
     }
@@ -248,14 +241,3 @@ def allocate_tax_proportionally_couple(total_tax, husband_income, wife_income):
     husband_tax = total_tax * (husband_income / total_income)
     wife_tax = total_tax - husband_tax
     return husband_tax, wife_tax
-
-
-def calculate_state_income_tax(
-    total_income, year_cache, sim_config, run_context=None, *, state_income=None, trial_draw=None):
-    if run_context.tax_base_year_anchor_factor is None:
-        prepare_tax_run_context(sim_config, run_context)
-
-    return taxStateEngine.calculate_state_income_tax(
-        total_income, year_cache, run_context,
-        state_income=state_income, trial_draw=trial_draw)
-

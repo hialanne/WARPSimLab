@@ -266,9 +266,7 @@ class RunContext:
     tax_base_year_anchor_factor: float | None = None
     constant_tax_inflation_factors: list | None = None
     constant_tax_year_cache: list | None = None
-    state_tax_enabled: bool | None = None
-    state_tax_type: str | None = None
-    state_tax_rate: float | None = None
+    state_tax_selection: StateTaxSelection | None = None
     medicare_base_year_anchor_factor: float | None = None
 
     # Path-independent RMD starting ages.

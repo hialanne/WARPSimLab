@@ -494,14 +494,15 @@ def simulate_withdrawal_year(
             actual_taxable = closure_result["pre_tax"] + closure_result["hsa"]
             ordinary_income += actual_taxable
 
-            tax_result = tax_funding.tax_result
-            if not taxFundingEngine.reconcile_funding_draw(
-                tax_funding, actual_taxable, balances, ownership, actual_draw, state_income):
-                tax_result = taxEngine.calculate_total_income_tax_split(
-                    ordinary_income, qualified_equity_distributions,
-                    year_cache, sim_config, run_context,
-                    gross_social_security=gross_social_security,
-                    tax_exempt_interest=tax_exempt_interest, state_income=state_income)
+            # Post actual owner amounts before recalculating the final liability.
+            taxFundingEngine.reconcile_funding_draw(
+                tax_funding, actual_taxable, balances, ownership, actual_draw, state_income)
+
+            tax_result = taxEngine.calculate_total_income_tax_split(
+                ordinary_income, qualified_equity_distributions,
+                year_cache, sim_config, run_context,
+                gross_social_security=gross_social_security,
+                tax_exempt_interest=tax_exempt_interest, state_income=state_income)
 
             (federal_ordinary_tax, federal_qualified_dividend_tax,
              state_income_tax, total_tax, federal_marginal_rate) = tax_result
@@ -520,7 +521,7 @@ def simulate_withdrawal_year(
                          "tax_funding": tax_funding, "additional_funding": additional_funding},
                 run_context=run_context, path_context=path_context)
 
-        # Return excess cash from numerical convergence to the
+        # Return excess cash from convergence or a tax credit to the
         # post-tax portfolio. Allocate the returned cash in
         # proportion to each person's tax-funding withdrawal.
         #
@@ -546,9 +547,16 @@ def simulate_withdrawal_year(
             if second_person_enabled and wife_excess > 0.0:
                 portfolioEngine.apply_net_income_single(w_port, wife_excess)
 
-            husband_funding -= husband_excess
-            wife_funding -= wife_excess
-            additional_funding -= excess_cash
+            # A credit can also free existing household cash. Deposit it
+            # above, but never report it as a negative funding withdrawal.
+            if excess_cash >= additional_funding:
+                husband_funding = 0.0
+                wife_funding = 0.0
+                additional_funding = 0.0
+            else:
+                husband_funding -= husband_excess
+                wife_funding -= wife_excess
+                additional_funding -= excess_cash
             residual = 0.0
 
         # Record the additional household cash retained for taxes.
@@ -575,15 +583,9 @@ def simulate_withdrawal_year(
 
         final_tax_delta = total_tax - baseline_total_tax
 
-        if final_tax_delta < 0.0:
-            final_tax_delta = 0.0
-
-        final_tax_delta_uncovered = tax_funding_uncovered
-
-        if final_tax_delta_uncovered > final_tax_delta:
-            final_tax_delta_uncovered = final_tax_delta
-
-        final_tax_delta_deducted = final_tax_delta - final_tax_delta_uncovered
+        incremental_tax = max(0.0, final_tax_delta)
+        final_tax_delta_uncovered = min(tax_funding_uncovered, incremental_tax)
+        final_tax_delta_deducted = incremental_tax - final_tax_delta_uncovered
 
     # Calculate final federal income after all taxable withdrawals.
     final_ordinary_income = ordinary_income

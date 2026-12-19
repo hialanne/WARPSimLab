@@ -468,9 +468,8 @@ def simulate_expense_year(
 
     final_tax_delta = total_tax - baseline_total_tax
 
-    if final_tax_delta < 0.0:
-        final_tax_delta = 0.0
-
+    # The initial draw may already have earned a credit.
+    excess_cash = max(0.0, -final_tax_delta)
     final_tax_delta_deducted = 0.0
     final_tax_delta_uncovered = 0.0
 
@@ -545,14 +544,15 @@ def simulate_expense_year(
             actual_taxable = closure_result["pre_tax_used"] + closure_result["hsa_used"]
             ordinary_income += actual_taxable
 
-            tax_result = tax_funding.tax_result
-            if not taxFundingEngine.reconcile_funding_draw(
-                tax_funding, actual_taxable, balances, ownership, actual_draw, state_income):
-                tax_result = taxEngine.calculate_total_income_tax_split(
-                    ordinary_income, qualified_equity_distributions,
-                    year_cache, sim_config, run_context,
-                    gross_social_security=gross_social_security,
-                    tax_exempt_interest=tax_exempt_interest, state_income=state_income)
+            # Post actual owner amounts before recalculating the final liability.
+            taxFundingEngine.reconcile_funding_draw(
+                tax_funding, actual_taxable, balances, ownership, actual_draw, state_income)
+
+            tax_result = taxEngine.calculate_total_income_tax_split(
+                ordinary_income, qualified_equity_distributions,
+                year_cache, sim_config, run_context,
+                gross_social_security=gross_social_security,
+                tax_exempt_interest=tax_exempt_interest, state_income=state_income)
 
             (federal_ordinary_tax, federal_qualified_dividend_tax,
              state_income_tax, total_tax, federal_marginal_rate) = tax_result
@@ -564,9 +564,6 @@ def simulate_expense_year(
 
         final_tax_delta = total_tax - baseline_total_tax
 
-        if final_tax_delta < 0.0:
-            final_tax_delta = 0.0
-
         residual = final_tax_delta - additional_funding
 
         if not tax_funding.insufficient_assets and residual > taxFundingEngine.TAX_FUNDING_TOLERANCE + 1e-6:
@@ -576,18 +573,8 @@ def simulate_expense_year(
                          "tax_funding": tax_funding, "additional_funding": additional_funding},
                 run_context=run_context, path_context=path_context)
 
-        # Return excess cash resulting from numerical convergence
-        # using the existing household deposit policy.
-
         if residual < -1e-6:
-            if survivor_port is not None:
-                portfolioEngine.apply_net_income_single(survivor_port, -residual)
-            elif second_person_enabled:
-                portfolioEngine.apply_net_income_couple(h_port, w_port, -residual)
-            else:
-                portfolioEngine.apply_net_income_single(h_port, -residual)
-
-            additional_funding += residual
+            excess_cash = -residual
             residual = 0.0
 
         cash_flow_shortfall += additional_funding
@@ -614,7 +601,23 @@ def simulate_expense_year(
         if residual > 1e-6:
             final_tax_delta_uncovered = residual
 
-        final_tax_delta_deducted = final_tax_delta - final_tax_delta_uncovered
+        final_tax_delta_deducted = max(0.0, final_tax_delta - final_tax_delta_uncovered)
+
+    # Settle the signed difference once. A refund may exceed the closure
+    # draw. The original gross withdrawals remain taxable.
+    if excess_cash > 0.0:
+        expense_payment = min(excess_cash, uncovered_expense)
+        uncovered_expense -= expense_payment
+        excess_cash -= expense_payment
+        cash_flow_shortfall = max(0.0, cash_flow_shortfall - excess_cash)
+
+        if excess_cash > 0.0:
+            if survivor_port is not None:
+                portfolioEngine.apply_net_income_single(survivor_port, excess_cash)
+            elif second_person_enabled:
+                portfolioEngine.apply_net_income_couple(h_port, w_port, excess_cash)
+            else:
+                portfolioEngine.apply_net_income_single(h_port, excess_cash)
 
     funding_gap = uncovered_expense + final_tax_delta_uncovered
 

@@ -671,8 +671,7 @@ def simulate_yearly_portfolios(
                 break
 
             year_cache = taxEngine.prepare_tax_year_cache(
-                year, sim_config, filing_status_single, run_context=run_context,
-                path_context=path_context, age_65_count=age_65_count)
+                year, sim_config, household_schedule[year], run_context, path_context)
 
             lookback_magi, lookback_available = medicareEngine.get_irmaa_lookback_magi(
                 year, s, results, sim_config)
