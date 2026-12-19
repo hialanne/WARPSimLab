@@ -223,6 +223,9 @@ def prepare_state_tax_year_v2(selection, schedule_row, calendar_year, anchor, pa
     filers = (husband_filer, wife_filer)
     rules = state_tax_parameters(selection.rules, filing, factor)
 
+    if selection.state in ("AR", "OH"):
+        rules["tax_schedule"]["additional_tax"] = True
+
     for key in ("retirement_exclusions", "credits"):
         for rule in rules.get(key, ()):
             _prepare_state_ages(rule, ages, filers, calendar_year)
@@ -234,6 +237,8 @@ def prepare_state_tax_year_v2(selection, schedule_row, calendar_year, anchor, pa
     standard = rules.get("standard_deduction", {})
     if "additional_age_65" in standard:
         standard["age_addition"] = age_65_count * standard["additional_age_65"]
+
+    rules.setdefault("liability_exemption", None)
 
     return StateTaxYear(selection.state, calendar_year, filing, ages, filers,
                         alive, factor, rules, selection.state_income_required)
@@ -267,22 +272,39 @@ def _band(rows, income):
     raise ValueError("Income exceeds the last table bound.")
 
 
-def _progressive_tax(brackets, taxable):
+def _progressive_tax(brackets, taxable, additional_tax=False):
     tax = 0.0
     lower = 0.0
 
-    for row in brackets:
-        if taxable <= lower:
-            break
+    if taxable <= 0.0:
+        return 0.0
 
-        upper, rate = row[:2]
-        tax += (min(taxable, upper) - lower) * rate
-
+    if additional_tax:
         # Arkansas and Ohio charge once on entry above the previous bound.
-        if len(row) == 3:
-            tax += row[2]
+        for row in brackets:
+            upper = row[0]
+            rate = row[1]
 
-        lower = upper
+            if taxable <= upper:
+                tax += (taxable - lower) * rate
+                if len(row) == 3:
+                    tax += row[2]
+                break
+
+            tax += (upper - lower) * rate
+            if len(row) == 3:
+                tax += row[2]
+
+            lower = upper
+
+    else:
+        for upper, rate in brackets:
+            if taxable <= upper:
+                tax += (taxable - lower) * rate
+                break
+
+            tax += (upper - lower) * rate
+            lower = upper
 
     return tax
 
@@ -295,17 +317,21 @@ def _reduced_amount(amount, reduction, income):
 
     if "marginal_bands" in reduction:
         loss = _progressive_tax(reduction["marginal_bands"], value)
-        loss = min(loss, amount * reduction["maximum_fraction"])
+        maximum = amount * reduction["maximum_fraction"]
+        if loss > maximum:
+            loss = maximum
 
     elif "step" in reduction:
         if "first_step_at" in reduction:
             # Alabama and Oregon count the first step at equality.
             excess = value - reduction["first_step_at"]
-            if excess < 0:
+            if excess < 0.0:
                 return amount
             steps = 1 + floor(excess / reduction["step"])
         else:
-            excess = max(0.0, value - reduction["start"])
+            excess = value - reduction["start"]
+            if excess < 0.0:
+                excess = 0.0
             steps = ceil(excess / reduction["step"])
 
         if "amount_per_step" in reduction:
@@ -314,36 +340,28 @@ def _reduced_amount(amount, reduction, income):
             loss = amount * (steps * reduction["fraction_per_step"])
 
     else:
-        excess = max(0.0, value - reduction["start"])
+        excess = value - reduction["start"]
+        if excess < 0.0:
+            excess = 0.0
+
         if "width" in reduction:
-            loss = amount * min(1.0, excess / reduction["width"])
+            width = reduction["width"]
+            if excess >= width:
+                loss = amount
+            else:
+                loss = amount * (excess / width)
         else:
             loss = excess * reduction["per_dollar"]
 
-    return max(reduction.get("minimum", 0.0), amount - loss)
+    minimum = 0.0
+    if "minimum" in reduction:
+        minimum = reduction["minimum"]
 
+    amount -= loss
+    if amount < minimum:
+        amount = minimum
 
-def _owner_sources(detail, draw):
-    """Only amounts eligible for an exclusion or credit enter these working balances."""
-    traditional = [detail.husband_traditional_distributions,
-                   detail.wife_traditional_distributions]
-
-    # Household ordinary income already includes the draw, including taxable HSA.
-    if draw is not None:
-        traditional[0] += draw.husband_traditional
-        traditional[1] += draw.wife_traditional
-
-    return {
-        "employment": [detail.husband_adjusted_wages, detail.wife_adjusted_wages],
-        "pension": [detail.husband_pension, detail.wife_pension],
-        "annuity": [detail.husband_annuity, detail.wife_annuity],
-        "traditional_distributions": traditional,
-        "roth_conversion": [detail.husband_roth_conversion, detail.wife_roth_conversion],
-        "interest": [detail.husband_bond_interest + detail.husband_cash_interest,
-                     detail.wife_bond_interest + detail.wife_cash_interest],
-        "qualified_dividends": [detail.husband_qualified_dividends,
-                                detail.wife_qualified_dividends]
-    }
+    return amount
 
 
 def _social_security(rule, income, gross, taxable, owner_gross, single):
@@ -512,121 +530,147 @@ def _retirement_claims(rules, sources, income, offsets):
     return claims, block_credits
 
 
-def _federal_deduction(rule, income, ordinary, dividends, year_cache):
-    # This hypothetical liability excludes payroll even when federal tax is off.
-    ordinary_tax, _ = taxFedEngine.calculate_us_federal_income_tax(ordinary, year_cache)
-    dividend_tax = taxFedEngine.calculate_us_federal_qualified_dividend_tax(
-        ordinary, dividends, year_cache)
-
-    if "bands" in rule:
-        rate = _band(rule["bands"], income[rule["measure"]])[1]
-    else:
-        rate = rule["rate"]
-
-    cap = rule.get("cap", inf)
-    cap = _reduced_amount(cap, rule.get("reduction"), income)
-    return min(cap, (ordinary_tax + dividend_tax) * rate)
-
-
 def _standard_deduction(rule, income):
-    if not rule:
-        return 0.0
-
     if rule["type"] == "federal_linked":
         amount = income[rule["base"]]
-        cap = rule.get("conditional_cap")
-        if cap and _passes(cap["test"], income):
-            amount = min(amount, cap["amount"])
+
+        if "conditional_cap" in rule:
+            cap = rule["conditional_cap"]
+            if amount > cap["amount"] and _passes(cap["test"], income):
+                amount = cap["amount"]
+
         return amount
 
-    amount = rule["amount"] + rule.get("age_addition", 0.0)
-    return _reduced_amount(amount, rule.get("reduction"), income)
+    amount = rule["amount"]
 
+    if "age_addition" in rule:
+        amount += rule["age_addition"]
 
-def _table_allowance(rule, income):
-    amount = _band(rule["bands"], income[rule["measure"]])[1]
-    return amount * sum(rule["eligible"])
+    if "reduction" in rule:
+        amount = _reduced_amount(amount, rule["reduction"], income)
+
+    return amount
 
 
 def _personal_allowance(rule, income, filer_count):
-    if not rule or not _passes(rule.get("test"), income):
+    if not rule:
         return 0.0
 
-    if rule["type"] == "per_person_table":
-        return _table_allowance(rule, income)
+    if "test" in rule and not _passes(rule["test"], income):
+        return 0.0
+
+    kind = rule["type"]
+
+    if kind == "per_person_table":
+        husband, wife = rule["eligible"]
+        eligible_count = husband + wife
+        if eligible_count == 0:
+            return 0.0
+
+        amount = _band(rule["bands"], income[rule["measure"]])[1]
+        return amount * eligible_count
 
     amount = rule["amount"]
-    if rule["type"] == "per_person":
-        amount = amount * filer_count + sum(rule.get("owner_limits", ()))
 
-    return _reduced_amount(amount, rule.get("reduction"), income)
+    if kind == "per_person":
+        amount *= filer_count
+        if "owner_limits" in rule:
+            husband, wife = rule["owner_limits"]
+            amount += husband + wife
+
+    if "reduction" in rule:
+        amount = _reduced_amount(amount, rule["reduction"], income)
+
+    return amount
 
 
 def _age_deduction(rule, income, offsets):
     if not rule:
         return 0.0
 
-    if rule["type"] == "per_person_table":
-        return _table_allowance(rule, income)
+    kind = rule["type"]
 
-    if rule["type"] == "household":
+    if kind == "per_person_table":
+        husband, wife = rule["eligible"]
+        eligible_count = husband + wife
+        if eligible_count == 0:
+            return 0.0
+
+        amount = _band(rule["bands"], income[rule["measure"]])[1]
+        return amount * eligible_count
+
+    if kind == "household":
         # Virginia protects the older cohort from the household phaseout.
-        protected = sum(rule["unreduced"]) * rule["amount_per_eligible_person"]
+        husband, wife = rule["unreduced"]
+        protected = (husband + wife) * rule["amount_per_eligible_person"]
         tested = rule["eligible_amount"] - protected
         return protected + _reduced_amount(tested, rule["reduction"], income)
 
-    amounts = rule["owner_limits"]
+    husband, wife = rule["owner_limits"]
     if "offset" not in rule:
-        return sum(amounts)
+        return husband + wife
 
-    reductions = offsets[rule["offset"]["measure"]]
-    total = 0.0
-    for amount, reduction in zip(amounts, reductions):
-        total += max(0.0, amount - reduction)
+    husband_offset, wife_offset = offsets[rule["offset"]["measure"]]
 
-    return total
+    husband -= husband_offset
+    wife -= wife_offset
+
+    if husband < 0.0:
+        husband = 0.0
+    if wife < 0.0:
+        wife = 0.0
+
+    return husband + wife
 
 
 def _tax_adjustment(rule, income, ordinary_tax):
-    if not rule:
-        return 0.0
-
     adjusted = income[rule["measure"]]
+
     if rule["type"] == "fixed_table":
-        # CT combines the phaseout and recapture tables into one adjustment.
+        # Connecticut combines phaseout and recapture into one adjustment.
         return _band(rule["bands"], adjusted)[1]
 
-    # NY selects a row by taxable income and phases it in using adjusted income.
-    taxable = income[rule["selector"]]
-    if adjusted <= rule["start"]:
+    # New York selects a row by taxable income and phases it in using AGI.
+    start = rule["start"]
+    if adjusted <= start:
         return 0.0
+
+    taxable = income[rule["selector"]]
     if adjusted > rule["high_threshold"]:
         return rule["high_rate"] * taxable - ordinary_tax
 
     if taxable <= rule["low_limit"]:
         base = 0.0
         increment = rule["low_rate"] * taxable - ordinary_tax
-        start = rule["start"]
     else:
         _, base, increment, start = _band(rule["bands"], taxable)
 
-    fraction = (adjusted - start) / rule["width"]
-    return base + increment * min(1.0, max(0.0, fraction))
+    excess = adjusted - start
+    if excess <= 0.0:
+        return base
+
+    width = rule["width"]
+    if excess >= width:
+        return base + increment
+
+    return base + increment * (excess / width)
 
 
 def _credit_amount(rule, income, filer_count, schedule):
-    if not rule.get("age_met", True):
+    if "age_met" in rule and not rule["age_met"]:
         return 0.0
 
     if "minimum_each_qualifying_income" in rule:
-        if min(income["qualifying_income"]) < rule["minimum_each_qualifying_income"]:
+        minimum = rule["minimum_each_qualifying_income"]
+        husband, wife = income["qualifying_income"]
+        if husband < minimum or wife < minimum:
             return 0.0
 
     kind = rule["type"]
     if kind in ("fixed", "eligible_count", "per_person"):
         return _personal_allowance(rule, income, filer_count)
 
-    if not _passes(rule.get("test"), income):
+    if "test" in rule and not _passes(rule["test"], income):
         return 0.0
 
     if kind == "amount_table":
@@ -640,14 +684,20 @@ def _credit_amount(rule, income, filer_count, schedule):
             rate = schedule["rate"]
 
     amount = income[rule["base"]] * rate
-    amount = _reduced_amount(amount, rule.get("reduction"), income)
-    return min(amount, rule.get("cap", inf))
+
+    if "reduction" in rule:
+        amount = _reduced_amount(amount, rule["reduction"], income)
+
+    if "cap" in rule and amount > rule["cap"]:
+        amount = rule["cap"]
+
+    return amount
 
 
-def _state_liability(rules, income, filer_count, block_credits):
+def _state_liability(rules, income, filer_count, block_credits, breakdown=None):
     schedule = rules["tax_schedule"]
     taxable = income["state_taxable_income"]
-    exemption = rules.get("liability_exemption")
+    exemption = rules["liability_exemption"]
 
     ordinary = 0.0
     adjustment = 0.0
@@ -657,14 +707,17 @@ def _state_liability(rules, income, filer_count, block_credits):
         if schedule["type"] == "flat":
             ordinary = taxable * schedule["rate"]
         else:
-            ordinary = _progressive_tax(schedule["brackets"], taxable)
+            ordinary = _progressive_tax(schedule["brackets"], taxable,
+                                        "additional_tax" in schedule)
 
-        adjustment = _tax_adjustment(rules.get("tax_adjustment"), income, ordinary)
+        if "tax_adjustment" in rules:
+            adjustment = _tax_adjustment(rules["tax_adjustment"], income, ordinary)
 
         if "surtax" in rules:
             rule = rules["surtax"]
             excess = income[rule["measure"]] - rule["threshold"]
-            surtax = max(0.0, excess) * rule["rate"]
+            if excess > 0.0:
+                surtax = excess * rule["rate"]
 
     income["ordinary_tax"] = ordinary
     income["tax_adjustment"] = adjustment
@@ -672,16 +725,35 @@ def _state_liability(rules, income, filer_count, block_credits):
     income["pre_credit_tax"] = ordinary + adjustment + surtax
     income["remaining_tax"] = income["pre_credit_tax"]
 
-    # Ohio's joint credit uses the balance after retirement and senior credits.
-    credits = []
-    if not block_credits:
-        for rule in rules.get("credits", ()):
-            amount = _credit_amount(rule, income, filer_count, schedule)
-            applied = min(income["remaining_tax"], max(0.0, amount))
-            credits.append(applied)
-            income["remaining_tax"] -= applied
+    # Credit order matters for states such as Ohio.
+    if breakdown is not None:
+        credits = []
 
-    income["credits"] = tuple(credits)
+    if not block_credits and "credits" in rules:
+        for rule in rules["credits"]:
+            amount = _credit_amount(rule, income, filer_count, schedule)
+
+            if breakdown is not None:
+                if amount < 0.0:
+                    amount = 0.0
+                if amount > income["remaining_tax"]:
+                    amount = income["remaining_tax"]
+
+                credits.append(amount)
+                income["remaining_tax"] -= amount
+                continue
+
+            if amount <= 0.0:
+                continue
+
+            if amount >= income["remaining_tax"]:
+                return 0.0
+
+            income["remaining_tax"] -= amount
+
+    if breakdown is not None:
+        income["credits"] = tuple(credits)
+
     return income["remaining_tax"]
 
 
@@ -691,8 +763,8 @@ def calculate_state_income_tax_v2(
     breakdown=None):
     """Calculate schema 2 liability without changing any baseline or annual data.
 
-    Ordinary income includes gross benefits and any taxable trial draw. Owner
-    detail excludes the trial. An optional output dictionary receives snapshots.
+    Ordinary income includes gross benefits and any taxable trial draw.
+    Owner detail excludes the trial.
     """
 
     if state_year is None:
@@ -701,12 +773,9 @@ def calculate_state_income_tax_v2(
             breakdown["state_tax"] = 0.0
         return 0.0
 
-    if state_year.state_income_required and state_income is None:
-        raise ValueError(f"{state_year.state} requires owner income detail.")
-
     rules = state_year.rules
-    dividends = max(0.0, qualified_equity_distributions)
-    ordinary = max(0.0, ordinary_income)
+    dividends = qualified_equity_distributions
+    ordinary = ordinary_income
     gross = gross_social_security
 
     federal_ordinary, taxable_ss = taxFedEngine.calculate_federal_ordinary_income(
@@ -726,20 +795,57 @@ def calculate_state_income_tax_v2(
     owner_gross = None
 
     if state_year.state_income_required:
+        if state_income is None:
+            raise ValueError(f"{state_year.state} requires owner income detail.")
+
         owner_gross = (state_income.husband_gross_ss, state_income.wife_gross_ss)
-        sources = _owner_sources(state_income, trial_draw)
-        wages = sources["employment"]
-        income["household_employment"] = sum(wages)
-        income["lesser_qualified_employment"] = max(0.0, min(wages))
 
-        # Ohio uses qualifying plan payouts, excluding conversions and HSA.
-        retirement = []
-        for owner in range(2):
-            payout = sources["pension"][owner] + sources["annuity"][owner]
-            retirement.append(payout + sources["traditional_distributions"][owner])
+        traditional = [state_income.husband_traditional_distributions,
+                       state_income.wife_traditional_distributions]
 
-        income["retirement_income"] = sum(retirement)
-        income["qualifying_income"] = (wages[0] + retirement[0], wages[1] + retirement[1])
+        # Household ordinary income already includes the draw, including taxable HSA.
+        if trial_draw is not None:
+            traditional[0] += trial_draw.husband_traditional
+            traditional[1] += trial_draw.wife_traditional
+
+        sources = {
+            "employment": [state_income.husband_adjusted_wages,
+                           state_income.wife_adjusted_wages],
+            "pension": [state_income.husband_pension,
+                        state_income.wife_pension],
+            "annuity": [state_income.husband_annuity,
+                        state_income.wife_annuity],
+            "traditional_distributions": traditional,
+            "roth_conversion": [state_income.husband_roth_conversion,
+                                state_income.wife_roth_conversion],
+            "interest": [state_income.husband_bond_interest + state_income.husband_cash_interest,
+                         state_income.wife_bond_interest + state_income.wife_cash_interest],
+            "qualified_dividends": [state_income.husband_qualified_dividends,
+                                    state_income.wife_qualified_dividends]
+        }
+
+        husband_wages, wife_wages = sources["employment"]
+        income["household_employment"] = husband_wages + wife_wages
+
+        lesser = husband_wages
+        if wife_wages < lesser:
+            lesser = wife_wages
+        if lesser < 0.0:
+            lesser = 0.0
+
+        income["lesser_qualified_employment"] = lesser
+
+        if state_year.state == "OH":
+            # Ohio uses qualifying plan payouts, excluding conversions and HSA.
+            pension = sources["pension"]
+            annuity = sources["annuity"]
+
+            husband_retirement = pension[0] + annuity[0] + traditional[0]
+            wife_retirement = pension[1] + annuity[1] + traditional[1]
+
+            income["retirement_income"] = husband_retirement + wife_retirement
+            income["qualifying_income"] = (husband_wages + husband_retirement,
+                                           wife_wages + wife_retirement)
 
     removed = 0.0
     owner_removed = (0.0, 0.0)
@@ -759,44 +865,107 @@ def calculate_state_income_tax_v2(
     income["state_pre_retirement_income"] = before_claims
 
     offsets = {"gross_social_security": owner_gross, "excluded_social_security": owner_removed}
+
+    if breakdown is not None:
+        original_sources = {}
+        for name, balances in sources.items():
+            original_sources[name] = tuple(balances)
+
     claims, block_credits = _retirement_claims(
         rules.get("retirement_exclusions", ()), sources, income, offsets)
 
     offsets["claimed_retirement"] = claims
-    adjusted = before_claims - sum(claims)
-    income["claimed_retirement"] = tuple(claims)
+    adjusted = before_claims - (claims[0] + claims[1])
     income["state_adjusted_income"] = adjusted
 
+    # Alabama, Missouri and Oregon allow federal income tax deductions.
     federal = 0.0
     if "federal_tax_deduction" in rules:
-        federal = _federal_deduction(rules["federal_tax_deduction"], income,
-                                     federal_ordinary, dividends, year_cache)
+        rule = rules["federal_tax_deduction"]
 
-    filer_count = sum(state_year.filers)
-    standard = _standard_deduction(rules.get("standard_deduction"), income)
-    personal = _personal_allowance(rules.get("personal_exemption"), income, filer_count)
-    age = _age_deduction(rules.get("age_deduction"), income, offsets)
+        # Calculate hypothetical federal liability even when federal tax is off.
+        ordinary_tax, _ = taxFedEngine.calculate_us_federal_income_tax(
+            federal_ordinary, year_cache)
+        dividend_tax = taxFedEngine.calculate_us_federal_qualified_dividend_tax(
+            federal_ordinary, dividends, year_cache)
+
+        if "bands" in rule:
+            rate = _band(rule["bands"], income[rule["measure"]])[1]
+        else:
+            rate = rule["rate"]
+
+        cap = rule.get("cap", inf)
+        cap = _reduced_amount(cap, rule.get("reduction"), income)
+
+        federal = (ordinary_tax + dividend_tax) * rate
+        if federal > cap:
+            federal = cap
+
+    husband_filer, wife_filer = state_year.filers
+    filer_count = husband_filer + wife_filer
+
+    standard = 0.0
+    personal = 0.0
+    age = 0.0
+
+    if "standard_deduction" in rules:
+        standard = _standard_deduction(rules["standard_deduction"], income)
+
+    if "personal_exemption" in rules:
+        personal = _personal_allowance(rules["personal_exemption"], income, filer_count)
+
+    if "age_deduction" in rules:
+        age = _age_deduction(rules["age_deduction"], income, offsets)
 
     taxable = max(0.0, adjusted - federal - standard - personal - age)
     income["state_taxable_income"] = taxable
     income["pa_eligibility_income"] = taxable + tax_exempt_interest
 
-    tax = _state_liability(rules, income, filer_count, block_credits)
+    tax = _state_liability(rules, income, filer_count, block_credits, breakdown)
 
     if breakdown is not None:
-        breakdown.clear()
-        breakdown.update(income)
-        breakdown["owner_ss_removed"] = tuple(owner_removed)
-
-        if sources:
-            original = _owner_sources(state_income, trial_draw)
-            claimed = {}
-            for name, balances in sources.items():
-                husband, wife = original[name]
-                claimed[name] = (husband - balances[0], wife - balances[1])
-            breakdown["claims_by_source"] = claimed
-
-        breakdown.update(federal_deduction=federal, standard=standard, exemptions=personal,
-                         age_deduction=age, state_tax=tax, credits_blocked=block_credits)
+        _state_tax_breakdown(breakdown, income, sources, original_sources,
+                             owner_removed, claims, federal, standard,
+                             personal, age, tax, block_credits)
 
     return tax
+
+
+def _state_tax_breakdown(breakdown, income, sources, original_sources,
+                         owner_removed, claims, federal, standard,
+                         personal, age, tax, block_credits):
+    """Collect intermediate state tax results for financial verification."""
+
+    breakdown.clear()
+    breakdown.update(income)
+    breakdown["claimed_retirement"] = tuple(claims)
+    breakdown["owner_ss_removed"] = tuple(owner_removed)
+
+    if sources:
+        claimed = {}
+        for name, balances in sources.items():
+            husband, wife = original_sources[name]
+            claimed[name] = (husband - balances[0], wife - balances[1])
+
+        breakdown["claims_by_source"] = claimed
+
+        # Restore diagnostic income measures omitted by optimized state paths.
+        if "retirement_income" not in breakdown:
+            pension = original_sources["pension"]
+            annuity = original_sources["annuity"]
+            traditional = original_sources["traditional_distributions"]
+            wages = original_sources["employment"]
+
+            husband_retirement = pension[0] + annuity[0] + traditional[0]
+            wife_retirement = pension[1] + annuity[1] + traditional[1]
+
+            breakdown["retirement_income"] = husband_retirement + wife_retirement
+            breakdown["qualifying_income"] = (wages[0] + husband_retirement,
+                                              wages[1] + wife_retirement)
+
+    breakdown["federal_deduction"] = federal
+    breakdown["standard"] = standard
+    breakdown["exemptions"] = personal
+    breakdown["age_deduction"] = age
+    breakdown["state_tax"] = tax
+    breakdown["credits_blocked"] = block_credits

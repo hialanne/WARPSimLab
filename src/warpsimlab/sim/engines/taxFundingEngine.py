@@ -132,6 +132,8 @@ def solve_tax_funding(tax_shortfall, balances, initial_tax_result,
     last_draw = None
     last_tax_result = initial_tax_result
 
+    first_tax = None
+    fallback = None
     trials = []
     withdrawal = tax_shortfall
 
@@ -139,8 +141,6 @@ def solve_tax_funding(tax_shortfall, balances, initial_tax_result,
         withdrawal = total_available
 
     for iteration in range(MAX_TAX_FUNDING_ITERATIONS):
-
-        #print("iteration"+str(iteration)+"\n")
 
         traditional, taxable_hsa = _taxable_parts(
             withdrawal, pre_tax_start, pre_tax, hsa_start, hsa)
@@ -184,8 +184,6 @@ def solve_tax_funding(tax_shortfall, balances, initial_tax_result,
         # A negative residual means too much cash was withdrawn.
 
         residual = tax_shortfall + (tax_result[3] - initial_tax) - withdrawal
-        #if iteration == 1:
-        #    print("Residual: %.12f" % residual)
 
         if not isfinite(residual):
             raise TaxFundingConvergenceError("Nonfinite tax funding residual")
@@ -202,6 +200,16 @@ def solve_tax_funding(tax_shortfall, balances, initial_tax_result,
 
         if -TAX_FUNDING_TOLERANCE <= residual <= TAX_FUNDING_TOLERANCE:
             return TaxFundingResult(withdrawal, taxable, tax_result, residual, False)
+
+        # A missed secant probe never enters fixed-point cycle history.
+        if fallback is not None:
+            withdrawal = fallback
+            fallback = None
+            if withdrawal < 0.0:
+                withdrawal = 0.0
+            elif withdrawal > total_available:
+                withdrawal = total_available
+            continue
 
         if iteration == 0:
 
@@ -227,6 +235,8 @@ def solve_tax_funding(tax_shortfall, balances, initial_tax_result,
             rate = (tax_result[3] - initial_tax) / withdrawal
 
             if 0.0 <= rate < 1.0:
+                if post_tax < withdrawal < post_tax + pre_tax:
+                    first_tax = tax_result[3]
                 withdrawal = tax_shortfall / (1.0 - rate)
 
                 if withdrawal > total_available:
@@ -234,7 +244,7 @@ def solve_tax_funding(tax_shortfall, balances, initial_tax_result,
 
                 continue
 
-        # Track only fixed-point steps. The first extrapolation is not a cycle.
+        # Keep the fixed-point history separate from speculative steps.
         for index, previous in enumerate(trials):
             if abs(previous.withdrawal - withdrawal) > CYCLE_MATCH_TOLERANCE:
                 continue
@@ -262,6 +272,19 @@ def solve_tax_funding(tax_shortfall, balances, initial_tax_result,
             raise TaxFundingConvergenceError("Funding cycle without a qualifying tax drop")
 
         trials.append(TaxFundingResult(withdrawal, taxable, tax_result, residual, False))
+
+        # Try one secant step inside the traditional account only.
+        # Limit the correction to less than twice the fixed-point step.
+        if (iteration == 1 and first_tax is not None and
+                withdrawal < post_tax + pre_tax):
+            step = withdrawal - tax_shortfall
+            tax_change = tax_result[3] - first_tax
+            if 0.0 < tax_change < 0.5 * step:
+                candidate = withdrawal + residual / (1.0 - tax_change / step)
+                if post_tax < candidate < post_tax + pre_tax:
+                    fallback = withdrawal + residual
+                    withdrawal = candidate
+                    continue
 
         # Fixed-point iteration fallback.
         #
