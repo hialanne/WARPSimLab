@@ -48,14 +48,17 @@ def calculate_total_income_tax_split(ordinary_income, qualified_equity_distribut
     state_income_tax = 0.0
     federal_marginal_rate = 0.0
 
-    if sim_config.calculate_income_taxes:
-        federal_ordinary_income = ordinary_income
+    federal_ordinary_income = ordinary_income
+    taxable_ss = 0.0
 
-        if gross_social_security > 0.0:
-            federal_ordinary_income, _ = calculate_federal_ordinary_income(
+    if gross_social_security > 0.0:
+        if sim_config.calculate_income_taxes or (
+                sim_config.calculate_state_taxes and year_cache["state_tax"] is not None):
+            federal_ordinary_income, taxable_ss = calculate_federal_ordinary_income(
                 ordinary_income, qualified_equity_distributions,
                 gross_social_security, tax_exempt_interest, year_cache)
 
+    if sim_config.calculate_income_taxes:
         federal_ordinary_tax, federal_marginal_rate = calculate_us_federal_income_tax(
             federal_ordinary_income, year_cache)
 
@@ -66,7 +69,8 @@ def calculate_total_income_tax_split(ordinary_income, qualified_equity_distribut
         state_income_tax = taxStateEngine.calculate_state_income_tax_v2(
             ordinary_income, qualified_equity_distributions, year_cache, year_cache["state_tax"],
             gross_social_security=gross_social_security, tax_exempt_interest=tax_exempt_interest,
-            state_income=state_income, trial_draw=trial_draw)
+            state_income=state_income, trial_draw=trial_draw,
+            federal_ordinary=federal_ordinary_income, taxable_ss=taxable_ss)
 
     total_tax = (federal_ordinary_tax + federal_qualified_dividend_tax + state_income_tax)
 

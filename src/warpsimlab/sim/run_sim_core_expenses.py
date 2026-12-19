@@ -544,15 +544,18 @@ def simulate_expense_year(
             actual_taxable = closure_result["pre_tax_used"] + closure_result["hsa_used"]
             ordinary_income += actual_taxable
 
-            # Post actual owner amounts before recalculating the final liability.
-            taxFundingEngine.reconcile_funding_draw(
+            # Post actual owner amounts and verify the predicted withdrawal.
+            matches = taxFundingEngine.reconcile_funding_draw(
                 tax_funding, actual_taxable, balances, ownership, actual_draw, state_income)
 
-            tax_result = taxEngine.calculate_total_income_tax_split(
-                ordinary_income, qualified_equity_distributions,
-                year_cache, sim_config, run_context,
-                gross_social_security=gross_social_security,
-                tax_exempt_interest=tax_exempt_interest, state_income=state_income)
+            if matches and actual_taxable > 0.0:
+                tax_result = tax_funding.tax_result
+            else:
+                tax_result = taxEngine.calculate_total_income_tax_split(
+                    ordinary_income, qualified_equity_distributions,
+                    year_cache, sim_config, run_context,
+                    gross_social_security=gross_social_security,
+                    tax_exempt_interest=tax_exempt_interest, state_income=state_income)
 
             (federal_ordinary_tax, federal_qualified_dividend_tax,
              state_income_tax, total_tax, federal_marginal_rate) = tax_result

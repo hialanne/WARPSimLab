@@ -150,14 +150,18 @@ def test_federal_and_state_switches_are_independent_in_the_complete_core(calcula
 
 
 class PostingRecorder:
-    """Record, per simulated year, every coordinator call and the core's closure results."""
+    """Record, per simulated year, every coordinator call, the core's closure results and an independent fresh
+    liability for each posted closure draw."""
 
     def __init__(self, monkeypatch):
         self.years = []
         self.solves = []
+        self.postings = []
+        solve_inputs = []
         prepare = taxEngine.prepare_tax_year_cache
         coordinator = taxEngine.calculate_total_income_tax_split
         solve = taxFundingEngine.solve_tax_funding
+        reconcile = taxFundingEngine.reconcile_funding_draw
 
         def prepare_year(year, *args, **kwargs):
             self.years.append((year, []))
@@ -171,15 +175,27 @@ class PostingRecorder:
         def solve_year(*args, **kwargs):
             result = solve(*args, **kwargs)
             self.solves.append((self.years[-1][0], result))
+            solve_inputs.append(args)
             return result
+
+        def reconcile_year(funding, actual_taxable, *args):
+            matches = reconcile(funding, actual_taxable, *args)
+            # The draw is now posted: price the actual income and owner detail without recording the call.
+            _, _, _, ordinary, dividends, year_cache, cfg, run_context, gross_ss, exempt = solve_inputs[-1]
+            state_income = args[-1]
+            fresh = coordinator(ordinary + actual_taxable, dividends, year_cache, cfg, run_context,
+                                gross_social_security=gross_ss, tax_exempt_interest=exempt, state_income=state_income)
+            self.postings.append((self.years[-1][0], fresh))
+            return matches
 
         monkeypatch.setattr(taxEngine, "prepare_tax_year_cache", prepare_year)
         monkeypatch.setattr(taxEngine, "calculate_total_income_tax_split", evaluate)
         monkeypatch.setattr(taxFundingEngine, "solve_tax_funding", solve_year)
+        monkeypatch.setattr(taxFundingEngine, "reconcile_funding_draw", reconcile_year)
 
 
 @pytest.mark.parametrize("mode", ["expenses", "withdrawals"])
-def test_each_year_posts_one_fresh_liability_after_closure_without_a_trial_increment(monkeypatch, mode):
+def test_each_year_posts_a_liability_equal_to_a_fresh_calculation_of_the_actual_draw(monkeypatch, mode):
     # A 300,000 conversion at the husband's age 67 creates taxes beyond the year's income in either mode.
     settings = dict(roth_flows=[dict(name="Conversion", owner="husband", enabled=True, type="roth_conversion",
                                      amount=300_000.0, start_age=67, end_age=67, inflation_adjustment_pct=0)])
@@ -197,12 +213,24 @@ def test_each_year_posts_one_fresh_liability_after_closure_without_a_trial_incre
         if result.withdrawal > 0.0:
             closures += 1
     assert closures > 0, "the conversion must require tax funding"
+    fresh_by_year = dict(recorder.postings)
+    assert len(fresh_by_year) == len(recorder.postings) == closures
+    reused = 0
     for year, calls in recorder.years:
         trial_draw, posted = calls[-1]
-        # The final evaluation carries no trial increment: the actual draw is already in the annual detail.
-        assert trial_draw is None
+        if year in fresh_by_year:
+            # The posted liability may be the accepted trial, which carries the draw as a trial increment. It must
+            # equal a fresh calculation from the actual posted income and owner detail; the inputs are identical, so
+            # the comparison is exact.
+            assert posted == fresh_by_year[year]
+            if trial_draw is not None:
+                reused += 1
+        else:
+            # Without a closure draw the final evaluation carries no trial increment.
+            assert trial_draw is None
         assert posted[3] + core["payroll_tax"][0, year] == pytest.approx(core["taxes"][0, year], rel=0, abs=1e-9)
         assert posted[2] == core["state_income_tax"][0, year]
+    assert reused > 0, "the accepted trial must be posted in at least one closure year"
     assert_tax_components(core)
     assert_zero_return_ledger(core)
     # Fresh run, same result: no posting leaks into a later run.

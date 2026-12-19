@@ -165,7 +165,7 @@ def legacy_schema1_state_tax():
     """
     def approved_state_tax(ordinary_income, qualified_equity_distributions, year_cache, state_year, *,
                            gross_social_security, tax_exempt_interest, state_income=None, trial_draw=None,
-                           breakdown=None):
+                           breakdown=None, federal_ordinary=None, taxable_ss=None):
         tax = 0.0
         if state_year is not None:
             rate = LEGACY_SCHEMA1_FLAT_STATE_RATES[state_year.state]

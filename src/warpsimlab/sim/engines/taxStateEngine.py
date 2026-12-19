@@ -553,9 +553,6 @@ def _standard_deduction(rule, income):
 
 
 def _personal_allowance(rule, income, filer_count):
-    if not rule:
-        return 0.0
-
     if "test" in rule and not _passes(rule["test"], income):
         return 0.0
 
@@ -585,9 +582,6 @@ def _personal_allowance(rule, income, filer_count):
 
 
 def _age_deduction(rule, income, offsets):
-    if not rule:
-        return 0.0
-
     kind = rule["type"]
 
     if kind == "per_person_table":
@@ -760,7 +754,7 @@ def _state_liability(rules, income, filer_count, block_credits, breakdown=None):
 def calculate_state_income_tax_v2(
     ordinary_income, qualified_equity_distributions, year_cache, state_year, *,
     gross_social_security, tax_exempt_interest, state_income=None, trial_draw=None,
-    breakdown=None):
+    breakdown=None, federal_ordinary=None, taxable_ss=None):
     """Calculate schema 2 liability without changing any baseline or annual data.
 
     Ordinary income includes gross benefits and any taxable trial draw.
@@ -778,8 +772,10 @@ def calculate_state_income_tax_v2(
     ordinary = ordinary_income
     gross = gross_social_security
 
-    federal_ordinary, taxable_ss = taxFedEngine.calculate_federal_ordinary_income(
-        ordinary, dividends, gross, tax_exempt_interest, year_cache)
+    # Direct callers may not have calculated federal taxable income.
+    if federal_ordinary is None or taxable_ss is None:
+        federal_ordinary, taxable_ss = taxFedEngine.calculate_federal_ordinary_income(
+            ordinary, dividends, gross, tax_exempt_interest, year_cache)
 
     agi = federal_ordinary + dividends
     income = {

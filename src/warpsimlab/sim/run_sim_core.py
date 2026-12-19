@@ -24,7 +24,7 @@ from .run_sim_core_expenses import simulate_expense_year
 from .run_sim_core_withdrawals import simulate_withdrawal_year
 from src.warpsimlab.utils.rmd import determine_rmd_start_age
 
-PROFILE_SIMULATION = True
+PROFILE_SIMULATION = False
 PROFILE_LINES = False
 TIME_SIMULATION = False
 

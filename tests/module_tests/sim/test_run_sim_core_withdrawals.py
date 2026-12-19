@@ -490,8 +490,9 @@ def test_withdrawal_year_funds_tax_shortfall_from_pre_tax_then_roth_by_source(mo
     balances = (0.0, 10_000.0, 100_000.0, 0.0)
     tax_calls, closure_calls = _patch_closure(monkeypatch, mod, balances=balances)
     result = _run_withdrawal_year(mod, _funding_portfolio(*balances))
-    # Baseline and one taxable trial (the Roth interval reuses it), then the C1 posted recalculation at actual income.
-    assert tax_calls == pytest.approx([20_000.0, 30_000.0, 30_000.0])
+    # Baseline and one taxable trial (the Roth interval reuses it). The accepted trial matches the posted draw, so its
+    # tax result is posted without a final evaluation.
+    assert tax_calls == pytest.approx([20_000.0, 30_000.0])
     assert closure_calls == pytest.approx([12_500.0])
     assert result.income["by_class"]["withdrawal"] == 0.0
     assert result.income["by_class"]["tax_funding_withdrawal"] == pytest.approx(12_500.0)
@@ -534,9 +535,10 @@ def test_withdrawal_year_passes_benefits_to_every_tax_evaluation_and_reports_fin
 
     monkeypatch.setattr(mod.taxEngine, "calculate_total_income_tax_split", spy)
     result = _run_withdrawal_year(mod, _funding_portfolio(*balances))
-    assert tax_calls == pytest.approx([20_000.0, 30_000.0, 30_000.0])
+    # The accepted trial matches the posted draw, so its tax result is posted without a final evaluation.
+    assert tax_calls == pytest.approx([20_000.0, 30_000.0])
     assert closure_calls == pytest.approx([12_500.0])
-    assert seen == [(8_000.0, 0.0)] * 3
+    assert seen == [(8_000.0, 0.0)] * 2
     assert result.taxable_social_security == pytest.approx(500.0)
     assert result.federal_agi == pytest.approx(22_500.0)
     assert result.magi == pytest.approx(22_500.0)

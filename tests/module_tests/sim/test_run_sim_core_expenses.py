@@ -299,11 +299,11 @@ def _run_expense_year(mod, h_port, w_port=None, second_person_enabled=False):
 def test_expense_year_funds_incremental_tax_with_one_grossed_up_closure_withdrawal(mod, monkeypatch, payroll):
     # The 25,000 draw adds 5,000 of tax. The closure W = 5,000 + 0.2 * W = 6,250 is found by geometric
     # extrapolation and withdrawn once. Payroll tax is outside the closure and leaves the delta unchanged.
-    # C1: after posting, the liability is recalculated once from the actual income, not reused from the last trial.
+    # The accepted trial matches the posted draw, so its tax result is posted without a final evaluation.
     _patch_common(monkeypatch, mod)
     tax_calls, net_cash_calls = _patch_closure(monkeypatch, mod, pre_available=75_000.0, payroll=payroll)
     result = _run_expense_year(mod, _funding_portfolio(pre=75_000.0))
-    assert tax_calls == pytest.approx([100_000.0, 125_000.0, 130_000.0, 131_250.0, 131_250.0])
+    assert tax_calls == pytest.approx([100_000.0, 125_000.0, 130_000.0, 131_250.0])
     assert net_cash_calls[1:] == pytest.approx([-6_250.0])
     assert result.emergency_pre_tax_used == pytest.approx(31_250.0)
     assert result.pre_tax_withdrawal == pytest.approx(31_250.0)
@@ -510,9 +510,10 @@ def test_expense_year_passes_benefits_to_every_tax_evaluation_and_reports_final_
     monkeypatch.setattr(mod.incomeEngine, "calculate_income_breakdown", income_with_benefits)
     seen = _spy_social_security_inputs(monkeypatch, mod)
     result = _run_expense_year(mod, _funding_portfolio(pre=75_000.0))
-    # Baseline, post-draw, two trials and the posted recalculation all receive the benefits.
-    assert tax_calls == pytest.approx([100_000.0, 125_000.0, 130_000.0, 131_250.0, 131_250.0])
-    assert seen == [(30_000.0, 0.0)] * 5
+    # Baseline, post-draw and both trials receive the benefits. The accepted trial matches the posted draw, so its
+    # tax result is posted without a final evaluation.
+    assert tax_calls == pytest.approx([100_000.0, 125_000.0, 130_000.0, 131_250.0])
+    assert seen == [(30_000.0, 0.0)] * 4
     assert result.taxable_social_security == pytest.approx(25_500.0)
     assert result.federal_agi == pytest.approx(126_750.0)
     assert result.magi == pytest.approx(126_750.0)
