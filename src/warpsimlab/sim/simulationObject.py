@@ -208,6 +208,31 @@ class StateTaxDraw:
         income.wife_taxable_hsa += self.wife_hsa
 
 
+@dataclass(frozen=True)
+class StateTaxSelection:
+    """One validated jurisdiction for a run. No path-specific values."""
+    state: str
+    rules: dict
+    state_income_required: bool
+    federal_agi_required: bool
+    federal_standard_required: bool
+    federal_liability_required: bool
+
+
+@dataclass(frozen=True)
+class StateTaxYear:
+    """Owner pairs always follow husband, wife order, including survivor years."""
+    state: str
+    calendar_year: int
+    filing: str
+    ages: tuple[int, int]
+    filers: tuple[bool, bool]
+    alive: tuple[bool, bool]
+    factor: float
+    rules: dict
+    state_income_required: bool
+
+
 @dataclass
 class RunContext:
     # Deterministic returns and constant inflation, as decimal fractions.

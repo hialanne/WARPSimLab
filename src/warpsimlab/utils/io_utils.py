@@ -207,3 +207,115 @@ def save_financial_data_to_file(file_path, data):
     """
     with open(file_path, "w") as f:
         json.dump(data, f, indent=4)
+
+
+def read_state_tax_v2(text, *, mode="review"):
+    """Read trusted schema 2 JSON separately from the bundled schema 1 cache."""
+    dataset = json.loads(text)
+    metadata = dataset["metadata"]
+
+    if metadata["schema_version"] != 2 or metadata["tax_year"] != 2027:
+        raise ValueError("Expected schema 2 state taxes for the 2027 base year.")
+
+    purpose = metadata["purpose"]
+    if mode == "production":
+        if purpose != "production" or metadata.get("fixtures_only"):
+            raise ValueError("State tax data is not approved for production.")
+    elif mode == "review":
+        if purpose != "review_only":
+            raise ValueError("Expected review-only state tax data.")
+    elif mode != "fixture":
+        raise ValueError("Unknown state tax loading mode.")
+
+    return dataset
+
+
+# Select filing values and scale only monetary fields for the active state.
+_STATE_DOLLARS = set("""
+    amount amounts amount_per_eligible_person amount_per_step additional_age_65
+    age_limit cap employment fallback_owner_cap first_step_at high_threshold limit
+    low_limit minimum minimum_each_qualifying_income start step threshold width
+""".split())
+_STATE_TABLES = set("brackets bands marginal_bands lower_bounds age_limits".split())
+
+
+def _scale_state_table(rows, key, section, kind, factor):
+    result = []
+    for row in rows:
+        bound, value = row[:2]
+
+        if key == "age_limits":
+            result.append((bound, value * factor))
+            continue
+
+        if bound is None:
+            bound = inf
+        else:
+            bound *= factor
+
+        if key == "brackets":
+            if len(row) == 3:
+                result.append((bound, value, row[2] * factor))
+            else:
+                result.append((bound, value))
+
+        elif kind == "ny_recapture":
+            result.append((bound, value * factor, row[2] * factor, row[3] * factor))
+
+        elif key == "bands" and section == "retirement_exclusions":
+            amount = row[2]
+            if value == "cap":
+                amount *= factor
+            result.append((bound, value, amount))
+
+        elif (key in ("lower_bounds", "marginal_bands") or
+              kind == "percentage_table" or section == "federal_tax_deduction"):
+            result.append((bound, value))
+        else:
+            result.append((bound, value * factor))
+
+    return tuple(result)
+
+
+def state_tax_parameters(rules, filing, factor, section=None):
+    """Copy one normalized state, resolving filing maps and state dollars once."""
+    result = {}
+    kind = rules.get("type")
+
+    for key, value in rules.items():
+        if key in ("notes", "sources", "status"):
+            continue
+
+        stage = section
+        if not stage:
+            stage = key
+
+        if isinstance(value, dict) and filing in value:
+            value = value[filing]
+
+        if isinstance(value, dict):
+            value = state_tax_parameters(value, filing, factor, stage)
+
+        elif key in ("credits", "retirement_exclusions"):
+            items = []
+            for item in value:
+                if item.get("filing", filing) == filing:
+                    items.append(state_tax_parameters(item, filing, factor, stage))
+            value = tuple(items)
+
+        elif key in _STATE_TABLES:
+            value = _scale_state_table(value, key, stage, kind, factor)
+
+        elif key == "income_sources":
+            value = tuple(value)
+
+        elif key == "amounts":
+            zero, one, two = value
+            value = (zero * factor, one * factor, two * factor)
+
+        elif key in _STATE_DOLLARS:
+            value *= factor
+
+        result[key] = value
+
+    return result
