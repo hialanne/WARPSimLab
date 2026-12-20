@@ -15,7 +15,7 @@ from src.warpsimlab.utils.constants import (
 from .run_sim_risk_reports import (run_sim_historical_window_risk_report,run_sim_monte_carlo_risk_report,)
 from .validation import validate_simulation_inputs
 
-TIME_TOTAL_SIMULATION = False
+TIME_TOTAL_SIMULATION = True
 
 
 
@@ -177,22 +177,11 @@ def _extract_summary_single_run(core, simulated_shortfall_rate=None):
 
 
 def _build_portfolio_plot_data(core, sim_config):
-    """
-    Construct PortfolioPlotData using the same logic currently in:
-    - run_sim_portfolio.py
-    - gui_scenarioController.py (scenario path)
-    """
+    """Construct portfolio plot data for the requested results mode."""
 
     total_assets = core["total_assets"]
     years = total_assets.shape[1] - 1
     years_list = np.arange(0, years + 1)
-    cash = core["cash"]
-    bonds = core["bonds"]
-    real_estate = core["real_estate"]
-    pre_tax_assets = core["pre_tax_assets"]
-    post_tax_assets = core["post_tax_assets"]
-    roth_assets = core.get("roth_assets")
-    hsa_assets = core.get("hsa_assets")
 
     percentiles = compute_portfolio_statistics(total_assets)
 
@@ -205,22 +194,22 @@ def _build_portfolio_plot_data(core, sim_config):
     hsa_series = None
 
     if sim_config.results_mode == "sub_categories":
-        cash_series = optional_stats(cash)
-        bonds_series = optional_stats(bonds)
+        cash_series = optional_stats(core["cash"])
+        bonds_series = optional_stats(core["bonds"])
 
         if sim_config.include_realestate:
-            realestate_series = optional_stats(real_estate)
+            realestate_series = optional_stats(core["real_estate"])
         else:
             realestate_series = np.zeros(years + 1)
 
     elif sim_config.results_mode == "pre_post_tax":
-        pre_tax_series = optional_stats(pre_tax_assets)
-        post_tax_series = optional_stats(post_tax_assets)
-        roth_series = optional_stats(roth_assets)
-        hsa_series = optional_stats(hsa_assets)
+        pre_tax_series = optional_stats(core["pre_tax_assets"])
+        post_tax_series = optional_stats(core["post_tax_assets"])
+        roth_series = optional_stats(core.get("roth_assets"))
+        hsa_series = optional_stats(core.get("hsa_assets"))
 
         if sim_config.include_realestate:
-            realestate_series = optional_stats(real_estate)
+            realestate_series = optional_stats(core["real_estate"])
 
     return PortfolioPlotData(
         years=years_list,
@@ -283,14 +272,16 @@ def _run_depletion_core(husband_portfolio, wife_portfolio, husband, wife, expens
     config = replace(sim_config, results_mode="risk_analysis", sim_type="portfolio_sim",
         risk_analysis_mode="monte_carlo", include_realestate=False, num_sims=depletion_num_sims)
 
-    core = simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife, expenses,
-        config, num_sims=depletion_num_sims)
+    core = simulate_yearly_portfolios(
+        husband_portfolio, wife_portfolio, husband, wife, expenses,
+        config, num_sims=depletion_num_sims, balances_only=True)
 
     return _trim_core_to_effective_horizon(core)
 
 
 def run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, *,
-    force_num_sims=None, return_run_context=False, depletion_num_sims=MONTE_CARLO_DEPLETION_RUNS):
+    force_num_sims=None, return_run_context=False, depletion_num_sims=MONTE_CARLO_DEPLETION_RUNS,
+    balances_only=False):
     """
     Returns a dict with:
       - years, years_list
@@ -360,10 +351,15 @@ def run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim
     years = core["effective_years"]
     years_list = np.arange(0, years + 1)
 
-    net_income, net_profit, breakdown, taxes, expense_amt = _extract_income_single_run(core)
+    if balances_only:
+        net_income = net_profit = breakdown = None
+        taxes = expense_amt = summary_results = None
+    else:
+        net_income, net_profit, breakdown, taxes, expense_amt = _extract_income_single_run(core)
+        summary_results = _extract_summary_single_run(core, simulated_shortfall_rate=simulated_shortfall_rate)
+
     portfolio_plot_data = _build_portfolio_plot_data(core, sim_config)
     portfolio_plot_data.simulated_shortfall_rate = simulated_shortfall_rate
-    summary_results = _extract_summary_single_run(core, simulated_shortfall_rate=simulated_shortfall_rate)
 
     # Attach overlay lines (same toggles as existing portfolio runner)
     if getattr(sim_config, "overlay_tax_impacts", False):

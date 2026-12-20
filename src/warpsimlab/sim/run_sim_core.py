@@ -26,7 +26,7 @@ from src.warpsimlab.utils.rmd import determine_rmd_start_age
 
 PROFILE_SIMULATION = False
 PROFILE_LINES = False
-TIME_SIMULATION = False
+TIME_SIMULATION = True
 
 NUMPY_TYPE_DETECTOR = False
 DEBUG_SIMULATION = False
@@ -258,14 +258,8 @@ def _store_terminal_portfolio_state(results, sim_index, year, h_port, w_port, se
     results["real_estate"][sim_index,year] = real_estate
 
 
-def simulate_yearly_portfolios(
-    husband_portfolio,
-    wife_portfolio,
-    husband,
-    wife,
-    expenses,
-    sim_config,
-    num_sims, return_run_context=False):
+def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife, expenses,
+                               sim_config, num_sims, return_run_context=False, *, balances_only=False):
     """
     Core simulation engine for portfolio, summary, or income simulations.
 
@@ -555,6 +549,8 @@ def simulate_yearly_portfolios(
             "upper_threshold": None,
             "filing_status_single": False,
         }
+    if DEBUG_SIMULATION or return_run_context:
+        balances_only = False
 
     # --------------------------
     # Simulation loop
@@ -748,6 +744,23 @@ def simulate_yearly_portfolios(
                                 f"NumPy scalar detected: {name}, "
                                 f"year={year}, type={type(value)}")
 
+            # All simulations require household balances and MAGI history.
+            total_assets = h_port.total_value
+            if second_person_enabled:
+                total_assets += w_port.total_value
+
+            if sim_config.include_realestate:
+                real_estate = h_port.re_post
+                if second_person_enabled:
+                    real_estate += w_port.re_post
+                total_assets += real_estate
+
+            results["total_assets"][s, year] = total_assets
+            results["magi"][s, year] = year_result.magi
+
+            if balances_only:
+                continue
+
             income = year_result.income
 
             gross_income = year_result.gross_income
@@ -775,7 +788,6 @@ def simulate_yearly_portfolios(
             medicare_cost_husband = year_result.medicare_cost_husband
             medicare_cost_wife = year_result.medicare_cost_wife
             medicare_cost = year_result.medicare_cost
-            magi = year_result.magi
 
             irmaa_husband = year_result.irmaa_husband
             irmaa_wife = year_result.irmaa_wife
@@ -847,8 +859,6 @@ def simulate_yearly_portfolios(
                     print("total tax:", total_tax)
 
             # Store results
-            total_assets = h_port.total_value + (w_port.total_value if second_person_enabled else 0) + \
-                           (h_port.re_post + (w_port.re_post if second_person_enabled else 0) if sim_config.include_realestate else 0)
             pre_tax = h_port.total_value_pre + (w_port.total_value_pre if second_person_enabled else 0)
             post_tax = h_port.total_value_post + (w_port.total_value_post if second_person_enabled else 0)
             roth = h_port.total_value_roth + (w_port.total_value_roth if second_person_enabled else 0)
@@ -879,7 +889,6 @@ def simulate_yearly_portfolios(
             #print("ira_401k: "+str(ira_401k))
             #print("emergency_pre_tax_used: "+str(emergency_pre_tax_used))
 
-            results["total_assets"][s,year] = total_assets
             results["pre_tax_assets"][s,year] = pre_tax
             results["post_tax_assets"][s,year] = post_tax
 
@@ -966,7 +975,6 @@ def simulate_yearly_portfolios(
             results["medicare_cost_husband"][s,year] = medicare_cost_husband
             results["medicare_cost_wife"][s,year] = medicare_cost_wife
             results["medicare_cost"][s,year] = medicare_cost
-            results["magi"][s,year] = magi
             results["irmaa_husband"][s,year] = irmaa_husband
             results["irmaa_wife"][s,year] = irmaa_wife
             results["irmaa"][s,year] = irmaa
@@ -1021,9 +1029,16 @@ def simulate_yearly_portfolios(
     # --------------------------
     if sim_config.inflation_mode == "real":
         discount_factors = real_discount_factors
-        #print('total_assets: '+str(results["total_assets"][0])+' discount_factors: '+str(discount_factors))
+        results["total_assets"] = results["total_assets"] / discount_factors
 
-        results["total_assets"]         = results["total_assets"]       / discount_factors
+    if balances_only:
+        results = {
+            "year": results["year"],
+            "total_assets": results["total_assets"],
+            "effective_end_index": results["effective_end_index"]
+        }
+
+    elif sim_config.inflation_mode == "real":
         results["pre_tax_assets"]       = results["pre_tax_assets"]     / discount_factors
         results["post_tax_assets"]      = results["post_tax_assets"]    / discount_factors
         
