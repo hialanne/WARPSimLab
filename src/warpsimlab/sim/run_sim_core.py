@@ -521,10 +521,46 @@ def simulate_yearly_portfolios(
     household_schedule = _build_household_schedule(
         sim_config, husband, wife, years_to_simulate)
 
+    # Household history is identical across all simulation paths.
+    for year, schedule_row in enumerate(household_schedule):
+        mortality_state = schedule_row[2]
+        death_events = schedule_row[3]
+        filing_status_single = schedule_row[4]
+
+        results["year"][:, year] = sim_config.start_year + year
+        results["husband_alive"][:, year] = mortality_state["husband_alive"]
+        results["wife_alive"][:, year] = mortality_state["wife_alive"]
+        results["survivor_state"][:, year] = mortality_state["survivor_state"]
+        results["survivor_expense_factor"][:, year] = mortality_state["survivor_expense_factor"]
+        results["filing_status_single"][:, year] = filing_status_single
+
+        if year > 0:
+            results["husband_death_event"][:, year] = death_events["husband_death_event"]
+            results["wife_death_event"][:, year] = death_events["wife_death_event"]
+
+    # Constant-inflation paths share the same prepared Roth schedule.
+    roth_schedule = None
+
+    irmaa_enabled = sim_config.irmaa_enabled
+
+    if not irmaa_enabled:
+        irmaa_result = {
+            "husband": 0.0,
+            "wife": 0.0,
+            "total": 0.0,
+            "lookback_magi": 0.0,
+            "lookback_available": False,
+            "level": None,
+            "lower_threshold": None,
+            "upper_threshold": None,
+            "filing_status_single": False,
+        }
+
     # --------------------------
     # Simulation loop
     # --------------------------
     for s in range(effective_num_sims):
+
         path_context = PathContext()
         sim_data = SimData(sim_config, run_context, path_context)
         # Initialize portfolios
@@ -546,7 +582,20 @@ def simulate_yearly_portfolios(
         medicareEngine.initialize_medicare_engine_for_simulation(sim_config, run_context=run_context, path_context=path_context)
 
         if run_context.roth_flows_active:
-            rothEngine.initialize_roth_engine_for_simulation(sim_config, husband, wife, run_context=run_context, path_context=path_context)
+            if roth_schedule is None:
+                rothEngine.initialize_roth_engine_for_simulation(
+                    sim_config, husband, wife, run_context=run_context,
+                    path_context=path_context)
+
+                if not historical_window_mode_active:
+                    roth_schedule = (
+                        path_context.roth_scheduled_flows,
+                        path_context.roth_active_years,
+                        path_context.roth_inflation_factor_cache)
+            else:
+                (path_context.roth_scheduled_flows,
+                 path_context.roth_active_years,
+                 path_context.roth_inflation_factor_cache) = roth_schedule
 
         # Optional but recommended: reset per-simulation cached withdrawal base.
         path_context.ret_withdraw_base_dollars = None
@@ -598,7 +647,6 @@ def simulate_yearly_portfolios(
                     real_discount_factors[s, t] = (1.0 + run_context.constant_inflation_rate) ** t
 
         # Year 0 - initial state
-        results["year"][s,0] = sim_config.start_year
         results["total_assets"][s,0] = h_port.total_value + (w_port.total_value if second_person_enabled else 0) + \
                                        (h_port.re_post + (w_port.re_post if second_person_enabled else 0) if sim_config.include_realestate else 0)
         results["pre_tax_assets"][s,0] = h_port.total_value_pre + (w_port.total_value_pre if second_person_enabled else 0)
@@ -630,12 +678,6 @@ def simulate_yearly_portfolios(
         (curr_h_age, curr_w_age, mortality_state, death_events, filing_status_single, 
          use_expenses, lookback_filing_status_single, age_65_count) = household_schedule[0]
 
-        results["husband_alive"][s,0] = mortality_state["husband_alive"]
-        results["wife_alive"][s,0] = mortality_state["wife_alive"]
-        results["survivor_state"][s,0] = mortality_state["survivor_state"]
-        results["survivor_expense_factor"][s,0] = mortality_state["survivor_expense_factor"]
-        results["filing_status_single"][s,0] = filing_status_single
-
         if mortality_state["household_members_alive"] == 0:
             results["terminal_year"][s] = sim_config.start_year
             results["effective_end_index"][s] = 0
@@ -647,15 +689,6 @@ def simulate_yearly_portfolios(
         for year in range(1, years_to_simulate + 1):
             (curr_h_age, curr_w_age, mortality_state, death_events, filing_status_single,
              use_expenses, lookback_filing_status_single, age_65_count) = household_schedule[year]
-
-            results["husband_alive"][s,year] = mortality_state["husband_alive"]
-            results["wife_alive"][s,year] = mortality_state["wife_alive"]
-            results["husband_death_event"][s,year] = death_events["husband_death_event"]
-            results["wife_death_event"][s,year] = death_events["wife_death_event"]
-            results["survivor_state"][s,year] = mortality_state["survivor_state"]
-            results["survivor_expense_factor"][s,year] = mortality_state["survivor_expense_factor"]
-
-            results["filing_status_single"][s,year] = filing_status_single
 
             if second_person_enabled and mortality_state["household_members_alive"] == 1:
                 if death_events["husband_death_event"]:
@@ -676,10 +709,16 @@ def simulate_yearly_portfolios(
             lookback_magi, lookback_available = medicareEngine.get_irmaa_lookback_magi(
                 year, s, results, sim_config)
 
-            irmaa_result = medicareEngine.calculate_household_irmaa(
-                husband, wife, curr_h_age, curr_w_age, year, second_person_enabled,
-                mortality_state["husband_alive"], mortality_state["wife_alive"],
-                lookback_magi, lookback_available, lookback_filing_status_single, sim_config, run_context=run_context, path_context=path_context)
+            if irmaa_enabled:
+                irmaa_result = medicareEngine.calculate_household_irmaa(
+                    husband, wife, curr_h_age, curr_w_age, year, second_person_enabled,
+                    mortality_state["husband_alive"], mortality_state["wife_alive"],
+                    lookback_magi, lookback_available, lookback_filing_status_single,
+                    sim_config, run_context=run_context, path_context=path_context)
+            else:
+                irmaa_result["lookback_magi"] = lookback_magi
+                irmaa_result["lookback_available"] = lookback_available
+                irmaa_result["filing_status_single"] = lookback_filing_status_single
 
             year_returns = {
                 "eq": market_path["eq"][year],
@@ -840,8 +879,6 @@ def simulate_yearly_portfolios(
             #print("ira_401k: "+str(ira_401k))
             #print("emergency_pre_tax_used: "+str(emergency_pre_tax_used))
 
-
-            results["year"][s,year] = sim_config.start_year + year
             results["total_assets"][s,year] = total_assets
             results["pre_tax_assets"][s,year] = pre_tax
             results["post_tax_assets"][s,year] = post_tax

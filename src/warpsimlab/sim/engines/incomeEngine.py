@@ -195,12 +195,18 @@ def initialize_income_engine_for_simulation(husband, wife, sim_config, run_conte
     """Initialize this path's factors and preserve existing Person SS preparation."""
     path_context.income_inflation_factors = _build_income_inflation_factors(sim_config, run_context=run_context, path_context=path_context)
 
-    path_context.husband_pension_factors = _build_pension_factors(sim_config, husband.pension_inflation_adjustment_pct, run_context=run_context, path_context=path_context)
+    path_context.husband_pension_factors = None
+    path_context.wife_pension_factors = None
 
-    if sim_config.second_person_enabled:
-        path_context.wife_pension_factors = _build_pension_factors(sim_config, wife.pension_inflation_adjustment_pct, run_context=run_context, path_context=path_context)
-    else:
-        path_context.wife_pension_factors = None
+    if husband.pension != 0.0:
+        path_context.husband_pension_factors = _build_pension_factors(
+            sim_config, husband.pension_inflation_adjustment_pct,
+            run_context=run_context, path_context=path_context)
+
+    if sim_config.second_person_enabled and wife.pension != 0.0:
+        path_context.wife_pension_factors = _build_pension_factors(
+            sim_config, wife.pension_inflation_adjustment_pct,
+            run_context=run_context, path_context=path_context)
 
     husband._ss_start_age = husband.ss_age if husband.ss_age <= 70 else 70
 
@@ -277,7 +283,6 @@ def _calculate_fixed_income_components(
     second_person_enabled = sim_config.second_person_enabled
 
     income_factor = path_context.income_inflation_factors[year]
-    h_pension_factor = path_context.husband_pension_factors[year]
 
     work = 0.0
     pension = 0.0
@@ -299,8 +304,8 @@ def _calculate_fixed_income_components(
             work += husband_work
             husband_components.append(husband_work)
 
-        if curr_husband_age >= husband.pension_age:
-            husband_pension = husband.pension * h_pension_factor
+        if husband.pension != 0.0 and curr_husband_age >= husband.pension_age:
+            husband_pension = husband.pension * path_context.husband_pension_factors[year]
             pension += husband_pension
             husband_components.append(husband_pension)
 
@@ -310,15 +315,14 @@ def _calculate_fixed_income_components(
             husband_components.append(husband_annuity)
 
     if second_person_enabled and wife_alive:
-        w_pension_factor = path_context.wife_pension_factors[year]
 
         if curr_wife_age < wife.retire_age:
             wife_work = wife.income * income_factor
             work += wife_work
             wife_components.append(wife_work)
 
-        if curr_wife_age >= wife.pension_age:
-            wife_pension = wife.pension * w_pension_factor
+        if wife.pension != 0.0 and curr_wife_age >= wife.pension_age:
+            wife_pension = wife.pension * path_context.wife_pension_factors[year]
             pension += wife_pension
             wife_components.append(wife_pension)
 

@@ -9,7 +9,6 @@ from src.warpsimlab.dataClasses.portfolioState import PortfolioState
 EPS = 1e-12
 
 
-
 DEBUG_COUPLE = False  # flip False to silence
 DEBUG_REBALANCE = False  # flip False to silence
 
@@ -378,7 +377,7 @@ def effective_equity_dividend_yield(equity_return, run_context):
 
 def estimate_household_post_tax_income_components(
     h_port, w_port, sim_config, equity_return, bond_return, cash_return,
-    run_context=None, state_income=None):
+    run_context=None, state_income=None, eq_yield=None):
     """
     Estimate taxable-account income for the current simulation year.
 
@@ -391,7 +390,8 @@ def estimate_household_post_tax_income_components(
 
     Pre-tax, Roth, and HSA bond/cash returns remain inside their accounts.
     """
-    eq_yield = effective_equity_dividend_yield(equity_return, run_context)
+    if eq_yield is None:
+        eq_yield = effective_equity_dividend_yield(equity_return, run_context)
 
     taxable_bond_return = bond_return
     if taxable_bond_return < 0.0:

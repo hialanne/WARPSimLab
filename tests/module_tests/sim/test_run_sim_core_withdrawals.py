@@ -19,6 +19,7 @@ def _config(**overrides):
         fund_expense=0.0,
         rebalance_every_year=False,
         post_tax_equity_dividend_yield=0.0,
+        include_rmd=True,
     )
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -69,7 +70,13 @@ def _funded(total=0.0):
 
 
 def _sim_data(cfg, path_context, **run_values):
-    """Contexts as run_sim_core prepares them, with scheduled Roth processing active in years 0-1."""
+    """Contexts as run_sim_core prepares them, with scheduled Roth processing active in years 0-1.
+
+    Most tests replace the RMD engine, so every owner is RMD-eligible unless a test supplies start ages; the
+    start-age tests cover eligibility at and below the boundary.
+    """
+    run_values.setdefault("husband_rmd_start_age", 0)
+    run_values.setdefault("wife_rmd_start_age", 0)
     run_context = RunContext(post_tax_equity_dividend_yield_normalized=cfg.post_tax_equity_dividend_yield, roth_flows_active=True,
                              zero_funded_roth_contributions=_funded(), **run_values)
     path_context.roth_active_years = [True, True]
@@ -702,11 +709,100 @@ def test_withdrawal_year_passes_each_persons_run_rmd_start_age(mod, monkeypatch,
 
     monkeypatch.setattr(mod.withdrawalEngine, "calculate_rmds", capture)
     sim_data = _sim_data(_config(), PathContext(), husband_rmd_start_age=husband_start_age, wife_rmd_start_age=wife_start_age)
-    mod.simulate_withdrawal_year(h_port, w_port, SimpleNamespace(), SimpleNamespace(), sim_data, 1, {"year": 1, "payroll_tax_result": None}, 74, 72,
+    mod.simulate_withdrawal_year(h_port, w_port, SimpleNamespace(), SimpleNamespace(), sim_data, 1, {"year": 1, "payroll_tax_result": None}, 76, 76,
                                 {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0}, second_person_enabled, husband_alive,
                                 wife_alive, _zero_irmaa(), YearResult())
-    expected = dict(husband=(h_port, 74, husband_start_age), wife=(w_port, 72, wife_start_age))
+    # Both owners are past either start age; eligibility is covered by the boundary test below.
+    expected = dict(husband=(h_port, 76, husband_start_age), wife=(w_port, 76, wife_start_age))
     calls = []
     for owner in expected_owners:
         calls.append(expected[owner])
     assert seen == calls
+
+
+@pytest.mark.parametrize("include_rmd, husband_age, wife_age, expected_owners", [
+    (True, 73, 75, ["husband", "wife"]),
+    (True, 72, 74, []),
+    (True, 73, 74, ["husband"]),
+    (True, 72, 75, ["wife"]),
+    (False, 80, 80, []),
+])
+def test_withdrawal_year_rmd_eligibility_at_and_below_each_start_age(mod, monkeypatch, include_rmd, husband_age, wife_age,
+                                                                  expected_owners):
+    # Start ages 73 and 75: an owner at the start age is eligible, one year below is not, and disabled RMDs are
+    # never calculated. The RMD engine itself returns 0.0 below the start age, so skipping it is exact.
+    _patch_common(monkeypatch, mod)
+    h_port, w_port = _portfolio(), _portfolio()
+    seen = []
+
+    def capture(sim_portfolio, age, sim_config, rmd_start_age):
+        seen.append((sim_portfolio, age, rmd_start_age))
+        return 10.0
+
+    monkeypatch.setattr(mod.withdrawalEngine, "calculate_rmds", capture)
+    sim_data = _sim_data(_config(include_rmd=include_rmd), PathContext(), husband_rmd_start_age=73, wife_rmd_start_age=75)
+    result = YearResult()
+    mod.simulate_withdrawal_year(h_port, w_port, SimpleNamespace(), SimpleNamespace(), sim_data, 1, {"year": 1, "payroll_tax_result": None}, husband_age, wife_age,
+                             {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0}, True, True, True, _zero_irmaa(), result)
+    expected = dict(husband=(h_port, husband_age, 73), wife=(w_port, wife_age, 75))
+    calls = []
+    posted = dict(husband=0.0, wife=0.0)
+    for owner in expected_owners:
+        calls.append(expected[owner])
+        posted[owner] = 10.0
+    assert seen == calls
+    assert (result.rmd_h, result.rmd_w) == (posted["husband"], posted["wife"])
+
+
+@pytest.mark.parametrize("include_rmd, rmd, qcd, offset, taxable", [
+    (False, 0.0, 4_000.0, 0.0, 0.0),
+    (True, 1_000.0, 4_000.0, 1_000.0, 0.0),
+    (True, 6_000.0, 4_000.0, 4_000.0, 2_000.0),
+])
+def test_withdrawal_year_qcd_operates_independently_of_rmds(mod, monkeypatch, include_rmd, rmd, qcd, offset, taxable):
+    # Only the husband's QCD is enabled. With RMDs disabled the QCD still runs against a zero RMD; a QCD above the
+    # RMD offsets all of it; a smaller QCD leaves a taxable remainder.
+    _patch_common(monkeypatch, mod)
+    h_port, w_port = _portfolio(), _portfolio()
+    rmd_owners, qcd_calls = [], []
+
+    def rmds(sim_portfolio, age, sim_config, rmd_start_age):
+        rmd_owners.append(sim_portfolio)
+        if sim_portfolio is h_port:
+            return rmd
+        return 0.0
+
+    def qcd_engine(sim_portfolio, owner, age, alive, required_rmd, year, sim_config, run_context=None, path_context=None):
+        qcd_calls.append((sim_portfolio, owner, required_rmd))
+        applied = min(qcd, required_rmd)
+        return {"qcd": qcd, "rmd_offset": applied, "taxable_rmd": required_rmd - applied}
+
+    monkeypatch.setattr(mod.withdrawalEngine, "calculate_rmds", rmds)
+    monkeypatch.setattr(mod.withdrawalEngine, "calculate_qcd", qcd_engine)
+    original = mod.withdrawalEngine.calculate_retirement_withdrawal
+    withdrawal_calls = []
+
+    def withdraw(*args, **kwargs):
+        withdrawal_calls.append(kwargs)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(mod.withdrawalEngine, "calculate_retirement_withdrawal", withdraw)
+    settings = make_simulation().qcd_settings
+    settings["husband"]["enabled"] = True
+    sim_data = _sim_data(_config(include_rmd=include_rmd, qcd_settings=settings), PathContext(),
+                         husband_rmd_start_age=73, wife_rmd_start_age=73)
+    result = YearResult()
+    mod.simulate_withdrawal_year(h_port, w_port, SimpleNamespace(), SimpleNamespace(), sim_data, 1, {"year": 1, "payroll_tax_result": None}, 74, 74,
+                             {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0}, True, True, True, _zero_irmaa(), result)
+    expected_rmd_owners = []
+    if include_rmd:
+        expected_rmd_owners = [h_port, w_port]
+    assert rmd_owners == expected_rmd_owners
+    # The wife's disabled QCD is never calculated.
+    assert qcd_calls == [(h_port, "husband", rmd)]
+    assert (result.rmd_h, result.qcd_h, result.qcd_rmd_offset_h, result.taxable_rmd_h) == (rmd, qcd, offset, taxable)
+    assert (result.rmd_w, result.qcd_w, result.qcd_rmd_offset_w, result.taxable_rmd_w) == (0.0, 0.0, 0.0, 0.0)
+    # The retirement withdrawal receives the same RMD and QCD amounts that are reported.
+    assert len(withdrawal_calls) == 1
+    assert (withdrawal_calls[0]["rmd_h"], withdrawal_calls[0]["qcd_h"]) == (rmd, qcd)
+    assert (withdrawal_calls[0]["rmd_w"], withdrawal_calls[0]["qcd_w"]) == (0.0, 0.0)

@@ -320,11 +320,14 @@ def calculate_retirement_withdrawal(h_port, w_port, husband, wife, year, sim_con
                                                        "remaining_pre_tax_assets": w_port.total_value_pre,
                                                        "difference": rmd_w - w_port.total_value_pre}, run_context=run_context, path_context=path_context)
 
-    withdraw_rmds(h_port, qcd_h)
-    withdraw_rmds(h_port, taxable_rmd_h)
+    if qcd_h > 0.0:
+        withdraw_rmds(h_port, qcd_h)
+    if taxable_rmd_h > 0.0:
+        withdraw_rmds(h_port, taxable_rmd_h)
 
-    if sim_config.second_person_enabled:
+    if qcd_w > 0.0:
         withdraw_rmds(w_port, qcd_w)
+    if taxable_rmd_w > 0.0:
         withdraw_rmds(w_port, taxable_rmd_w)
 
     rmd_total = rmd_h + rmd_w

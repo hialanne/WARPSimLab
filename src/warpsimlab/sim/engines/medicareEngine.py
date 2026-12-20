@@ -261,11 +261,15 @@ def calculate_household_irmaa(
         lower_threshold = thresholds[level - 1]
         upper_threshold = thresholds[level]
 
-    if husband_alive:
-        irmaa_husband = calculate_person_irmaa(husband, curr_h_age, level, year, sim_config, run_context=run_context, path_context=path_context)
+    if husband_alive and curr_h_age >= husband.medicare_start_age:
+        irmaa_husband = calculate_person_irmaa(
+            husband, curr_h_age, level, year, sim_config,
+            run_context=run_context, path_context=path_context)
 
-    if second_person_enabled and wife_alive:
-        irmaa_wife = calculate_person_irmaa(wife, curr_w_age, level, year, sim_config, run_context=run_context, path_context=path_context)
+    if second_person_enabled and wife_alive and curr_w_age >= wife.medicare_start_age:
+        irmaa_wife = calculate_person_irmaa(
+            wife, curr_w_age, level, year, sim_config,
+            run_context=run_context, path_context=path_context)
 
     return {
         "husband": irmaa_husband,

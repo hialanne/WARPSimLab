@@ -47,7 +47,7 @@ def test_path_identity_initialization_order_and_nested_cache_isolation(monkeypat
     case = config_case(**options)
     config = case["sim_config"]
     before = deepcopy(vars(config))
-    wrappers, calls = [], []
+    wrappers, calls, prepared = [], [], []
     original_wrapper = run_sim_core.SimData
 
     def wrap(actual_config, run, path):
@@ -75,7 +75,15 @@ def test_path_identity_initialization_order_and_nested_cache_isolation(monkeypat
             if label == "roth":
                 assert path.roth_scheduled_flows == []
                 assert path.roth_inflation_factor_cache == {}
-            return original(*args, **kwargs)
+            result = original(*args, **kwargs)
+            if label == "roth":
+                # Snapshot each prepared schedule, its nested rows and their identities before any year runs.
+                schedule = (path.roth_scheduled_flows, path.roth_active_years, path.roth_inflation_factor_cache)
+                rows = []
+                for row in path.roth_scheduled_flows:
+                    rows.append((id(row), [id(row[flow_type]) for flow_type in sorted(rothEngine.ROTH_FLOW_TYPES)]))
+                prepared.append((schedule, deepcopy(schedule), rows))
+            return result
 
         monkeypatch.setattr(module, name, initialize)
 
@@ -100,7 +108,19 @@ def test_path_identity_initialization_order_and_nested_cache_isolation(monkeypat
         assert data.config is wrappers[0].config
     assert wrappers[0].config == replace(config, include_realestate=False)
     assert all(data.run is run for data in wrappers)
-    assert [name for name, _ in calls] == ["tax", "income", "expense", "medicare", "roth"] * count
+    expected_calls = ["tax", "income", "expense", "medicare", "roth"] * count
+    if not historical:
+        # Constant-inflation paths share the Roth schedule prepared once, for the first path.
+        expected_calls = ["tax", "income", "expense", "medicare", "roth"] + ["tax", "income", "expense", "medicare"] * (count - 1)
+    assert [name for name, _ in calls] == expected_calls
+    assert len(prepared) == len([name for name, _ in calls if name == "roth"])
+    # No path changed a prepared schedule or replaced any of its nested rows during the simulation.
+    for schedule, snapshot, rows in prepared:
+        assert_tree_equal(schedule, snapshot, "roth_schedule")
+        current_rows = []
+        for row in schedule[0]:
+            current_rows.append((id(row), [id(row[flow_type]) for flow_type in sorted(rothEngine.ROTH_FLOW_TYPES)]))
+        assert current_rows == rows
     for data in wrappers:
         path = data.path
         assert path.medicare_inflation_factors == path.expense_inflation_factors
@@ -121,10 +141,20 @@ def test_path_identity_initialization_order_and_nested_cache_isolation(monkeypat
         # 4.7.0: constant-inflation tax preparation is path-independent and shared run-wide.
         assert first.tax_year_cache is second.tax_year_cache is run.constant_tax_year_cache
         assert first.inflation_factors is second.inflation_factors is run.constant_tax_inflation_factors
-    assert first.roth_inflation_factor_cache is not second.roth_inflation_factor_cache
-    second_schedule = deepcopy(second.roth_scheduled_flows)
-    first.roth_scheduled_flows[1][rothEngine.ROTH_CONVERSION]["husband"] += 1
-    assert second.roth_scheduled_flows == second_schedule
+    if historical:
+        # Each window prepares its own inflation-dependent schedule; a change to one cannot reach another.
+        assert first.roth_scheduled_flows is not second.roth_scheduled_flows
+        assert first.roth_active_years is not second.roth_active_years
+        assert first.roth_inflation_factor_cache is not second.roth_inflation_factor_cache
+        second_schedule = deepcopy(second.roth_scheduled_flows)
+        first.roth_scheduled_flows[1][rothEngine.ROTH_CONVERSION]["husband"] += 1
+        assert second.roth_scheduled_flows == second_schedule
+    else:
+        # 4.7.x: the constant-inflation Roth schedule is path-independent and shared run-wide.
+        for data in wrappers:
+            assert data.path.roth_scheduled_flows is first.roth_scheduled_flows
+            assert data.path.roth_active_years is first.roth_active_years
+            assert data.path.roth_inflation_factor_cache is first.roth_inflation_factor_cache
     if historical:
         assert first.income_inflation_factors != second.income_inflation_factors
     assert_tree_equal(vars(config), before)
@@ -203,8 +233,23 @@ def test_completed_core_does_not_retain_path_or_wrapper_objects(monkeypatch):
     assert all(reference() is None for reference in paths + wrappers)
 
 
-def test_failed_path_preparation_cannot_contaminate_a_later_execution(monkeypatch):
-    case = config_case(results_mode="risk_analysis")
+@pytest.mark.parametrize("historical", [False, True])
+def test_failed_path_preparation_cannot_contaminate_a_later_execution(monkeypatch, historical):
+    options = dict(results_mode="risk_analysis")
+    # Constant inflation prepares the shared Roth schedule once, so the first preparation fails; Historical Windows
+    # prepare every window, so the second window fails after the first has been simulated.
+    failing_call = 1
+    if historical:
+        years = np.arange(2000, 2012)
+        returns = dict(years=years, eq=np.full(12, 0.04), bd=np.full(12, 0.02), cs=np.full(12, 0.01), re=np.full(12, 0.03))
+        inflation = dict(years=years.copy(), inflation=np.array([0.01, 0.03, -0.01, 0.07, 0.02, 0.04, 0.0, 0.05, 0.01,
+                                                                 0.02, 0.03, 0.06]))
+        monkeypatch.setattr(monteCarloEngine, "load_historical_asset_returns_json", lambda filename: returns)
+        monkeypatch.setattr(monteCarloEngine, "load_historical_inflation_json", lambda filename: inflation)
+        options.update(risk_analysis_mode="historical_windows", historical_window_start_year=2001,
+                       historical_window_stop_year=2003, historical_window_stride=1)
+        failing_call = 2
+    case = config_case(**options)
     expected = run_pipeline(**case)["core"]
     before = deepcopy(vars(case["sim_config"]))
     paths = []
@@ -213,7 +258,7 @@ def test_failed_path_preparation_cannot_contaminate_a_later_execution(monkeypatc
     def initialize(config, husband, wife, run_context=None, path_context=None):
         paths.append(path_context)
         result = original(config, husband, wife, run_context=run_context, path_context=path_context)
-        if len(paths) == 2:
+        if len(paths) == failing_call:
             path_context.roth_scheduled_flows[1][rothEngine.ROTH_CONVERSION]["total"] = 999999
             raise RuntimeError("failed path preparation")
         return result
@@ -225,7 +270,12 @@ def test_failed_path_preparation_cannot_contaminate_a_later_execution(monkeypatc
     recovered = run_pipeline(**case)["core"]
     assert_tree_equal(recovered, expected)
     assert_tree_equal(vars(case["sim_config"]), before)
-    assert all(path is not contaminated for path in paths[2:])
+    later = paths[failing_call:]
+    assert later
+    for path in later:
+        # The recovered execution prepares fresh schedules and never reuses the contaminated one.
+        assert path is not contaminated
+        assert path.roth_scheduled_flows is not contaminated.roth_scheduled_flows
 
 
 def test_path_diagnostics_keep_selection_and_exclude_financial_caches(diagnostic_home):

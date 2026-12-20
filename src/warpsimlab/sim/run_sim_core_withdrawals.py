@@ -121,41 +121,61 @@ def simulate_withdrawal_year(
     )
 
     rmd_h = 0.0
-    if husband_alive:
-        rmd_h = withdrawalEngine.calculate_rmds(
-            h_port, curr_h_age, sim_config,
-            run_context.husband_rmd_start_age
-        )
-
     rmd_w = 0.0
-    if second_person_enabled and wife_alive:
-        rmd_w = withdrawalEngine.calculate_rmds(
-            w_port, curr_w_age, sim_config,
-            run_context.wife_rmd_start_age
-        )
 
-    # Income breakdown
-    qcd_h = withdrawalEngine.calculate_qcd(
-        h_port, "husband", curr_h_age, husband_alive, rmd_h, year, sim_config,
-        run_context=run_context, path_context=path_context)
-    qcd_w = withdrawalEngine.calculate_qcd(
-        w_port, "wife", curr_w_age, second_person_enabled and wife_alive, rmd_w, year, sim_config,
-        run_context=run_context, path_context=path_context)
+    if curr_h_age >= run_context.husband_rmd_start_age and husband_alive:
+        if sim_config.include_rmd:
+            rmd_h = withdrawalEngine.calculate_rmds(
+                h_port, curr_h_age, sim_config, run_context.husband_rmd_start_age)
+
+    if second_person_enabled and curr_w_age >= run_context.wife_rmd_start_age and wife_alive:
+        if sim_config.include_rmd:
+            rmd_w = withdrawalEngine.calculate_rmds(
+                w_port, curr_w_age, sim_config, run_context.wife_rmd_start_age)
+
+    qcd_h = 0.0
+    qcd_w = 0.0
+    qcd_offset_h = 0.0
+    qcd_offset_w = 0.0
+    taxable_rmd_h = rmd_h
+    taxable_rmd_w = rmd_w
+
+    if sim_config.qcd_settings["husband"]["enabled"] and husband_alive:
+        result = withdrawalEngine.calculate_qcd(
+            h_port, "husband", curr_h_age, husband_alive, rmd_h, year, sim_config,
+            run_context=run_context, path_context=path_context)
+
+        qcd_h = result["qcd"]
+        qcd_offset_h = result["rmd_offset"]
+        taxable_rmd_h = result["taxable_rmd"]
+
+    if second_person_enabled and sim_config.qcd_settings["wife"]["enabled"] and wife_alive:
+        result = withdrawalEngine.calculate_qcd(
+            w_port, "wife", curr_w_age, wife_alive, rmd_w, year, sim_config,
+            run_context=run_context, path_context=path_context)
+
+        qcd_w = result["qcd"]
+        qcd_offset_w = result["rmd_offset"]
+        taxable_rmd_w = result["taxable_rmd"]
 
     income = incomeEngine.calculate_income_breakdown(
-        husband, wife, curr_h_age, curr_w_age, qcd_h["taxable_rmd"], qcd_w["taxable_rmd"], year,
+        husband, wife, curr_h_age, curr_w_age, taxable_rmd_h, taxable_rmd_w, year,
         husband_alive, wife_alive, sim_config, run_context=run_context, path_context=path_context,
         use_year_cache=True)
 
     income["by_class"]["roth_conversion"] = 0.0
     state_income = income.get("state_tax_income")
 
+    equity_total_return = year_returns["eq"]
+    equity_dividend_yield = portfolioEngine.effective_equity_dividend_yield(
+        equity_total_return, run_context)
+
     (
         bond_interest, cash_interest, qualified_equity_distributions,
         post_tax_total, husband_post_tax_total, wife_post_tax_total
     ) = portfolioEngine.estimate_household_post_tax_income_components(
-        h_port, w_port, sim_config, year_returns["eq"], year_returns["bd"], year_returns["cs"],
-        run_context=run_context, state_income=state_income)
+        h_port, w_port, sim_config, equity_total_return, year_returns["bd"], year_returns["cs"],
+        run_context=run_context, state_income=state_income, eq_yield=equity_dividend_yield)
 
     income["by_class"]["bond_interest"] += bond_interest
     income["by_class"]["cash_interest"] += cash_interest
@@ -189,6 +209,11 @@ def simulate_withdrawal_year(
     final_tax_delta_uncovered = 0.0
 
     # Prepare requested Roth flows.
+    husband_roth_conversion = 0.0
+    wife_roth_conversion = 0.0
+    roth_conversion_total = 0.0
+    requested_roth_contribution_total = 0.0
+
     if roth_active_this_year:
         requested_roth_flows = rothEngine.prepare_requested_roth_flows(
             curr_husband_age=curr_h_age,
@@ -197,46 +222,37 @@ def simulate_withdrawal_year(
             payroll_wages_husband=payroll_wages_husband,
             payroll_wages_wife=payroll_wages_wife,
             second_person_enabled=second_person_enabled,
-            sim_config=sim_config,
             husband_alive=husband_alive,
-            wife_alive=wife_alive, path_context=path_context)
-
-        roth_conversion = requested_roth_flows[rothEngine.ROTH_CONVERSION]
-
-        # Preserve the already-determined RMD in pre-tax assets until it is physically withdrawn.
-        roth_conversion["husband"] = min(
-            roth_conversion["husband"], max(0.0, float(h_port.total_value_pre) - max(rmd_h, qcd_h["qcd"]))
-        )
-
-        if second_person_enabled:
-            roth_conversion["wife"] = min(
-                roth_conversion["wife"], max(0.0, float(w_port.total_value_pre) - max(rmd_w, qcd_w["qcd"]))
-            )
-        else:
-            roth_conversion["wife"] = 0.0
-
-        roth_conversion["total"] = roth_conversion["husband"] + roth_conversion["wife"]
-
-        applied_roth_conversions = rothEngine.apply_roth_conversions(
-            husband_portfolio=h_port,
-            wife_portfolio=w_port,
-            requested_flows=requested_roth_flows,
-            second_person_enabled=second_person_enabled,
-        )
-
-        husband_roth_conversion = applied_roth_conversions["husband"]
-        wife_roth_conversion = applied_roth_conversions["wife"]
-        roth_conversion_total = applied_roth_conversions["total"]
-
-        # A Roth conversion is taxable ordinary income, but it is not spendable household cash.
-        income["by_class"]["roth_conversion"] = roth_conversion_total
+            wife_alive=wife_alive,
+            sim_config=sim_config, path_context=path_context)
 
         requested_roth_contribution_total = requested_roth_flows["requested_contribution_total"]
-    else:
-        husband_roth_conversion = 0.0
-        wife_roth_conversion = 0.0
-        roth_conversion_total = 0.0
-        requested_roth_contribution_total = 0.0
+        roth_conversion = requested_roth_flows[rothEngine.ROTH_CONVERSION]
+
+        if roth_conversion["total"] > 0.0:
+            # Reserve mandatory distributions before converting pre-tax assets.
+            roth_conversion["husband"] = min(
+                roth_conversion["husband"], max(0.0, float(h_port.total_value_pre) - max(rmd_h, qcd_h)))
+
+            if second_person_enabled:
+                roth_conversion["wife"] = min(
+                    roth_conversion["wife"], max(0.0, float(w_port.total_value_pre) - max(rmd_w, qcd_w)))
+            else:
+                roth_conversion["wife"] = 0.0
+
+            roth_conversion["total"] = roth_conversion["husband"] + roth_conversion["wife"]
+
+            applied_roth_conversions = rothEngine.apply_roth_conversions(
+                husband_portfolio=h_port,
+                wife_portfolio=w_port,
+                requested_flows=requested_roth_flows,
+                second_person_enabled=second_person_enabled)
+
+            husband_roth_conversion = applied_roth_conversions["husband"]
+            wife_roth_conversion = applied_roth_conversions["wife"]
+            roth_conversion_total = applied_roth_conversions["total"]
+
+            income["by_class"]["roth_conversion"] = roth_conversion_total
 
     if state_income is not None:
         taxStateEngine.complete_state_tax_income(
@@ -279,7 +295,7 @@ def simulate_withdrawal_year(
 
     wd = withdrawalEngine.calculate_retirement_withdrawal(
         h_port, w_port, husband, wife, year, sim_config,
-        rmd_h=rmd_h, rmd_w=rmd_w, qcd_h=qcd_h["qcd"], qcd_w=qcd_w["qcd"],
+        rmd_h=rmd_h, rmd_w=rmd_w, qcd_h=qcd_h, qcd_w=qcd_w,
         additional_cash_needed=additional_cash_needed, run_context=run_context,
         path_context=path_context, state_draw=state_draw)
 
@@ -634,8 +650,6 @@ def simulate_withdrawal_year(
                                                            "difference": deposited_roth_contributions["total"] - funded_roth_contributions["total"]}, run_context=run_context, path_context=path_context)
 
     # Portfolio returns and fund expenses.
-    equity_total_return = year_returns["eq"]
-    equity_dividend_yield = portfolioEngine.effective_equity_dividend_yield(equity_total_return, run_context)
     taxable_equity_price_return = equity_total_return - equity_dividend_yield
     fund_expense_rate = sim_config.fund_expense if sim_config.use_fund_expenses else 0.0
 
@@ -762,12 +776,12 @@ def simulate_withdrawal_year(
     year_result.rmd_h = rmd_h
     year_result.rmd_w = rmd_w
 
-    year_result.qcd_h = qcd_h["qcd"]
-    year_result.qcd_w = qcd_w["qcd"]
-    year_result.qcd_rmd_offset_h = qcd_h["rmd_offset"]
-    year_result.qcd_rmd_offset_w = qcd_w["rmd_offset"]
-    year_result.taxable_rmd_h = qcd_h["taxable_rmd"]
-    year_result.taxable_rmd_w = qcd_w["taxable_rmd"]
+    year_result.qcd_h = qcd_h
+    year_result.qcd_w = qcd_w
+    year_result.qcd_rmd_offset_h = qcd_offset_h
+    year_result.qcd_rmd_offset_w = qcd_offset_w
+    year_result.taxable_rmd_h = taxable_rmd_h
+    year_result.taxable_rmd_w = taxable_rmd_w
 
     year_result.pre_tax_withdrawal = emergency_pre_tax_used
     year_result.wd_roth = wd_roth
