@@ -240,6 +240,18 @@ def prepare_state_tax_year_v2(selection, schedule_row, calendar_year, anchor, pa
 
     rules.setdefault("liability_exemption", None)
 
+    # Only certain retirement exclusions and age deductions require offsets.
+    rules["offsets_required"] = False
+
+    if "age_deduction" in rules and "offset" in rules["age_deduction"]:
+        rules["offsets_required"] = True
+
+    if "retirement_exclusions" in rules:
+        for rule in rules["retirement_exclusions"]:
+            if "offset" in rule:
+                rules["offsets_required"] = True
+                break
+
     return StateTaxYear(selection.state, calendar_year, filing, ages, filers,
                         alive, factor, rules, selection.state_income_required)
 
@@ -713,16 +725,20 @@ def _state_liability(rules, income, filer_count, block_credits, breakdown=None):
             if excess > 0.0:
                 surtax = excess * rule["rate"]
 
-    income["ordinary_tax"] = ordinary
-    income["tax_adjustment"] = adjustment
-    income["surtax"] = surtax
-    income["pre_credit_tax"] = ordinary + adjustment + surtax
-    income["remaining_tax"] = income["pre_credit_tax"]
+    tax = ordinary + adjustment + surtax
+
+    if breakdown is not None:
+        income["ordinary_tax"] = ordinary
+        income["tax_adjustment"] = adjustment
+        income["surtax"] = surtax
+        credits = []
+    elif block_credits or "credits" not in rules:
+        return tax
+
+    income["pre_credit_tax"] = tax
+    income["remaining_tax"] = tax
 
     # Credit order matters for states such as Ohio.
-    if breakdown is not None:
-        credits = []
-
     if not block_credits and "credits" in rules:
         for rule in rules["credits"]:
             amount = _credit_amount(rule, income, filer_count, schedule)
@@ -860,7 +876,9 @@ def calculate_state_income_tax_v2(
     income["state_included_social_security"] = included
     income["state_pre_retirement_income"] = before_claims
 
-    offsets = {"gross_social_security": owner_gross, "excluded_social_security": owner_removed}
+    offsets = None
+    if rules["offsets_required"]:
+        offsets = {"gross_social_security": owner_gross, "excluded_social_security": owner_removed}
 
     if breakdown is not None:
         original_sources = {}
@@ -870,7 +888,8 @@ def calculate_state_income_tax_v2(
     claims, block_credits = _retirement_claims(
         rules.get("retirement_exclusions", ()), sources, income, offsets)
 
-    offsets["claimed_retirement"] = claims
+    if offsets is not None:
+        offsets["claimed_retirement"] = claims
     adjusted = before_claims - (claims[0] + claims[1])
     income["state_adjusted_income"] = adjusted
 
