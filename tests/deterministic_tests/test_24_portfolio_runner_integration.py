@@ -29,9 +29,11 @@ def test_run_sim_portfolio_passes_maximum_num_sims_unchanged_and_sends_correct_p
         wife,
         expenses,
         sim_config,
-        force_num_sims,
+        force_num_sims=None,
+        balances_only=False,
     ):
         captured["run_pipeline_force_num_sims"] = force_num_sims
+        captured["run_pipeline_balances_only"] = balances_only
         captured["run_pipeline_sim_config_num_sims"] = sim_config.num_sims
         return pipeline_payload
 
@@ -74,6 +76,8 @@ def test_run_sim_portfolio_passes_maximum_num_sims_unchanged_and_sends_correct_p
     assert sim_config.num_sims == MAX_SIMULATIONS
 
     assert captured["run_pipeline_force_num_sims"] is None
+    # Fill plots retain full simulation results.
+    assert captured["run_pipeline_balances_only"] is False
     assert captured["run_pipeline_sim_config_num_sims"] == MAX_SIMULATIONS
 
     np.testing.assert_array_equal(captured["years_list"], years_list)

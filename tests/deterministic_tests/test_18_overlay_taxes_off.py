@@ -14,6 +14,8 @@ def test_overlay_taxes_off_attaches_median_without_taxes_and_exceeds_taxed_basel
     baseline_total_assets = np.array([[100.0, 95.0, 90.0, 85.0]])
     overlay_total_assets = np.array([[100.0, 101.0, 103.0, 106.0]])
 
+    calls = []
+
     def fake_simulate_yearly_portfolios(
         husband_portfolio,
         wife_portfolio,
@@ -22,7 +24,9 @@ def test_overlay_taxes_off_attaches_median_without_taxes_and_exceeds_taxed_basel
         expenses,
         sim_config,
         num_sims,
+        balances_only=False,
     ):
+        calls.append(balances_only)
         zeros = np.zeros((1, years_to_simulate + 1))
 
         results = {
@@ -168,6 +172,9 @@ def test_overlay_taxes_off_attaches_median_without_taxes_and_exceeds_taxed_basel
     np.testing.assert_allclose(plot_data.median_without_taxes, overlay_total_assets[0])
     assert np.all(plot_data.median_without_taxes >= baseline)
     assert np.any(plot_data.median_without_taxes > baseline)
+
+    # The baseline retains full results; overlays collect balances only.
+    assert calls == [False, True]
 
     assert sim_config.calculate_income_taxes is True
     assert sim_config.use_fund_expenses is True

@@ -378,6 +378,7 @@ def test_run_report_uses_one_deterministic_and_one_monte_carlo_execution_per_tim
         monte_carlo = calls[2 * index + 1]
         is_current = expected_timing[index] == (65, 67)
 
+        # Deterministic results remain full because the report uses income, tax and expense detail.
         assert deterministic["kwargs"] == {"force_num_sims": 1}
         assert deterministic["sim_config"].results_mode == "fill"
         assert deterministic["sim_config"].calculate_simulated_shortfall_rate is False
@@ -389,7 +390,7 @@ def test_run_report_uses_one_deterministic_and_one_monte_carlo_execution_per_tim
             expected_sims = MONTE_CARLO_DEPLETION_RUNS
 
         mc_config = monte_carlo["sim_config"]
-        assert monte_carlo["kwargs"] == {"depletion_num_sims": expected_sims}
+        assert monte_carlo["kwargs"] == {"depletion_num_sims": expected_sims, "balances_only": True}
         assert monte_carlo["husband"] is deterministic["husband"]
         assert monte_carlo["wife"] is None
         assert mc_config.num_sims == expected_sims

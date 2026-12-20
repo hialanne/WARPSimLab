@@ -302,7 +302,7 @@ def run_sim_retirement_ss_comparison_report(
             mc_config = build_comparison_mc_config(deterministic_config, is_current)
 
             mc_result = run_pipeline(husband_portfolio, wife_portfolio, case_husband, case_wife,
-                expenses, mc_config, depletion_num_sims=mc_config.num_sims)
+                expenses, mc_config, depletion_num_sims=mc_config.num_sims, balances_only=True)
 
             cases.append(_build_case_result(deterministic_result, mc_result["depletion_statistics"],
                 case_husband, case_wife, second_person_enabled, retirement_age, ss_age,

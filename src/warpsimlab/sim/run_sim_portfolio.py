@@ -9,21 +9,13 @@ from src.warpsimlab.plots import io  # ensure io.py is imported
 
 def run_sim_portfolio(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, *, root=None):
 
-    if sim_config.results_mode == "risk_analysis":
+    balances_only = sim_config.results_mode == "risk_analysis"
+
+    if balances_only:
         sim_config = replace(sim_config, include_realestate=False)
 
-    # --------------------------
-    # Canonical pipeline
-    # --------------------------
-    p = run_pipeline(
-        husband_portfolio,
-        wife_portfolio,
-        husband,
-        wife,
-        expenses,
-        sim_config,
-        force_num_sims=None,  # pipeline enforces results_mode != risk_analysis -> num_sims=1
-    )
+    p = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config,
+                     balances_only=balances_only)
 
     simulation_data = p["portfolio_plot_data"]
     years_list = p["years_list"]

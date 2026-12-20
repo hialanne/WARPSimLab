@@ -63,7 +63,8 @@ def test_run_sim_portfolio_calls_pipeline_and_plot(monkeypatch):
     )
 
     assert captured["pipeline_kwargs"] is not None
-    assert captured["pipeline_kwargs"]["force_num_sims"] is None
+    # Fill plots retain full results and leave the simulation count to the pipeline.
+    assert captured["pipeline_kwargs"] == {"balances_only": False}
 
     years_list, simulation_data, kwargs = captured["plot_args"]
     assert years_list == _fake_pipeline_result()["years_list"]
@@ -121,7 +122,8 @@ def test_run_sim_portfolio_leaves_simulation_count_policy_to_pipeline(monkeypatc
     # The runner neither caps the requested count nor requests extra depletion paths itself.
     assert sim_config.num_sims == num_sims
     assert captured["sim_config_seen"].num_sims == num_sims
-    assert captured["kwargs"] == {"force_num_sims": None}
+    # Risk analysis plots use only portfolio balances.
+    assert captured["kwargs"] == {"balances_only": True}
     assert captured["plot_args"][1]["sim_config"].num_sims == num_sims
 
 

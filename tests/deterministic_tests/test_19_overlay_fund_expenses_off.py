@@ -15,6 +15,8 @@ def test_overlay_fund_expenses_off_attaches_series_and_exceeds_baseline(monkeypa
     baseline_total_assets = np.array([[100.0, 99.0, 98.0, 97.0]])
     overlay_total_assets = np.array([[100.0, 100.5, 101.0, 101.5]])
 
+    calls = []
+
     def fake_simulate_yearly_portfolios(
         husband_portfolio,
         wife_portfolio,
@@ -23,7 +25,9 @@ def test_overlay_fund_expenses_off_attaches_series_and_exceeds_baseline(monkeypa
         expenses,
         sim_config,
         num_sims,
+        balances_only=False,
     ):
+        calls.append(balances_only)
 
         zeros = np.zeros((1, years_to_simulate + 1))
 
@@ -170,6 +174,9 @@ def test_overlay_fund_expenses_off_attaches_series_and_exceeds_baseline(monkeypa
     np.testing.assert_allclose(plot_data.median_without_fund_expenses, overlay_total_assets[0])
     assert np.all(plot_data.median_without_fund_expenses >= baseline)
     assert np.any(plot_data.median_without_fund_expenses > baseline)
+
+    # The baseline retains full results; overlays collect balances only.
+    assert calls == [False, True]
 
     assert sim_config.calculate_income_taxes is True
     assert sim_config.use_fund_expenses is True

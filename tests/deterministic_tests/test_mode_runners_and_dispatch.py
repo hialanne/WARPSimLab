@@ -191,7 +191,7 @@ def test_run_sim_portfolio_passes_num_sims_to_pipeline_and_calls_plotter(monkeyp
 
     def fake_run_pipeline(*args, **kwargs):
         captured["pipeline_num_sims"] = args[5].num_sims
-        captured["force_num_sims"] = kwargs["force_num_sims"]
+        captured["pipeline_kwargs"] = kwargs
         return _fake_pipeline_output()
 
     monkeypatch.setattr("src.warpsimlab.sim.run_sim_portfolio.run_pipeline", fake_run_pipeline)
@@ -216,6 +216,7 @@ def test_run_sim_portfolio_passes_num_sims_to_pipeline_and_calls_plotter(monkeyp
 
     assert sim_config.num_sims == MAX_SIMULATIONS
     assert captured["pipeline_num_sims"] == MAX_SIMULATIONS
-    assert captured["force_num_sims"] is None
+    # The runner leaves the simulation count to the pipeline and retains full Fill results.
+    assert captured["pipeline_kwargs"] == {"balances_only": False}
     assert np.array_equal(captured["years_list"], np.array([0, 1, 2]))
     assert captured["sim_rebalance_string"] == sim_config.sim_initial_allocation_mode

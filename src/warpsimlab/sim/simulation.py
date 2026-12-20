@@ -5,6 +5,9 @@ from dataclasses import replace
 import numpy as np
 from numbers import Integral
 from time import perf_counter
+import cProfile
+import pstats
+
 
 from src.warpsimlab.plots.portfolioPlotData import PortfolioPlotData
 from .run_sim_core import simulate_yearly_portfolios
@@ -15,8 +18,8 @@ from src.warpsimlab.utils.constants import (
 from .run_sim_risk_reports import (run_sim_historical_window_risk_report,run_sim_monte_carlo_risk_report,)
 from .validation import validate_simulation_inputs
 
-TIME_TOTAL_SIMULATION = True
-
+TIME_TOTAL_SIMULATION = False
+PROFILE_PIPELINE = False
 
 
 def _is_historical_window_mode(sim_config):
@@ -226,19 +229,12 @@ def _build_portfolio_plot_data(core, sim_config):
 
 
 def _run_overlay_total_assets_line(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config):
-    """
-    Deterministic (num_sims=1) overlay line for total assets.
-    Core handles inflation_mode 'real' deflation internally.
-    """
+    """Generate a single portfolio balance overlay."""
+
     overlay_core = simulate_yearly_portfolios(
-        husband_portfolio,
-        wife_portfolio,
-        husband,
-        wife,
-        expenses,
-        sim_config,
-        num_sims=1,
-    )
+        husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config,
+        num_sims=1, balances_only=True)
+
     overlay_core = _trim_core_to_effective_horizon(overlay_core)
 
     return overlay_core["total_assets"][0]
@@ -321,9 +317,12 @@ def run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim
     if return_run_context:
         core, run_context = simulate_yearly_portfolios(
             husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config,
-            num_sims=num_sims, return_run_context=True)
+            num_sims=num_sims, return_run_context=True, balances_only=balances_only)
     else:
-        core = simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, num_sims=num_sims)
+        core = simulate_yearly_portfolios(
+            husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config,
+            num_sims=num_sims, balances_only=balances_only)
+
     core = _trim_core_to_effective_horizon(core)
 
     simulated_shortfall_rate = None
@@ -408,6 +407,9 @@ def run_simulation(husband_portfolio, wife_portfolio, husband, wife, expenses, s
 
     if TIME_TOTAL_SIMULATION:
         start_time = perf_counter()
+    if PROFILE_PIPELINE:
+        profiler = cProfile.Profile()
+        profiler.enable()
 
     try:
         validate_simulation_inputs(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
@@ -467,6 +469,15 @@ def run_simulation(husband_portfolio, wife_portfolio, husband, wife, expenses, s
             return run_sim_retirement_ss_comparison_report(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config)
 
     finally:
+        if PROFILE_PIPELINE:
+            profiler.disable()
+
         if TIME_TOTAL_SIMULATION:
             elapsed_time = perf_counter() - start_time
             print(f"Total simulation time: {elapsed_time:.3f} seconds")
+
+        if PROFILE_PIPELINE:
+            stats = pstats.Stats(profiler).strip_dirs()
+            stats.sort_stats("cumulative").print_stats(35)
+            stats.sort_stats("tottime").print_stats(20)
+            stats.print_callees("[(]run_pipeline[)]")

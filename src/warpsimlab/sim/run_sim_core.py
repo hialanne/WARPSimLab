@@ -26,7 +26,7 @@ from src.warpsimlab.utils.rmd import determine_rmd_start_age
 
 PROFILE_SIMULATION = False
 PROFILE_LINES = False
-TIME_SIMULATION = True
+TIME_SIMULATION = False
 
 NUMPY_TYPE_DETECTOR = False
 DEBUG_SIMULATION = False
@@ -549,7 +549,8 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
             "upper_threshold": None,
             "filing_status_single": False,
         }
-    if DEBUG_SIMULATION or return_run_context:
+
+    if DEBUG_SIMULATION:
         balances_only = False
 
     # --------------------------
@@ -1032,11 +1033,17 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
         results["total_assets"] = results["total_assets"] / discount_factors
 
     if balances_only:
-        results = {
+        reduced = {
             "year": results["year"],
             "total_assets": results["total_assets"],
             "effective_end_index": results["effective_end_index"]
         }
+
+        if historical_window_mode_active:
+            reduced["historical_window_start_year"] = results["historical_window_start_year"]
+            reduced["historical_window_end_year"] = results["historical_window_end_year"]
+
+        results = reduced
 
     elif sim_config.inflation_mode == "real":
         results["pre_tax_assets"]       = results["pre_tax_assets"]     / discount_factors

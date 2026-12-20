@@ -686,7 +686,10 @@ def _save_portfolio_plot(
     # Real estate is excluded by default to match Monte Carlo and Historical Window plots.
     sim_config = replace(sim_config, include_realestate=False)
 
-    p = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, force_num_sims=force_num_sims)
+    balances_only = results_mode in ("risk_analysis", "fill")
+
+    p = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config,
+                     force_num_sims=force_num_sims, balances_only=balances_only)
 
     p["portfolio_plot_data"].total_label = "Total Portfolio"
 

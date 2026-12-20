@@ -41,14 +41,8 @@ def _run_risk_pipeline(
     sim_config = replace(sim_config, show_simulated_shortfall_rate=False, calculate_simulated_shortfall_rate=True)
 
     result, run_context = run_pipeline(
-        husband_portfolio,
-        wife_portfolio,
-        husband,
-        wife,
-        expenses,
-        sim_config,
-        force_num_sims=None, return_run_context=True,
-    )
+        husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config,
+        return_run_context=True, balances_only=True)
 
     return _build_and_generate_risk_report(result, sim_config, husband, wife, risk_analysis_mode=risk_analysis_mode, run_context=run_context)
 

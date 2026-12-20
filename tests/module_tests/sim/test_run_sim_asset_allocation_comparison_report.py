@@ -286,7 +286,8 @@ def test_run_report_distinguishes_current_and_alternative_monte_carlo_counts(mon
         monte_carlo = calls[2 * index + 1]
         is_current = index == 0
 
-        assert deterministic["kwargs"] == {"force_num_sims": 1}
+        # The allocation comparison uses only deterministic portfolio balances.
+        assert deterministic["kwargs"] == {"force_num_sims": 1, "balances_only": True}
         assert deterministic["sim_config"].results_mode == "fill"
         assert deterministic["sim_config"].sim_initial_allocation_mode == "original-allocation"
 
@@ -295,7 +296,7 @@ def test_run_report_distinguishes_current_and_alternative_monte_carlo_counts(mon
             expected_sims = MONTE_CARLO_DEPLETION_RUNS
 
         mc_config = monte_carlo["sim_config"]
-        assert monte_carlo["kwargs"] == {"depletion_num_sims": expected_sims}
+        assert monte_carlo["kwargs"] == {"depletion_num_sims": expected_sims, "balances_only": True}
         assert mc_config.num_sims == expected_sims
         assert mc_config.results_mode == "risk_analysis"
         assert mc_config.risk_analysis_mode == "monte_carlo"

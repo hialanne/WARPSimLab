@@ -63,7 +63,7 @@ def test_risk_runner_temporary_modes_restored(monkeypatch, scenario_builders, ru
         # The pipeline supplies standard depletion statistics without annotating the report plot.
         assert actual_config.calculate_simulated_shortfall_rate is True
         assert actual_config.show_simulated_shortfall_rate is False
-        assert kwargs == {"force_num_sims": None, "return_run_context": True}
+        assert kwargs == {"return_run_context": True, "balances_only": True}
         if failure_stage == "pipeline":
             raise RuntimeError("pipeline failed")
         return {"pipeline": True}, run_context

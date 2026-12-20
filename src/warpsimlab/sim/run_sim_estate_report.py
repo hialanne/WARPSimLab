@@ -187,10 +187,8 @@ def _build_monte_carlo_analysis(
     if sim_config.include_realestate:
         reference_config = replace(sim_config, include_realestate=False)
 
-        reference = run_pipeline(
-            husband_portfolio, wife_portfolio, husband, wife, expenses,
-            reference_config, force_num_sims=1
-        )
+        reference = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses,
+                                 reference_config, force_num_sims=1, balances_only=True)
 
         deterministic_value = float(reference["core"]["total_assets"][0, -1])
 
@@ -202,7 +200,8 @@ def _build_monte_carlo_analysis(
         show_simulated_shortfall_rate=False
     )
 
-    p = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, mc_config)
+    p = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses,
+                     mc_config, balances_only=True)
 
     core = p["core"]
     ending_values = np.asarray(core["total_assets"][:, -1], dtype=float)

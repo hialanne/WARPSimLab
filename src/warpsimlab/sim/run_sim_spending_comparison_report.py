@@ -138,7 +138,7 @@ def run_sim_spending_comparison_report(
         mc_config = build_comparison_mc_config(deterministic_config, is_current)
 
         mc_result = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses,
-            mc_config, depletion_num_sims=mc_config.num_sims)
+            mc_config, depletion_num_sims=mc_config.num_sims, balances_only=True)
 
         cases.append(_build_case_result(spending_percentage, deterministic_result, mc_result))
 
