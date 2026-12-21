@@ -1,7 +1,6 @@
 # plotPortfolioProjection.py
 
 import numpy as np
-import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 import matplotlib.cm as cm
 from matplotlib.colors import LinearSegmentedColormap
@@ -10,7 +9,7 @@ from tkinter import ttk
 
 from src.warpsimlab.utils.constants import *
 from src.warpsimlab.dataClasses.portfolioState import *
-from src.warpsimlab.plots.plotUtils import center_plot_window_on_main
+from src.warpsimlab.plots.plotUtils import show_interactive_plot
 
 # Color constants
 COLOR_TOTAL_REAL = "blue"
@@ -41,25 +40,14 @@ BLUE_CYAN_CMAP = LinearSegmentedColormap.from_list(
 )
 
 
-def plot_portfolio_projection(years_list, simulation_data, sim_config=None, annotate_plots=False, sim_rebalance_string='', husband=None, wife=None, *, root=None):
+def plot_portfolio_projection(years_list, simulation_data, sim_config=None, annotate_plots=False,
+                               sim_rebalance_string='', husband=None, wife=None, *, root=None):
 
-    fig, ax = plt.subplots(figsize=(11, 7))
-
-    draw_portfolio_projection(
-        ax,
-        years_list,
-        simulation_data,
-        sim_config=sim_config,
-        annotate_plots=annotate_plots,
-        sim_rebalance_string=sim_rebalance_string,
-        husband=husband,
-        wife=wife
-    )
-
-    plt.show(block=False)
-
-    center_plot_window_on_main(fig, root)
-
+    show_interactive_plot(
+        root, (11, 7), draw_portfolio_projection,
+        years_list, simulation_data, sim_config=sim_config,
+        annotate_plots=annotate_plots, sim_rebalance_string=sim_rebalance_string,
+        husband=husband, wife=wife)
 
 
 def draw_portfolio_projection(
@@ -76,13 +64,7 @@ def draw_portfolio_projection(
         y_min=None,
         y_max=None
     ):
-    """
-    Draws the portfolio projection into the provided matplotlib Axes.
-    Phase 1: minimal refactor; uses plt.sca(ax) so existing plt.* helpers keep working.
-    """
-
-    # Make this axes the current target for pyplot calls (keeps helpers unchanged)
-    plt.sca(ax)
+    """Draw the portfolio projection into the supplied Matplotlib axes."""
 
     years_to_simulate = len(years_list) - 1
     if years_to_simulate <= 10:
@@ -93,13 +75,13 @@ def draw_portfolio_projection(
         step = 5
     else:
         step = 10
-    plt.xticks(np.arange(0, years_to_simulate + 1, step))
+    ax.set_xticks(np.arange(0, years_to_simulate + 1, step))
 
     # Plot nominal / median data
-    _plot_assets(years_list, simulation_data, total_color=COLOR_TOTAL_NOMINAL, sim_config=sim_config)
+    _plot_assets(ax, years_list, simulation_data, total_color=COLOR_TOTAL_NOMINAL, sim_config=sim_config)
 
     # Plot overlays
-    _plot_overlays(years_list, simulation_data, sim_config, husband=husband, wife=wife)
+    _plot_overlays(ax, years_list, simulation_data, sim_config, husband=husband, wife=wife)
 
     _draw_user_annotations_lower_left(ax, sim_config)
     _draw_scenario_annotations_lower_right(ax, sim_config)
@@ -126,7 +108,7 @@ def draw_portfolio_projection(
     else:
         sim_type_text = "Portfolio"
 
-    plt.title(f"{sim_type_text}  ({spending_mode} - {value_type})")
+    ax.set_title(f"{sim_type_text}  ({spending_mode} - {value_type})")
 
     handles, labels = ax.get_legend_handles_labels()
     if hasattr(_plot_monte_carlo_assets, "_extra_handles"):
@@ -193,18 +175,16 @@ def draw_portfolio_projection(
             else:
                 yMax = simulation_data.percentiles["median"][0] * years_to_simulate / 4.5
 
-            plt.ylim(yMin,yMax,)
+            ax.set_ylim(yMin, yMax,)
         else:
-            plt.ylim(bottom=yMin)
+            ax.set_ylim(bottom=yMin)
 
     ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda x, _: f'{int(x):,}'))
-    plt.xlabel("Year")
-    plt.ylabel("Portfolio Value ($)")
-    plt.grid(True, axis="y", linestyle="--", alpha=0.7)
+    ax.set_xlabel("Year")
+    ax.set_ylabel("Portfolio Value ($)")
+    ax.grid(True, axis="y", linestyle="--", alpha=0.7)
 
     ax.figure.subplots_adjust(left=0.15, right=0.98)
-
-    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda x, _: f'{int(x):,}'))
 
 
 def _draw_simulated_shortfall_rate_label(ax, simulation_data, sim_config):
@@ -251,47 +231,36 @@ def _draw_simulated_shortfall_rate_label(ax, simulation_data, sim_config):
     )
 
 
-def _plot_assets(years_list, simulation_data, total_color=COLOR_TOTAL_REAL, sim_config=None):
+def _plot_assets(ax, years_list, simulation_data, total_color=COLOR_TOTAL_REAL, sim_config=None):
     """
     Dispatcher for plotting portfolio assets depending on the results_mode.
     """
     mode = getattr(sim_config, "results_mode", "pre_post_tax")
     
     if mode == "pre_post_tax":
-        _plot_pre_post_tax_assets(years_list, simulation_data)
+        _plot_pre_post_tax_assets(ax, years_list, simulation_data)
     elif mode == "risk_analysis":
         risk_analysis_plot_style = getattr(sim_config, "risk_analysis_plot_style", "fill")
 
         if risk_analysis_plot_style == "all_lines":
-            _plot_monte_carlo_all_lines(years_list, simulation_data, total_color)
+            _plot_monte_carlo_all_lines(ax, years_list, simulation_data, total_color)
         else:
-            _plot_monte_carlo_assets(years_list, simulation_data, total_color, sim_config)
+            _plot_monte_carlo_assets(ax, years_list, simulation_data, total_color, sim_config)
     elif mode == "sub_categories":
-        _plot_sub_category_assets(years_list, simulation_data, sim_config)
+        _plot_sub_category_assets(ax, years_list, simulation_data, sim_config)
     else:
         median_values = simulation_data.percentiles["median"]
 
         fill_color = BLUE_CYAN_CMAP(0.3)  # light blue, not cyan
 
-        plt.fill_between(
-            years_list,
-            0,
-            median_values,
-            color=fill_color,
-            alpha=0.4
-        )
+        ax.fill_between(years_list, 0, median_values, color=fill_color, alpha=0.4)
 
-    
-        _plot_baseline_line(
-            years_list,
-            simulation_data,
-            total_color,
-        )
+        _plot_baseline_line(ax, years_list, simulation_data, total_color)
 
 # -------------------
 # Mode-specific helpers
 # -------------------
-def _plot_pre_post_tax_assets(years_list, simulation_data):
+def _plot_pre_post_tax_assets(ax, years_list, simulation_data):
     """
     Plot tax-bucket stacked areas:
         Real Estate
@@ -326,7 +295,7 @@ def _plot_pre_post_tax_assets(years_list, simulation_data):
     bottom = np.zeros_like(median)
 
     if np.any(realestate > 0):
-        plt.fill_between(
+        ax.fill_between(
             years_list,
             bottom,
             bottom + realestate,
@@ -337,7 +306,7 @@ def _plot_pre_post_tax_assets(years_list, simulation_data):
         bottom += realestate
 
     if np.any(post_tax > 0):
-        plt.fill_between(
+        ax.fill_between(
             years_list,
             bottom,
             bottom + post_tax,
@@ -348,7 +317,7 @@ def _plot_pre_post_tax_assets(years_list, simulation_data):
         bottom += post_tax
 
     if np.any(pre_tax > 0):
-        plt.fill_between(
+        ax.fill_between(
             years_list,
             bottom,
             bottom + pre_tax,
@@ -359,7 +328,7 @@ def _plot_pre_post_tax_assets(years_list, simulation_data):
         bottom += pre_tax
 
     if np.any(roth > 0):
-        plt.fill_between(
+        ax.fill_between(
             years_list,
             bottom,
             bottom + roth,
@@ -370,7 +339,7 @@ def _plot_pre_post_tax_assets(years_list, simulation_data):
         bottom += roth
 
     if np.any(hsa > 0):
-        plt.fill_between(
+        ax.fill_between(
             years_list,
             bottom,
             bottom + hsa,
@@ -380,10 +349,10 @@ def _plot_pre_post_tax_assets(years_list, simulation_data):
         )
         bottom += hsa
 
-    _plot_baseline_line(years_list, simulation_data, COLOR_TOTAL_REAL)
+    _plot_baseline_line(ax, years_list, simulation_data, COLOR_TOTAL_REAL)
 
 
-def _plot_monte_carlo_assets(years_list, simulation_data, total_color, sim_config=None):
+def _plot_monte_carlo_assets(ax, years_list, simulation_data, total_color, sim_config=None):
     percentiles = simulation_data.percentiles
 
     plot_style = getattr(sim_config, "risk_analysis_plot_style", "fill")
@@ -423,14 +392,8 @@ def _plot_monte_carlo_assets(years_list, simulation_data, total_color, sim_confi
 
             values = np.array(percentiles[key])
 
-            plt.plot(
-                years_list[:len(values)],
-                values,
-                color=color,
-                linewidth=linewidth,
-                alpha=alpha,
-                label=None
-            )
+            ax.plot(years_list[:len(values)], values, color=color,
+                    linewidth=linewidth, alpha=alpha, label=None)
 
             if legend_label is not None:
                 extra_handles.append(
@@ -477,28 +440,17 @@ def _plot_monte_carlo_assets(years_list, simulation_data, total_color, sim_confi
 
             band_color = BLUE_CYAN_CMAP(depth_values[depth_index])
 
-            plt.fill_between(
-                years_list[:min_len],
-                lower_values[:min_len],
-                upper_values[:min_len],
-                color=band_color,
-                alpha=alpha,
-                label=label
-            )
+            ax.fill_between(years_list[:min_len], lower_values[:min_len], upper_values[:min_len],
+                            color=band_color, alpha=alpha, label=label)
 
         # Median line
         if "median" in percentiles:
             median_values = np.array(percentiles["median"])
-            plt.plot(
-                years_list[:len(median_values)],
-                median_values,
-                color=BLUE_CYAN_CMAP(0.95),
-                linewidth=4,
-                label="Median Total Assets"
-            )
+            ax.plot(years_list[:len(median_values)], median_values, color=BLUE_CYAN_CMAP(0.95),
+                    linewidth=4, label="Median Total Assets")
 
 
-def _plot_monte_carlo_all_lines(years_list, simulation_data, total_color):
+def _plot_monte_carlo_all_lines(ax, years_list, simulation_data, total_color):
     """
     Plot every Monte Carlo simulation path as a faint line.
     Overlay the median on top for readability.
@@ -526,27 +478,16 @@ def _plot_monte_carlo_all_lines(years_list, simulation_data, total_color):
     indices = np.linspace(0, num_sims - 1, max_lines, dtype=int)
 
     for s in indices:
-        plt.plot(
-            x,
-            all_paths[s, :num_years],
-            color="steelblue",
-            linewidth=1,
-            alpha=0.2
-        )
+        ax.plot(x, all_paths[s, :num_years], color="steelblue", linewidth=1, alpha=0.2)
 
     # Overlay median for readability
     if "median" in simulation_data.percentiles:
         median_values = np.asarray(simulation_data.percentiles["median"])
-        plt.plot(
-            years_list[:len(median_values)],
-            median_values,
-            color=total_color,
-            linewidth=3,
-            label="Median Total Assets"
-        )
+        ax.plot(years_list[:len(median_values)], median_values, color=total_color,
+                linewidth=3, label="Median Total Assets")
 
 
-def _plot_sub_category_assets(years_list, simulation_data, sim_config):
+def _plot_sub_category_assets(ax, years_list, simulation_data, sim_config):
     """
     Plot stacked assets by sub-category: cash, bonds, equity, real estate.
     """
@@ -576,23 +517,24 @@ def _plot_sub_category_assets(years_list, simulation_data, sim_config):
     bottom = np.zeros_like(cash)
 
     if sim_config.include_realestate and simulation_data.realestate is not None:
-        plt.fill_between(years_list, bottom, bottom + realestate, color=COLOR_REALESTATE, alpha=0.6, label="Real Estate")
+        ax.fill_between(years_list, bottom, bottom + realestate,
+                        color=COLOR_REALESTATE, alpha=0.6, label="Real Estate")
         bottom += realestate
 
-    plt.fill_between(years_list, bottom, bottom + cash, color="steelblue", alpha=0.6, label="Cash")
+    ax.fill_between(years_list, bottom, bottom + cash, color="steelblue", alpha=0.6, label="Cash")
     bottom += cash
-    plt.fill_between(years_list, bottom, bottom + bonds, color="gold", alpha=0.6, label="Bonds")
+    ax.fill_between(years_list, bottom, bottom + bonds, color="gold", alpha=0.6, label="Bonds")
     bottom += bonds
-    plt.fill_between(years_list, bottom, bottom + equity, color="lightblue", alpha=0.4, label="Stocks")
+    ax.fill_between(years_list, bottom, bottom + equity, color="lightblue", alpha=0.4, label="Stocks")
 
-    _plot_baseline_line(years_list, simulation_data, COLOR_TOTAL_REAL)
+    _plot_baseline_line(ax, years_list, simulation_data, COLOR_TOTAL_REAL)
 
 
 # -------------------
 # Utility for drawing baseline line
 # -------------------
 
-def _plot_baseline_line(years_list, simulation_data, line_color, label_prefix=""):
+def _plot_baseline_line(ax, years_list, simulation_data, line_color, label_prefix=""):
     """
     Plot the baseline portfolio line, turning red if it ever effectively hits zero.
     """
@@ -618,7 +560,7 @@ def _plot_baseline_line(years_list, simulation_data, line_color, label_prefix=""
     else:
         label = total_label
 
-    plt.plot(
+    ax.plot(
         years_list,
         simulation_data.percentiles["median"],
         color=color,
@@ -627,7 +569,7 @@ def _plot_baseline_line(years_list, simulation_data, line_color, label_prefix=""
     )
 
 
-def _plot_overlays(years_list, simulation_data, sim_config, husband=None, wife=None):
+def _plot_overlays(ax, years_list, simulation_data, sim_config, husband=None, wife=None):
     """
     Plot optional overlays above the baseline.
     Assumes baseline is already net of taxes and fund expenses.
@@ -638,7 +580,7 @@ def _plot_overlays(years_list, simulation_data, sim_config, husband=None, wife=N
 
     # Taxes overlay
     if sim_config.overlay_tax_impacts and not sim_config.overlay_fund_expense_impacts:
-        plt.fill_between(
+        ax.fill_between(
             years_list,
             median,
             simulation_data.median_without_taxes,
@@ -649,7 +591,7 @@ def _plot_overlays(years_list, simulation_data, sim_config, husband=None, wife=N
 
     # Fund expenses overlay
     if not sim_config.overlay_tax_impacts and sim_config.overlay_fund_expense_impacts:
-        plt.fill_between(
+        ax.fill_between(
             years_list,
             median,
             simulation_data.median_without_fund_expenses,
@@ -660,7 +602,7 @@ def _plot_overlays(years_list, simulation_data, sim_config, husband=None, wife=N
 
     # Taxes + Fund Expenses overlay
     if sim_config.overlay_tax_impacts and sim_config.overlay_fund_expense_impacts:
-            plt.fill_between(
+            ax.fill_between(
                 years_list,
                 median,
                 simulation_data.median_without_taxes,
@@ -668,7 +610,7 @@ def _plot_overlays(years_list, simulation_data, sim_config, husband=None, wife=N
                 alpha=ALPHA_OVERLAY,
                 label="Taxes Impacts"
             )
-            plt.fill_between(
+            ax.fill_between(
                 years_list,
                 simulation_data.median_without_taxes,
                 simulation_data.median_without_taxes_or_fund_expenses,
@@ -692,7 +634,7 @@ def _plot_overlays(years_list, simulation_data, sim_config, husband=None, wife=N
 
         # Draw vertical line
         import matplotlib.lines as mlines
-        plt.axvline(
+        ax.axvline(
             x=retirement_index,
             color="black",
             linewidth=2,
@@ -728,9 +670,7 @@ def _draw_annotation_block(ax, annotations, *, corner="lower_right"):
     else:
         raise ValueError(f"Unsupported annotation corner: {corner}")
 
-    fig = plt.gcf()
-    fig.canvas.draw()
-    renderer = fig.canvas.get_renderer()
+    renderer = ax.figure.canvas.get_renderer()
 
     max_line_width = 0
     for line in annotations:

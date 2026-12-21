@@ -1,8 +1,10 @@
 # report_plot_helpers.py
 
 import os
-import matplotlib.pyplot as plt
+from matplotlib.ticker import FuncFormatter
 import numpy as np
+from matplotlib.figure import Figure
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 
 from src.warpsimlab.plots.plotOperatingBalance import draw_operating_balance
 from src.warpsimlab.plots.plotPortfolioProjection import draw_portfolio_projection
@@ -36,7 +38,9 @@ def save_portfolio_projection_report_plot(
     _ensure_output_folder(output_folder)
     image_path = os.path.join(output_folder, filename)
 
-    fig, ax = plt.subplots(figsize=(14, 8))
+    fig = Figure(figsize=(14, 8))
+    FigureCanvasAgg(fig)
+    ax = fig.subplots()
 
     if summary_results is not None:
         portfolio_plot_data = _build_portfolio_only_plot_data(
@@ -73,7 +77,7 @@ def save_portfolio_projection_report_plot(
         return image_path
 
     finally:
-        plt.close(fig)
+        fig.clear()
 
 
 def save_historical_window_highlight_report_plot(
@@ -115,7 +119,9 @@ def save_historical_window_highlight_report_plot(
     num_paths, num_years = total_assets.shape
     x = years_list[:num_years]
 
-    fig, ax = plt.subplots(figsize=(14, 8))
+    fig = Figure(figsize=(14, 8))
+    FigureCanvasAgg(fig)
+    ax = fig.subplots()
 
     try:
         # Draw all historical paths as context.
@@ -202,7 +208,7 @@ def save_historical_window_highlight_report_plot(
         ax.set_ylim(bottom=0)
 
         ax.yaxis.set_major_formatter(
-            plt.FuncFormatter(lambda value, _: f"${value:,.0f}")
+            FuncFormatter(lambda value, _: f"${value:,.0f}")
         )
 
         ax.legend(loc="upper left")
@@ -214,7 +220,7 @@ def save_historical_window_highlight_report_plot(
         return image_path
 
     finally:
-        plt.close(fig)
+        fig.clear()
 
 
 def save_income_projection_report_plot(
@@ -239,7 +245,9 @@ def save_income_projection_report_plot(
     _ensure_output_folder(output_folder)
     image_path = os.path.join(output_folder, filename)
 
-    fig, ax = plt.subplots(figsize=(16, 9))
+    fig = Figure(figsize=(16, 9))
+    FigureCanvasAgg(fig)
+    ax = fig.subplots()
 
     try:
         draw_yearly_income(
@@ -259,7 +267,7 @@ def save_income_projection_report_plot(
         return image_path
 
     finally:
-        plt.close(fig)
+        fig.clear()
 
 
 def save_cumulative_operating_balance_report_plot(
@@ -296,7 +304,9 @@ def save_cumulative_operating_balance_report_plot(
         dtype=float,
     )
 
-    fig, ax = plt.subplots(figsize=(16, 9))
+    fig = Figure(figsize=(16, 9))
+    FigureCanvasAgg(fig)
+    ax = fig.subplots()
 
     try:
         draw_operating_balance(
@@ -314,7 +324,7 @@ def save_cumulative_operating_balance_report_plot(
         return image_path
 
     finally:
-        plt.close(fig)
+        fig.clear()
 
 def _build_portfolio_only_plot_data(portfolio_plot_data, summary_results):
     """
@@ -389,7 +399,9 @@ def save_tax_by_year_report_plot(
     payroll = [row["Payroll Tax"] for row in yearly_tax_rows]
     total = [row["Total Taxes"] for row in yearly_tax_rows]
 
-    fig, ax = plt.subplots(figsize=(16, 9))
+    fig = Figure(figsize=(16, 9))
+    FigureCanvasAgg(fig)
+    ax = fig.subplots()
 
     try:
         series = [
@@ -410,7 +422,7 @@ def save_tax_by_year_report_plot(
         ax.legend(loc="upper left", fontsize=12)
 
         ax.yaxis.set_major_formatter(
-            plt.FuncFormatter(lambda value, _: f"${value:,.0f}")
+            FuncFormatter(lambda value, _: f"${value:,.0f}")
         )
 
         _polish_tax_report_axis(ax)
@@ -419,7 +431,7 @@ def save_tax_by_year_report_plot(
         return image_path
 
     finally:
-        plt.close(fig)
+        fig.clear()
 
 
 def save_effective_tax_rate_report_plot(
@@ -436,7 +448,9 @@ def save_effective_tax_rate_report_plot(
         for row in yearly_tax_rows
     ]
 
-    fig, ax = plt.subplots(figsize=(16, 9))
+    fig = Figure(figsize=(16, 9))
+    FigureCanvasAgg(fig)
+    ax = fig.subplots()
 
     try:
         ax.plot(years, effective_rates, linewidth=2)
@@ -446,7 +460,7 @@ def save_effective_tax_rate_report_plot(
         ax.grid(True, axis="y", linestyle="--", alpha=0.5)
 
         ax.yaxis.set_major_formatter(
-            plt.FuncFormatter(lambda value, _: f"{value:.0f}%")
+            FuncFormatter(lambda value, _: f"{value:.0f}%")
         )
 
         _polish_tax_report_axis(ax)
@@ -455,7 +469,7 @@ def save_effective_tax_rate_report_plot(
         return image_path
 
     finally:
-        plt.close(fig)
+        fig.clear()
 
 
 def save_taxable_income_source_report_plot(
@@ -483,8 +497,9 @@ def save_taxable_income_source_report_plot(
         taxable_hsa.append(row["Taxable HSA Withdrawals"])
         taxable_ss.append(row["Taxable Social Security"])
 
-    fig, ax = plt.subplots(figsize=(16, 9))
-
+    fig = Figure(figsize=(16, 9))
+    FigureCanvasAgg(fig)
+    ax = fig.subplots()
     try:
         series = [
             ("Taxable Social Security", taxable_ss),
@@ -507,7 +522,7 @@ def save_taxable_income_source_report_plot(
             ax.legend(loc="upper left", fontsize=12)
 
         ax.yaxis.set_major_formatter(
-            plt.FuncFormatter(lambda value, _: f"${value:,.0f}")
+            FuncFormatter(lambda value, _: f"${value:,.0f}")
         )
 
         _polish_tax_report_axis(ax)
@@ -516,5 +531,5 @@ def save_taxable_income_source_report_plot(
         return image_path
 
     finally:
-        plt.close(fig)
+        fig.clear()
 

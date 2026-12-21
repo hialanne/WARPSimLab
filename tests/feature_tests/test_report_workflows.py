@@ -230,3 +230,99 @@ def test_historical_risk_paths_reconcile_to_plot_and_report_csv(report_home, dol
     assert float(stats["Simulated Shortfall Rate"]) == pytest.approx(100 / 3)
     assert int(stats["Earliest Portfolio Depletion Year"]) == 2027
 
+
+
+EXECUTIVE_SUMMARY_PLOTS = {
+    "monte_carlo_analysis.png", "historical_windows_analysis.png", "portfolio_projection.png", "subcategories_projection.png",
+    "income_projection.png", "income_subcategories.png", "cashflow_projection.png", "cashflow_subcategories.png",
+    "cumulative_operating_balance.png",
+}
+
+
+@pytest.mark.parametrize("sim_type,annotate,expected_plots", [
+    ("summary_report", False, EXECUTIVE_SUMMARY_PLOTS),
+    ("summary_report", True, EXECUTIVE_SUMMARY_PLOTS),
+    ("monte_carlo_risk_report", True, {"portfolio_range_projection.png"}),
+    ("historical_window_risk_report", True, {"portfolio_range_projection.png", "historical_window_highlights.png"}),
+    ("tax_report", True, {"tax_by_year.png", "effective_tax_rate.png", "taxable_retirement_income_sources.png"}),
+    ("asset_allocation_comparison_report", True, {"monte_carlo_current.png", "monte_carlo_minus_20.png", "monte_carlo_plus_20.png"}),
+])
+def test_reports_generate_every_expected_plot_without_warnings(report_home, monkeypatch, sim_type, annotate, expected_plots):
+    # Report builders turn plot exceptions into warnings, so a successful result can still lack plots.
+    import matplotlib.pyplot as plt
+    gui = make_gui(report_home, annotate_plots=annotate, overlay_retirement_age=True, overlay_household_expenses=True,
+                   overlay_profit_loss=True, overlay_tax_impacts=True, overlay_fund_expense_impacts=True,
+                   calculate_simulated_shortfall_rate=True, show_simulated_shortfall_rate=True)
+    gui.report_options["executive_summary"].update(
+        portfolio_visuals=dict(include_monte_carlo_analysis=True, include_historical_windows_analysis=True,
+                               include_normal_projection=True, include_subcategories_projection=True),
+        income_visuals=dict(include_normal_income=True, include_subcategories_income=True),
+        cashflow_visuals=dict(include_normal_cashflow=True, include_subcategories_cashflow=True),
+        operating_balance_visuals=dict(include_cumulative_operating_balance=True))
+    monkeypatch.setattr(plt, "figure", lambda *a, **kw: pytest.fail("Report plots must not create pyplot windows"))
+
+    result = run_simulation(**inputs_from_gui(gui, sim_type))
+
+    assert result.success, result.errors
+    assert result.warnings == []
+    path = Path(result.report_path)
+    images = re.findall(r'<img[^>]+src=["\']([^"\']+)', path.read_text(encoding="utf-8"))
+    assert sorted(Path(image).name for image in images) == sorted(expected_plots)
+    for image in images:
+        pixels = plt.imread(path.parent / image)[..., :3]
+        assert pixels.std() > 0.01, f"{image} is blank"
+
+
+@pytest.mark.parametrize("sim_type,results_mode,title,annotated_sources", [
+    ("portfolio_sim", "fill", "Portfolio", None),
+    ("portfolio_sim", "risk_analysis", "Monte Carlo Portfolio", None),
+    ("operating_balance_sim", "fill", "Cumulative Operating Balance", None),
+    ("income_sim", "fill", "Income", {"ss": "SS", "pension": "Pension", "annuity": "Annuity"}),
+    ("income_sim", "sub_categories", "Income", {"ss": "SS", "pension": "Pension", "annuity": "Annuity"}),
+    ("cashflow_sim", "fill", "Cash Flow", {"rmd": "RMD", "withdrawal": "Portfolio Withdrawals"}),
+    ("cashflow_sim", "sub_categories", "Cash Flow", {"rmd": "RMD", "withdrawal": "Portfolio Withdrawals"}),
+])
+def test_interactive_workflows_draw_annotated_plots_on_their_own_figure(report_home, monkeypatch, sim_type, results_mode, title,
+                                                                      annotated_sources):
+    import matplotlib.pyplot as plt
+    from matplotlib.text import Annotation
+    from src.warpsimlab.plots import plotUtils
+    gui = make_gui(report_home, annotate_plots=True, overlay_retirement_age=True)
+    gui.simulation_controls.update(results_mode=results_mode, risk_analysis_mode="monte_carlo")
+    case = inputs_from_gui(gui, sim_type)
+    decoy = plt.figure()
+    real_subplots = plt.subplots
+    created, shown, centered = [], [], []
+
+    def subplots(*args, **kwargs):
+        fig, ax = real_subplots(*args, **kwargs)
+        created.append(fig)
+        # Keep another figure current so that any implicit pyplot drawing misses the new axes.
+        plt.figure(decoy.number)
+        return fig, ax
+
+    monkeypatch.setattr(plt, "subplots", subplots)
+    monkeypatch.setattr(plt, "show", lambda **kwargs: shown.append(kwargs))
+    monkeypatch.setattr(plotUtils, "center_plot_window_on_main", lambda fig, root: centered.append((fig, root)))
+    try:
+        run_simulation(**case, root=gui.root)
+        fig, = created
+        assert shown == [{"block": False}]
+        assert centered == [(fig, gui.root)]
+        assert not decoy.axes and not decoy.texts
+        ax, = fig.axes
+        fig.canvas.draw()
+        assert ax.get_title().startswith(f"{title}  (")
+        assert ax.has_data()
+        assert "Retirement Year" in [text.get_text() for text in ax.get_legend().get_texts()]
+        if annotated_sources is not None:
+            breakdown = run_pipeline(**case)["breakdown_by_class"]
+            expected = {}
+            for key, label in annotated_sources.items():
+                active_years = np.flatnonzero(breakdown[key] > 0)
+                if active_years.size > 0:
+                    expected[f"Start {label}"] = (active_years[0], breakdown[key][active_years[0]])
+            assert expected
+            assert {text.get_text(): text.xy for text in ax.texts if isinstance(text, Annotation)} == expected
+    finally:
+        plt.close("all")

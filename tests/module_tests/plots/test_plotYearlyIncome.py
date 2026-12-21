@@ -281,3 +281,38 @@ def test_draw_yearly_income_retirement_overlay_couple_uses_later_retirement():
     vlines = _vertical_lines(ax)
     assert vlines
     assert any(line.get_xdata()[0] == 15 for line in vlines)
+
+
+@pytest.mark.parametrize("sim_type,starts", [
+    ("income_sim", {"ss": 3, "pension": 2, "annuity": 0}),
+    ("cashflow_sim", {"rmd": 4, "withdrawal": 1}),
+])
+def test_draw_yearly_income_annotates_first_year_of_each_supplied_source(sim_type, starts):
+    # The income and cash flow runners supply only the sources that they plot.
+    breakdown = {"never_annotated": np.full(6, 5.0)}
+    for offset, (key, start) in enumerate(starts.items()):
+        breakdown[key] = np.where(np.arange(6) >= start, 100.0 + offset, 0.0)
+
+    fig, ax = plt.subplots()
+    try:
+        cfg = make_config(sim_type=sim_type, annotate_plots=True)
+        draw_yearly_income(ax, 5, np.zeros(6), np.full(6, 200.0), breakdown, np.zeros(6), np.zeros(6), None, None, cfg)
+
+        labels = {"ss": "SS", "pension": "Pension", "annuity": "Annuity", "rmd": "RMD", "withdrawal": "Portfolio Withdrawals"}
+        expected = {}
+        for offset, (key, start) in enumerate(starts.items()):
+            expected[f"Start {labels[key]}"] = (start, 100.0 + offset)
+        assert {text.get_text(): text.xy for text in ax.texts} == expected
+    finally:
+        plt.close(fig)
+
+
+def test_draw_yearly_income_does_not_annotate_a_source_that_never_starts():
+    breakdown = {"ss": np.zeros(4), "pension": np.array([0.0, 0.0, 7.0, 7.0])}
+    fig, ax = plt.subplots()
+    try:
+        cfg = make_config(annotate_plots=True)
+        draw_yearly_income(ax, 3, np.zeros(4), np.ones(4), breakdown, np.zeros(4), np.zeros(4), None, None, cfg)
+        assert [text.get_text() for text in ax.texts] == ["Start Pension"]
+    finally:
+        plt.close(fig)

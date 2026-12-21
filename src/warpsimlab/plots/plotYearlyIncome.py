@@ -1,14 +1,13 @@
 # plotYearlyIncome.py
 
 import numpy as np
-import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 import tkinter as tk
 from tkinter import ttk
 
 from src.warpsimlab.utils.constants import *
 from src.warpsimlab.dataClasses.portfolioState import *
-from src.warpsimlab.plots.plotUtils import center_plot_window_on_main
+from src.warpsimlab.plots.plotUtils import show_interactive_plot
 
 # Color constants
 COLOR_HUSBAND = "blue"
@@ -39,13 +38,7 @@ def draw_yearly_income(
         wife,
         sim_config
     ):
-    """
-    Draws the yearly income chart into the provided matplotlib Axes.
-    Phase 1: minimal refactor; uses plt.sca(ax) so existing plt.* calls keep working.
-    """
-
-    # Make this axes the current target for pyplot calls (keeps helpers unchanged)
-    plt.sca(ax)
+    """Draw the yearly income or cash flow chart into the supplied Matplotlib axes."""
 
     x = np.arange(years_to_simulate + 1)
 
@@ -61,7 +54,7 @@ def draw_yearly_income(
     else:
         step = 10
 
-    plt.xticks(np.arange(0, years_to_simulate, step))
+    ax.set_xticks(np.arange(0, years_to_simulate, step))
 
     # ------------------------------------------------------------
     # Sub-income breakdown (stacked bars)
@@ -119,7 +112,7 @@ def draw_yearly_income(
 
             label = display_labels[key]
 
-            plt.bar(
+            ax.bar(
                 x,
                 values,
                 bottom=bottom,
@@ -137,7 +130,7 @@ def draw_yearly_income(
         else:
             total_label = "Net Income"
 
-        plt.bar(
+        ax.bar(
             x,
             net_income,
             color="skyblue",
@@ -145,36 +138,32 @@ def draw_yearly_income(
         )
 
     if sim_config.annotate_plots:
-        income_sources = {
-            "SS": breakdown['ss'],
-            "Pension": breakdown['pension'],
-            "Annuity": breakdown['annuity'],
-            "RMD": breakdown['rmd'],
-            "Portfolio Withdrawals": breakdown['withdrawal']
-        }
+        income_sources = (
+            ("ss", "SS"),
+            ("pension", "Pension"),
+            ("annuity", "Annuity"),
+            ("rmd", "RMD"),
+            ("withdrawal", "Portfolio Withdrawals"),
+        )
 
-        colors = {
-            "SS": "black",
-            "Pension": "black",
-            "Annuity": "black",
-            "RMD": "black",
-            "Portfolio Withdrawals": "black"
-        }
+        for key, label in income_sources:
+            if key not in breakdown:
+                continue
 
-        for label, values in income_sources.items():
-            values = np.array(values)
+            values = np.asarray(breakdown[key])
             first_idx = np.where(values > 0)[0]
+
             if first_idx.size > 0:
                 idx = first_idx[0]
-                plt.annotate(
+                ax.annotate(
                     f"Start {label}",
                     xy=(x[idx], values[idx]),
                     xytext=(0, 10),
-                    textcoords='offset points',
-                    ha='center',
+                    textcoords="offset points",
+                    ha="center",
                     fontsize=9,
-                    color=colors[label],
-                    arrowprops=dict(arrowstyle="->", color=colors[label], lw=1)
+                    color="black",
+                    arrowprops=dict(arrowstyle="->", color="black", lw=1)
                 )
 
     # ------------------------------------------------------------
@@ -189,7 +178,7 @@ def draw_yearly_income(
 
         for i in range(len(expenses)):
             if expenses[i] > 0:
-                plt.hlines(
+                ax.hlines(
                     y=expenses[i],
                     xmin=x[i] - segment_half_width,
                     xmax=x[i] + segment_half_width,
@@ -200,10 +189,10 @@ def draw_yearly_income(
                 label_added = True
 
     x = np.arange(years_to_simulate + 1)
-    _plot_net_profit_overlay(x, net_profit, sim_config)
+    _plot_net_profit_overlay(ax, x, net_profit, sim_config)
 
     # Keep using plot_yearly_income as the handle container for legend extras (existing behavior)
-    _plot_retirement_age_overlay(husband, wife, years_to_simulate, sim_config, plot_yearly_income)
+    _plot_retirement_age_overlay(ax, husband, wife, years_to_simulate, sim_config, plot_yearly_income)
 
     if sim_config.sim_type == "income_sim":
         if sim_config.always_use_expense_mode:
@@ -222,9 +211,9 @@ def draw_yearly_income(
     else:
         value_type = "Nominal"
 
-    plt.title(f"{sim_type_text} {value_type})")
-    plt.xlabel("Year")
-    plt.ylabel("Amount ($)")
+    ax.set_title(f"{sim_type_text} {value_type})")
+    ax.set_xlabel("Year")
+    ax.set_ylabel("Amount ($)")
 
 
     # Optional subtitle with extra info
@@ -236,12 +225,10 @@ def draw_yearly_income(
         inflation_text = f"{inflation:.1f}%"
 
     subtitle_text = f"Start Year: {sim_config.start_year} | Inflation: {inflation_text}"
-    plt.gcf().text(0.5, -0.05, subtitle_text, ha='center', fontsize=10)
+    ax.figure.text(0.5, -0.05, subtitle_text, ha='center', fontsize=10)
 
-    plt.grid(True, axis="y", linestyle="--", alpha=0.7)
-    plt.legend(loc="upper left")
+    ax.grid(True, axis="y", linestyle="--", alpha=0.7)
 
-    # Use provided ax (do not re-fetch plt.gca())
     handles, labels = ax.get_legend_handles_labels()
     if hasattr(plot_yearly_income, "_extra_handles"):
         for handle in plot_yearly_income._extra_handles:
@@ -251,7 +238,7 @@ def draw_yearly_income(
 
     ax.legend(handles=handles, labels=labels, loc="upper left")
 
-    plt.tight_layout()
+    ax.figure.tight_layout()
 
     _draw_user_annotations_lower_left(ax, sim_config)
     _draw_scenario_annotations_lower_right(ax, sim_config)
@@ -259,22 +246,19 @@ def draw_yearly_income(
     ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f'{int(v):,}'))
 
 
-def plot_yearly_income(years_to_simulate, net_profit, net_income, breakdown, taxes, expenses, husband, wife, sim_config, *, root=None):
+def plot_yearly_income(years_to_simulate, net_profit, net_income, breakdown, taxes, expenses,
+                       husband, wife, sim_config, *, root=None):
 
-    fig, ax = plt.subplots(figsize=(12, 6))
-
-    draw_yearly_income(ax, years_to_simulate, net_profit, net_income, breakdown, taxes, expenses, husband, wife, sim_config)
-
-    plt.show(block=False)
-
-    center_plot_window_on_main(fig, root)
-
+    show_interactive_plot(
+        root, (12, 6), draw_yearly_income,
+        years_to_simulate, net_profit, net_income, breakdown, taxes, expenses,
+        husband, wife, sim_config)
 
 
 # -------------------
 # Helper for retirement age overlay
 # -------------------
-def _plot_retirement_age_overlay(husband, wife, years_to_simulate, sim_config, plot_func_container):
+def _plot_retirement_age_overlay(ax, husband, wife, years_to_simulate, sim_config, plot_func_container):
     """
     Plots a vertical line for retirement age on the yearly income chart.
     Creates a proxy handle for the legend.
@@ -292,7 +276,7 @@ def _plot_retirement_age_overlay(husband, wife, years_to_simulate, sim_config, p
     retirement_index = min(max(retirement_index, 0), years_to_simulate)
 
     # Plot vertical line
-    plt.axvline(
+    ax.axvline(
         x=retirement_index,
         color="black",
         linewidth=2,
@@ -313,7 +297,7 @@ def _plot_retirement_age_overlay(husband, wife, years_to_simulate, sim_config, p
 # -------------------
 # Helper for plotting net profit overlay
 # -------------------
-def _plot_net_profit_overlay(x, net_profit, sim_config):
+def _plot_net_profit_overlay(ax, x, net_profit, sim_config):
     """
     Plots net profit as a line overlay, handling positive/negative segments
     and zero crossings for a smooth visual.
@@ -336,12 +320,12 @@ def _plot_net_profit_overlay(x, net_profit, sim_config):
             x_zero = x_vals[i-1] - y_vals[i-1] * (x_vals[i] - x_vals[i-1]) / (y_vals[i] - y_vals[i-1])
 
             # Plot segment up to crossing
-            plt.plot(x_vals[start_idx:i], y_vals[start_idx:i],
+            ax.plot(x_vals[start_idx:i], y_vals[start_idx:i],
                      color="blue" if y_vals[start_idx] >= 0 else "red", linewidth=2)
             # Plot crossing segment
-            plt.plot([x_vals[i-1], x_zero], [y_vals[i-1], 0],
+            ax.plot([x_vals[i-1], x_zero], [y_vals[i-1], 0],
                      color="blue" if y_vals[start_idx] >= 0 else "red", linewidth=2)
-            plt.plot([x_zero, x_vals[i]], [0, y_vals[i]],
+            ax.plot([x_zero, x_vals[i]], [0, y_vals[i]],
                      color="blue" if y_vals[i] >= 0 else "red", linewidth=2)
 
             # Start next segment
@@ -349,12 +333,12 @@ def _plot_net_profit_overlay(x, net_profit, sim_config):
             y_vals[i-1] = 0  # smooth transition
 
     # Plot final segment
-    plt.plot(x_vals[start_idx:], y_vals[start_idx:],
+    ax.plot(x_vals[start_idx:], y_vals[start_idx:],
              color="blue" if y_vals[start_idx] >= 0 else "red", linewidth=2)
 
     # Legend helpers
-    plt.plot([], [], color="blue", linewidth=2, label="Net Cash Flow (Positive)")
-    plt.plot([], [], color="red", linewidth=2, label="Net Cash Flow (Negative)")
+    ax.plot([], [], color="blue", linewidth=2, label="Net Cash Flow (Positive)")
+    ax.plot([], [], color="red", linewidth=2, label="Net Cash Flow (Negative)")
 
 
 def _draw_annotation_block(ax, annotations, *, corner="lower_right"):
@@ -377,9 +361,7 @@ def _draw_annotation_block(ax, annotations, *, corner="lower_right"):
     else:
         raise ValueError(f"Unsupported annotation corner: {corner}")
 
-    fig = plt.gcf()
-    fig.canvas.draw()
-    renderer = fig.canvas.get_renderer()
+    renderer = ax.figure.canvas.get_renderer()
 
     max_line_width = 0
     for line in annotations:

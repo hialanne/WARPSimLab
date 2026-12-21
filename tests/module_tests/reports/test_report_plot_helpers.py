@@ -13,9 +13,14 @@ from src.warpsimlab.reports import report_plot_helpers as mod
 class DummyFig:
     def __init__(self):
         self.savefig_calls = []
+        self.events = []
 
     def savefig(self, *args, **kwargs):
         self.savefig_calls.append((args, kwargs))
+        self.events.append("save")
+
+    def clear(self):
+        self.events.append("clear")
 
 
 class DummyAx:
@@ -26,12 +31,16 @@ class DummyAx:
 def dummy_figure(monkeypatch):
     fig = DummyFig()
     ax = DummyAx()
-    close_calls = []
+    fig.subplots = lambda: ax
+    canvas_calls = []
 
-    monkeypatch.setattr(mod.plt, "subplots", lambda *args, **kwargs: (fig, ax))
-    monkeypatch.setattr(mod.plt, "close", lambda closed_fig: close_calls.append(closed_fig))
+    # Reports use standalone Agg figures, which pyplot does not own or close.
+    monkeypatch.setattr(mod, "Figure", lambda *args, **kwargs: fig)
+    monkeypatch.setattr(mod, "FigureCanvasAgg", canvas_calls.append)
 
-    return SimpleNamespace(fig=fig, ax=ax, close_calls=close_calls)
+    yield SimpleNamespace(fig=fig, ax=ax)
+
+    assert canvas_calls == [fig]
 
 
 def make_plot_data():
@@ -161,7 +170,7 @@ def test_save_portfolio_projection_report_plot_calls_draw_and_saves_file(
     assert save_kwargs["dpi"] == 200
     assert save_kwargs["bbox_inches"] == "tight"
 
-    assert dummy_figure.close_calls == [dummy_figure.fig]
+    assert dummy_figure.fig.events == ["save", "clear"]
 
 
 def test_save_portfolio_projection_uses_portfolio_only_data_when_summary_results_present(
@@ -224,7 +233,7 @@ def test_save_portfolio_projection_does_not_build_portfolio_only_data_without_su
     )
 
 
-def test_save_portfolio_projection_closes_figure_when_draw_raises(
+def test_save_portfolio_projection_clears_figure_when_draw_raises(
     tmp_path,
     monkeypatch,
     dummy_figure,
@@ -243,7 +252,7 @@ def test_save_portfolio_projection_closes_figure_when_draw_raises(
             sim_config=SimpleNamespace(),
         )
 
-    assert dummy_figure.close_calls == [dummy_figure.fig]
+    assert dummy_figure.fig.events == ["clear"]
     assert dummy_figure.fig.savefig_calls == []
 
 
@@ -308,10 +317,10 @@ def test_save_income_projection_report_plot_calls_draw_and_saves_file(
     assert save_kwargs["dpi"] == 200
     assert save_kwargs["bbox_inches"] == "tight"
 
-    assert dummy_figure.close_calls == [dummy_figure.fig]
+    assert dummy_figure.fig.events == ["save", "clear"]
 
 
-def test_save_income_projection_closes_figure_when_draw_raises(
+def test_save_income_projection_clears_figure_when_draw_raises(
     tmp_path,
     monkeypatch,
     dummy_figure,
@@ -336,7 +345,7 @@ def test_save_income_projection_closes_figure_when_draw_raises(
             sim_config=SimpleNamespace(),
         )
 
-    assert dummy_figure.close_calls == [dummy_figure.fig]
+    assert dummy_figure.fig.events == ["clear"]
     assert dummy_figure.fig.savefig_calls == []
 
 
@@ -397,7 +406,7 @@ def test_save_cumulative_operating_balance_report_plot_computes_cumulative_balan
     assert save_kwargs["dpi"] == 200
     assert save_kwargs["bbox_inches"] == "tight"
 
-    assert dummy_figure.close_calls == [dummy_figure.fig]
+    assert dummy_figure.fig.events == ["save", "clear"]
 
 
 def test_save_cumulative_operating_balance_handles_single_year_net_profit(
@@ -433,7 +442,7 @@ def test_save_cumulative_operating_balance_handles_single_year_net_profit(
     np.testing.assert_allclose(args[3], np.array([0.0]))
 
 
-def test_save_cumulative_operating_balance_closes_figure_when_draw_raises(
+def test_save_cumulative_operating_balance_clears_figure_when_draw_raises(
     tmp_path,
     monkeypatch,
     dummy_figure,
@@ -455,7 +464,7 @@ def test_save_cumulative_operating_balance_closes_figure_when_draw_raises(
             sim_config=SimpleNamespace(),
         )
 
-    assert dummy_figure.close_calls == [dummy_figure.fig]
+    assert dummy_figure.fig.events == ["clear"]
     assert dummy_figure.fig.savefig_calls == []
 
 
@@ -470,19 +479,19 @@ def _taxable_source_rows(taxable_ss):
 @pytest.mark.parametrize("taxable_ss,expected_labels", [((0.0, 4_500.0, 9_600.0), ["Taxable Social Security", "Traditional Withdrawals"]),
                                                         ((0.0, 0.0, 0.0), ["Traditional Withdrawals"])])
 def test_taxable_income_source_plot_includes_taxable_social_security_when_present(tmp_path, monkeypatch, taxable_ss, expected_labels):
-    real_close = mod.plt.close
-    closed = []
-    monkeypatch.setattr(mod.plt, "close", lambda fig: closed.append(fig))
+    drawn = []
+
+    class InspectedFigure(mod.Figure):
+        def savefig(self, *args, **kwargs):
+            # The helper clears the figure after saving, so inspect the lines being saved.
+            for line in self.axes[0].lines:
+                drawn.append((line.get_label(), list(line.get_ydata())))
+            super().savefig(*args, **kwargs)
+
+    monkeypatch.setattr(mod, "Figure", InspectedFigure)
     path = mod.save_taxable_income_source_report_plot(str(tmp_path), "sources.png", _taxable_source_rows(taxable_ss))
-    try:
-        assert path == str(tmp_path / "sources.png")
-        assert (tmp_path / "sources.png").exists()
-        lines = closed[0].axes[0].lines
-        labels = []
-        for line in lines:
-            labels.append(line.get_label())
-        assert labels == expected_labels
-        if "Taxable Social Security" in labels:
-            assert list(lines[0].get_ydata()) == list(taxable_ss)
-    finally:
-        real_close(closed[0])
+    assert path == str(tmp_path / "sources.png")
+    assert (tmp_path / "sources.png").exists()
+    assert [label for label, values in drawn] == expected_labels
+    if "Taxable Social Security" in expected_labels:
+        assert drawn[0][1] == list(taxable_ss)

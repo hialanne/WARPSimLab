@@ -1,9 +1,13 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import matplotlib
+matplotlib.use("Agg")
+
 import pytest
 import tkinter as tk
 
+from src.warpsimlab.plots import plotUtils
 from src.warpsimlab.plots.plotUtils import center_plot_window_on_main
 
 
@@ -30,3 +34,25 @@ def test_missing_or_destroyed_window_is_safe(error):
     fig.canvas.manager = SimpleNamespace(window=window)
     center_plot_window_on_main(fig, root)
     window.geometry.assert_not_called()
+
+
+@pytest.mark.parametrize("timing", [False, True])
+def test_show_interactive_plot_draws_shows_and_centers_in_order(monkeypatch, capsys, timing):
+    events = []
+    root = object()
+    monkeypatch.setattr(plotUtils, "TIME_PLOTTING", timing)
+    monkeypatch.setattr(plotUtils.plt, "show", lambda **kwargs: events.append(("show", kwargs)))
+    monkeypatch.setattr(plotUtils, "center_plot_window_on_main", lambda fig, main: events.append(("center", fig, main)))
+
+    def draw_example(ax, value, *, label):
+        events.append(("draw", ax.figure, value, label))
+
+    try:
+        plotUtils.show_interactive_plot(root, (5, 3), draw_example, 42, label="example")
+        fig = plotUtils.plt.gcf()
+        assert tuple(fig.get_size_inches()) == (5, 3)
+        # A nonblocking show keeps the main window responsive.
+        assert events == [("draw", fig, 42, "example"), ("show", {"block": False}), ("center", fig, root)]
+        assert ("Total plotting" in capsys.readouterr().out) is timing
+    finally:
+        plotUtils.plt.close("all")

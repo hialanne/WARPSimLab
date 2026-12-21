@@ -1,4 +1,4 @@
-from tests.architectural_helpers import make_simulation
+from tests.architectural_helpers import make_execution_case, make_simulation
 
 from types import SimpleNamespace
 
@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 
 from src.warpsimlab.gui.scenario import gui_scenarioPlots as mod
+from src.warpsimlab.sim.simulation import run_pipeline
 
 
 class DummyCanvas:
@@ -538,3 +539,33 @@ def test_render_panels_does_not_sync_axes_when_not_requested(monkeypatch):
     )
 
     assert calls["sync"] == 0
+
+
+@pytest.mark.parametrize("family,title", [
+    (mod.PLOT_FAMILY_INCOME, "Income"), (mod.PLOT_FAMILY_CASHFLOW, "Cash Flow"), (mod.PLOT_FAMILY_PORTFOLIO, "Portfolio"),
+])
+def test_real_panels_draw_only_on_their_own_axes(monkeypatch, family, title):
+    case = make_execution_case(annotate_plots=True, overlay_retirement_age=True, user_annotation_strings=[[{"text": "panel note"}]])
+    result = dict(p=run_pipeline(**case), sim_config=case["sim_config"], husband=case["husband"], wife=case["wife"])
+    panel = {"plot_family": family, "result_source": mod.RESULT_SOURCE_SCENARIO}
+    mod.plt.switch_backend("Agg")
+    monkeypatch.setattr(mod.plt, "show", lambda **kwargs: None)
+    manager = _make_manager()
+    manager.create_persistent_plots(None)
+    try:
+        panels = [(manager.income_ax, manager.income_fig, manager.portfolio_ax),
+                  (manager.portfolio_ax, manager.portfolio_fig, manager.income_ax)]
+        for ax, fig, other_ax in panels:
+            other_ax.clear()
+            # Make the other window current so that any implicit pyplot drawing lands there.
+            mod.plt.figure(other_ax.figure.number)
+            manager.draw_panel(ax, fig, panel, None, result, "scenario_view", True)
+            fig.canvas.draw()
+            assert ax.get_title().startswith(f"Scenario {title}")
+            assert ax.patches or ax.collections
+            assert "Retirement Year" in [text.get_text() for text in ax.get_legend().get_texts()]
+            assert "panel note" in [text.get_text() for text in ax.texts]
+            assert not other_ax.has_data()
+            assert not other_ax.texts and other_ax.get_title() == "" and other_ax.get_legend() is None
+    finally:
+        manager.close_plots()

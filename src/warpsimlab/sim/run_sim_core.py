@@ -26,7 +26,7 @@ from src.warpsimlab.utils.rmd import determine_rmd_start_age
 
 PROFILE_SIMULATION = False
 PROFILE_LINES = False
-TIME_SIMULATION = False
+TIME_SIMULATION = True
 
 NUMPY_TYPE_DETECTOR = False
 DEBUG_SIMULATION = False

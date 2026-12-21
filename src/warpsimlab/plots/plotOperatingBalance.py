@@ -1,13 +1,12 @@
 # plotOperatingBalance.py
 
 import numpy as np
-import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 from matplotlib.patches import Patch
-from src.warpsimlab.plots.plotUtils import center_plot_window_on_main
+from src.warpsimlab.plots.plotUtils import show_interactive_plot
 
 
-def _plot_retirement_age_overlay(husband, wife, years_to_simulate, sim_config, plot_func_container):
+def _plot_retirement_age_overlay(ax, husband, wife, years_to_simulate, sim_config, plot_func_container):
     if not (getattr(sim_config, "overlay_retirement_age", False) and husband is not None):
         return
 
@@ -18,7 +17,7 @@ def _plot_retirement_age_overlay(husband, wife, years_to_simulate, sim_config, p
 
     retirement_index = min(max(retirement_index, 0), years_to_simulate)
 
-    plt.axvline(
+    ax.axvline(
         x=retirement_index,
         color="black",
         linewidth=2,
@@ -49,7 +48,6 @@ def draw_operating_balance(
     Bars for cumulative operating balance (year 0 = 0, then accumulates),
     in the general style of plotYearlyIncome.
     """
-    plt.sca(ax)
 
     x = np.arange(years_to_simulate + 1)
 
@@ -62,7 +60,7 @@ def draw_operating_balance(
         step = 5
     else:
         step = 10
-    plt.xticks(np.arange(0, years_to_simulate + 1, step))
+    ax.set_xticks(np.arange(0, years_to_simulate + 1, step))
 
     operating_balance = np.array(operating_balance)
 
@@ -86,17 +84,17 @@ def draw_operating_balance(
             deficit = -ob
             colors.append("orange" if pv >= deficit else "red")
 
-    plt.bar(
+    ax.bar(
         x,
         operating_balance,
         color=colors
     )
 
     # Optional: a zero baseline helps interpret negatives
-    plt.axhline(0, color="black", linewidth=1)
+    ax.axhline(0, color="black", linewidth=1)
 
     # Retirement overlay (easy / already implemented)
-    _plot_retirement_age_overlay(husband, wife, years_to_simulate, sim_config, plot_operating_balance)
+    _plot_retirement_age_overlay(ax, husband, wife, years_to_simulate, sim_config, plot_operating_balance)
 
     if sim_config.always_use_expense_mode:
         spending_mode = "Expense Mode"
@@ -129,17 +127,17 @@ def draw_operating_balance(
         zorder=5
     )
 
-    plt.xlabel("Year")
-    plt.ylabel("Amount ($)")
+    ax.set_xlabel("Year")
+    ax.set_ylabel("Amount ($)")
 
     inflation = sim_config.market_period_selection["statistics"]["inflation"]["geometric_mean"]
     inflation += sim_config.inflation_delta * 100.0
 
     subtitle_text = f"Start Year: {sim_config.start_year} | Inflation: {inflation:.1f}%"
 
-    plt.gcf().text(0.5, -0.05, subtitle_text, ha="center", fontsize=10)
+    ax.figure.text(0.5, -0.05, subtitle_text, ha="center", fontsize=10)
 
-    plt.grid(True, axis="y", linestyle="--", alpha=0.7)
+    ax.grid(True, axis="y", linestyle="--", alpha=0.7)
 
     handles = [
         Patch(facecolor="skyblue", edgecolor="skyblue", label="Operating Balance (Positive)"),
@@ -160,22 +158,13 @@ def draw_operating_balance(
 
     ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{int(v):,}"))
 
-    plt.tight_layout()
+    ax.figure.tight_layout()
 
 
-def plot_operating_balance(years_to_simulate, net_profit, operating_balance, portfolio_value, husband, wife, sim_config, *, root=None):
-    fig, ax = plt.subplots(figsize=(12, 6))
+def plot_operating_balance(years_to_simulate, net_profit, operating_balance, portfolio_value,
+                           husband, wife, sim_config, *, root=None):
 
-    draw_operating_balance(
-        ax,
-        years_to_simulate,
-        net_profit,
-        operating_balance,
-        portfolio_value,   # NEW
-        husband,
-        wife,
-        sim_config
-    )
-    plt.show(block=False)
-
-    center_plot_window_on_main(fig, root)
+    show_interactive_plot(
+        root, (12, 6), draw_operating_balance,
+        years_to_simulate, net_profit, operating_balance, portfolio_value,
+        husband, wife, sim_config)
