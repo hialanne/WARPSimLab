@@ -62,6 +62,24 @@ def prepare_run_context(config):
     return run_context
 
 
+def install_market_path_generator(monkeypatch, generate):
+    """Supply controlled market paths through both production routes.
+
+    The core takes Monte Carlo paths from prepare_monte_carlo_paths and all other paths from generate_market_path.
+    Replacing only the generator would leave Monte Carlo tests running on ordinary random paths.
+    """
+    def prepare_paths(sim_config, num_sims, years_to_simulate, run_context):
+        if run_context.mc_rng is None:
+            return None
+        paths = []
+        for sim_index in range(num_sims):
+            paths.append(generate(sim_config, years_to_simulate, sim_index=sim_index, run_context=run_context))
+        return paths
+
+    monkeypatch.setattr(monteCarloEngine, "generate_market_path", generate)
+    monkeypatch.setattr(monteCarloEngine, "prepare_monte_carlo_paths", prepare_paths)
+
+
 def make_simulation(**overrides):
     """Real one-year configuration with no returns, taxes, fees or withdrawals.
 

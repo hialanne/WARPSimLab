@@ -26,7 +26,7 @@ from src.warpsimlab.utils.rmd import determine_rmd_start_age
 
 PROFILE_SIMULATION = False
 PROFILE_LINES = False
-TIME_SIMULATION = True
+TIME_SIMULATION = False
 
 NUMPY_TYPE_DETECTOR = False
 DEBUG_SIMULATION = False
@@ -349,6 +349,8 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
     )
 
     monteCarloEngine.prepare_market_path_sampling(sim_config, run_context=run_context)
+    market_paths = monteCarloEngine.prepare_monte_carlo_paths(
+        sim_config, effective_num_sims, years_to_simulate, run_context)
     
     if historical_window_mode_active:
         effective_num_sims = int(getattr(run_context, 'hist_num_windows', 0))
@@ -597,7 +599,11 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
         # Optional but recommended: reset per-simulation cached withdrawal base.
         path_context.ret_withdraw_base_dollars = None
         
-        market_path = monteCarloEngine.generate_market_path(sim_config, years_to_simulate, sim_index=s, run_context=run_context)
+        if market_paths is not None:
+            market_path = market_paths[s]
+        else:
+            market_path = monteCarloEngine.generate_market_path(
+                sim_config, years_to_simulate, sim_index=s, run_context=run_context)
 
         market_path, sequence_risk_meta = monteCarloEngine.apply_sequence_risk_overlay(
             market_path=market_path, sim_config=sim_config, years_to_simulate=years_to_simulate,

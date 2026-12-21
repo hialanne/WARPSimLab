@@ -11,6 +11,7 @@ import pytest
 from src.warpsimlab.sim.simulation import run_pipeline, run_simulation
 from tests.architectural_helpers import assert_tree_equal, public_input_tree, user_config_tree
 from tests.feature_tests.workflow_helpers import inputs_from_gui, make_gui
+from tests.plot_layout_helpers import text_layout_problems
 
 
 @pytest.fixture
@@ -250,6 +251,16 @@ EXECUTIVE_SUMMARY_PLOTS = {
 def test_reports_generate_every_expected_plot_without_warnings(report_home, monkeypatch, sim_type, annotate, expected_plots):
     # Report builders turn plot exceptions into warnings, so a successful result can still lack plots.
     import matplotlib.pyplot as plt
+    from matplotlib.figure import Figure
+    layout_problems, subtitles = {}, {}
+    real_savefig = Figure.savefig
+
+    def savefig(fig, path, **kwargs):
+        layout_problems[Path(path).name] = text_layout_problems(fig)
+        subtitles[Path(path).name] = [text.get_text() for text in fig.texts]
+        real_savefig(fig, path, **kwargs)
+
+    monkeypatch.setattr(Figure, "savefig", savefig)
     gui = make_gui(report_home, annotate_plots=annotate, overlay_retirement_age=True, overlay_household_expenses=True,
                    overlay_profit_loss=True, overlay_tax_impacts=True, overlay_fund_expense_impacts=True,
                    calculate_simulated_shortfall_rate=True, show_simulated_shortfall_rate=True)
@@ -261,16 +272,27 @@ def test_reports_generate_every_expected_plot_without_warnings(report_home, monk
         operating_balance_visuals=dict(include_cumulative_operating_balance=True))
     monkeypatch.setattr(plt, "figure", lambda *a, **kw: pytest.fail("Report plots must not create pyplot windows"))
 
-    result = run_simulation(**inputs_from_gui(gui, sim_type))
+    case = inputs_from_gui(gui, sim_type)
+    result = run_simulation(**case)
 
     assert result.success, result.errors
     assert result.warnings == []
+    assert layout_problems == {name: [] for name in expected_plots}
+    config = case["sim_config"]
+    inflation = config.market_period_selection["statistics"]["inflation"]["geometric_mean"]
+    for name in expected_plots:
+        expected_subtitle = []
+        if name.startswith(("income_", "cashflow_", "cumulative_")):
+            expected_subtitle = [f"Start Year: {config.start_year} | Inflation: {inflation:.1f}%"]
+        assert subtitles[name] == expected_subtitle, name
     path = Path(result.report_path)
     images = re.findall(r'<img[^>]+src=["\']([^"\']+)', path.read_text(encoding="utf-8"))
     assert sorted(Path(image).name for image in images) == sorted(expected_plots)
     for image in images:
         pixels = plt.imread(path.parent / image)[..., :3]
         assert pixels.std() > 0.01, f"{image} is blank"
+        # Fixed margins keep every image at its full figure size: 14 x 8 or 16 x 9 inches at 200 dpi.
+        assert pixels.shape[:2] in {(1600, 2800), (1800, 3200)}, f"{image} has an unexpected size"
 
 
 @pytest.mark.parametrize("sim_type,results_mode,title,annotated_sources", [
@@ -314,6 +336,10 @@ def test_interactive_workflows_draw_annotated_plots_on_their_own_figure(report_h
         fig.canvas.draw()
         assert ax.get_title().startswith(f"{title}  (")
         assert ax.has_data()
+        assert text_layout_problems(fig) == []
+        assert len(fig.texts) == int(sim_type != "portfolio_sim")
+        for text in fig.texts:
+            assert text.get_text().startswith(f"Start Year: {case['sim_config'].start_year} | Inflation: ")
         assert "Retirement Year" in [text.get_text() for text in ax.get_legend().get_texts()]
         if annotated_sources is not None:
             breakdown = run_pipeline(**case)["breakdown_by_class"]

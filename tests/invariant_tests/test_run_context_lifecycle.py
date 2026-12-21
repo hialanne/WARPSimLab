@@ -14,17 +14,20 @@ from tests.architectural_helpers import assert_tree_equal, make_execution_case
 
 
 @pytest.mark.parametrize("correlated", [False, True])
-def test_core_owns_one_advancing_rng_and_prepares_once(monkeypatch, correlated):
+@pytest.mark.parametrize("bulk_paths_available", [True, False])
+def test_core_owns_one_advancing_rng_and_prepares_once(monkeypatch, correlated, bulk_paths_available):
     case = make_execution_case(results_mode="risk_analysis", use_correlated_returns=correlated)
-    preparations, paths, normal_calls = [], [], []
+    preparations, bulk_preparations, paths, normal_calls = [], [], [], []
     counts = Counter()
     original_rng = np.random.default_rng
     original_generate = monteCarloEngine.generate_market_path
     original_prepare = monteCarloEngine.prepare_market_path_sampling
+    original_prepare_paths = monteCarloEngine.prepare_monte_carlo_paths
 
     class RecordingGenerator:
         def __init__(self, seed):
             self.generator = original_rng(seed)
+            self.bit_generator = self.generator.bit_generator
 
         def normal(self, *args, **kwargs):
             normal_calls.append((self, args, kwargs.copy()))
@@ -33,6 +36,12 @@ def test_core_owns_one_advancing_rng_and_prepares_once(monkeypatch, correlated):
     def prepare(config, run_context=None):
         preparations.append(run_context)
         return original_prepare(config, run_context=run_context)
+
+    def prepare_paths(config, num_sims, years_to_simulate, run_context):
+        bulk_preparations.append((run_context, run_context.mc_rng, num_sims))
+        if not bulk_paths_available:
+            return None
+        return original_prepare_paths(config, num_sims, years_to_simulate, run_context)
 
     def generate(config, years_to_simulate, sim_index=None, run_context=None):
         paths.append((run_context, run_context.mc_rng, sim_index))
@@ -49,6 +58,7 @@ def test_core_owns_one_advancing_rng_and_prepares_once(monkeypatch, correlated):
 
     monkeypatch.setattr(monteCarloEngine.np.random, "default_rng", RecordingGenerator)
     monkeypatch.setattr(monteCarloEngine, "prepare_market_path_sampling", prepare)
+    monkeypatch.setattr(monteCarloEngine, "prepare_monte_carlo_paths", prepare_paths)
     monkeypatch.setattr(monteCarloEngine, "generate_market_path", generate)
     count_preparation(monteCarloEngine, "build_covariance_matrix")
     count_preparation(taxEngine, "prepare_tax_run_context")
@@ -58,24 +68,33 @@ def test_core_owns_one_advancing_rng_and_prepares_once(monkeypatch, correlated):
     assert first_run is not second_run
     assert preparations == [first_run, second_run]
     path_count = case["sim_config"].num_sims
-    assert len(paths) == 2 * path_count
-    for index, run in enumerate((first_run, second_run)):
-        selected = paths[index * path_count:(index + 1) * path_count]
-        assert all(context is run and rng is run.mc_rng for context, rng, _ in selected)
-        assert [path_index for _, _, path_index in selected] == list(range(path_count))
+    years = case["sim_config"].years_to_simulate
+    assert bulk_preparations == [(first_run, first_run.mc_rng, path_count), (second_run, second_run.mc_rng, path_count)]
+    assert first_run.mc_rng is not second_run.mc_rng
+    if bulk_paths_available:
+        assert paths == []
+        # One vectorized equities/bonds/cash draw per run; real estate is not sampled.
+        draws_per_run, draw_shape = 1, (path_count, years, 3)
+    else:
+        assert len(paths) == 2 * path_count
+        for index, run in enumerate((first_run, second_run)):
+            selected = paths[index * path_count:(index + 1) * path_count]
+            assert all(context is run and rng is run.mc_rng for context, rng, _ in selected)
+            assert [path_index for _, _, path_index in selected] == list(range(path_count))
+        # One vectorized equities/bonds/cash draw per path; real estate is not sampled.
+        draws_per_run, draw_shape = path_count, (years, 3)
     assert counts["prepare_tax_run_context"] == 2
     assert counts["prepare_medicare_run_context"] == 2
     assert counts["build_covariance_matrix"] == 2 * correlated
-    years = case["sim_config"].years_to_simulate
-    # One vectorized equities/bonds/cash draw per path; real estate is not sampled.
-    assert len(normal_calls) == 2 * path_count
+    expected_generators = [first_run.mc_rng] * draws_per_run + [second_run.mc_rng] * draws_per_run
+    assert [generator for generator, _, _ in normal_calls] == expected_generators
     if correlated:
-        assert all(args == () and kwargs == {"size": (years, 3)} for _, args, kwargs in normal_calls)
+        assert all(args == () and kwargs == {"size": draw_shape} for _, args, kwargs in normal_calls)
     else:
         for _, args, kwargs in normal_calls:
             assert args == ()
             assert kwargs.keys() == {"loc", "scale", "size"}
-            assert kwargs["size"] == (years, 3)
+            assert kwargs["size"] == draw_shape
             # Execution-case arithmetic means and sample deviations, as decimal fractions.
             np.testing.assert_array_equal(kwargs["loc"], [0.07, 0.03, 0.01])
             np.testing.assert_array_equal(kwargs["scale"], [0.14, 0.04, 0.005])

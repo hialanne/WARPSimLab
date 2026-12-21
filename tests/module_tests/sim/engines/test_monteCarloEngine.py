@@ -176,3 +176,69 @@ def test_build_covariance_matrix_returns_expected_matrix():
     assert cov.shape == (3, 3)
     np.testing.assert_allclose(cov, expected, rtol=1e-12, atol=1e-15)
     np.testing.assert_allclose(cov, cov.T, rtol=1e-15, atol=1e-18)
+
+
+def _prepared_context(sim_config):
+    return monteCarloEngine.prepare_market_path_sampling(sim_config, run_context=RunContext())
+
+
+@pytest.mark.parametrize("correlated", [True, False])
+@pytest.mark.parametrize("deviations", [(15.0, 7.0, 1.0), (15.0, 7.0, 0.0), (15.0, 0.0, 1.0), (0.0, 0.0, 0.0)])
+def test_bulk_paths_match_sequential_paths_and_generator_state(correlated, deviations):
+    selection = make_market_period_selection(**GEOMETRIC_MEANS, arithmetic_means=ARITHMETIC_MEANS, correlation_matrix=CORRELATIONS,
+                                             standard_deviations=dict(zip(("equities", "bonds", "cash"), deviations)))
+    sim_config = make_config(use_correlated_returns=correlated, market_period_selection=selection)
+    bulk_context, sequential_context = _prepared_context(sim_config), _prepared_context(sim_config)
+
+    paths = monteCarloEngine.prepare_monte_carlo_paths(sim_config, 40, 30, bulk_context)
+
+    assert len(paths) == 40
+    for path in paths:
+        expected = monteCarloEngine.generate_market_path(sim_config, 30, run_context=sequential_context)
+        assert path.keys() == expected.keys()
+        for key in expected:
+            np.testing.assert_array_equal(path[key], expected[key], strict=True)
+            assert path[key][0] == 0.0
+        np.testing.assert_array_equal(path["re"], np.zeros(31))
+    assert bulk_context.mc_rng.bit_generator.state == sequential_context.mc_rng.bit_generator.state
+    # The core modifies one path at a time, so paths and assets must not share memory.
+    assert not np.shares_memory(paths[0]["eq"], paths[1]["eq"])
+    assert not np.shares_memory(paths[0]["eq"], paths[0]["bd"])
+
+
+@pytest.mark.parametrize("correlated", [True, False])
+@pytest.mark.parametrize("path_count", [100, 250])
+def test_smaller_bulk_runs_are_prefixes_of_a_500_path_run(correlated, path_count):
+    # Comparison and depletion runs rely on sharing their first paths with the full simulation.
+    sim_config = make_config(use_correlated_returns=correlated)
+    full = monteCarloEngine.prepare_monte_carlo_paths(sim_config, 500, 30, _prepared_context(sim_config))
+    smaller = monteCarloEngine.prepare_monte_carlo_paths(sim_config, path_count, 30, _prepared_context(sim_config))
+    assert len(full) == 500 and len(smaller) == path_count
+    for path, expected in zip(smaller, full):
+        for key in expected:
+            np.testing.assert_array_equal(path[key], expected[key], strict=True)
+
+
+@pytest.mark.parametrize("correlated", [True, False])
+def test_bulk_paths_decline_total_loss_and_restore_generator_for_sequential_resampling(correlated):
+    selection = make_market_period_selection(equities=5.0, standard_deviations=dict(equities=60.0, bonds=1.0, cash=1.0))
+    sim_config = make_config(use_correlated_returns=correlated, market_period_selection=selection)
+    context, reference = _prepared_context(sim_config), _prepared_context(sim_config)
+    # These seeded draws include returns below -100%, so bulk sampling alone cannot be valid.
+    normals = np.random.default_rng(monteCarloEngine.MONTE_CARLO_SEED).normal(size=(40, 30, 3))
+    assert np.any(0.05 + 0.60 * normals[..., 0] < -1.0)
+
+    assert monteCarloEngine.prepare_monte_carlo_paths(sim_config, 40, 30, context) is None
+
+    assert context.mc_rng.bit_generator.state == reference.mc_rng.bit_generator.state
+    for _ in range(40):
+        path = monteCarloEngine.generate_market_path(sim_config, 30, run_context=context)
+        expected = monteCarloEngine.generate_market_path(sim_config, 30, run_context=reference)
+        assert np.all(path["eq"] >= -1.0)
+        for key in expected:
+            np.testing.assert_array_equal(path[key], expected[key], strict=True)
+
+
+def test_bulk_paths_are_not_prepared_without_a_monte_carlo_generator():
+    sim_config = make_config(results_mode="fill")
+    assert monteCarloEngine.prepare_monte_carlo_paths(sim_config, 1, 5, _prepared_context(sim_config)) is None

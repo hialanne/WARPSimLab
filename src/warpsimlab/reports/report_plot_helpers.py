@@ -52,49 +52,26 @@ def save_portfolio_projection_report_plot(
         )
 
     try:
-        draw_portfolio_projection(
-            ax,
-            years_list,
-            portfolio_plot_data,
-            sim_config=sim_config,
-            annotate_plots=getattr(
-                sim_config,
-                "annotate_plots",
-                False,
-            ),
-            sim_rebalance_string=getattr(
-                sim_config,
-                "sim_rebalance",
-                "",
-            ),
-            husband=husband,
-            wife=wife,
-            x_min=x_min,
-            x_max=x_max,
-            y_min=y_min,
-            y_max=y_max,
-        )
+        draw_portfolio_projection(ax, years_list, portfolio_plot_data, sim_config=sim_config,
+                                  annotate_plots=getattr(sim_config, "annotate_plots", False),
+                                  sim_rebalance_string=getattr(sim_config, "sim_rebalance", ""),
+                                  husband=husband, wife=wife, x_min=x_min, x_max=x_max,
+                                  y_min=y_min, y_max=y_max)
 
-        fig.savefig(image_path, dpi=200, bbox_inches="tight",
+        fig.subplots_adjust(left=0.12, right=0.98, bottom=0.09, top=0.94)
+
+        fig.savefig(image_path, dpi=200,
                     pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})
-        
+                    
         return image_path
 
     finally:
         fig.clear()
 
 
-def save_historical_window_highlight_report_plot(
-    output_folder,
-    filename,
-    years_list,
-    total_assets,
-    start_years,
-    best_indices,
-    worst_indices,
-    *,
-    inflation_mode="real",
-):
+def save_historical_window_highlight_report_plot(output_folder, filename, years_list, total_assets,
+                                                 start_years, best_indices, worst_indices, *,
+                                                 inflation_mode="real"):
     """
     Save a Historical Window insight plot.
 
@@ -130,14 +107,8 @@ def save_historical_window_highlight_report_plot(
     try:
         # Draw all historical paths as context.
         for index in range(num_paths):
-            ax.plot(
-                x,
-                total_assets[index, :num_years],
-                color="gray",
-                linewidth=0.9,
-                alpha=0.45,
-                zorder=1,
-            )
+            ax.plot(x, total_assets[index, :num_years], color="gray",
+                    linewidth=0.9, alpha=0.45, zorder=1)
 
         def draw_highlight(indices, color, label):
             for position, index in enumerate(indices):
@@ -146,49 +117,24 @@ def save_historical_window_highlight_report_plot(
 
                 y = total_assets[index, :num_years]
 
-                ax.plot(
-                    x,
-                    y,
-                    color=color,
-                    linewidth=1.8,
-                    alpha=0.95,
-                    zorder=3,
-                    label=label if position == 0 else None,
-                )
+                line_label = None
+                if position == 0:
+                    line_label = label
+
+                ax.plot(x, y, color=color, linewidth=1.8, alpha=0.95,
+                        zorder=3, label=line_label)
 
                 try:
                     label_year = int(start_years[index])
                 except (IndexError, TypeError, ValueError):
                     label_year = index
 
-                '''
-                ax.text(
-                    x[-1] + 0.35,
-                    y[-1],
-                    str(label_year),
-                    color=color,
-                    fontsize=9,
-                    fontweight="bold",
-                    va="center",
-                    ha="left",
-                    zorder=4,
-                )
-                '''
                 label_offset = (position - (len(indices) - 1) / 2.0) * 0.035
                 y_range = ax.get_ylim()[1] - ax.get_ylim()[0]
                 label_y = y[-1] + (label_offset * y_range)
 
-                ax.text(
-                    x[-1] + 0.35,
-                    label_y,
-                    str(label_year),
-                    color=color,
-                    fontsize=9,
-                    fontweight="bold",
-                    va="center",
-                    ha="left",
-                    zorder=4,
-                )
+                ax.text(x[-1] + 0.35, label_y, str(label_year), color=color,
+                        fontsize=9, fontweight="bold", va="center", ha="left", zorder=4)
 
         draw_highlight(
             best_indices,
@@ -219,8 +165,9 @@ def save_historical_window_highlight_report_plot(
 
         # Leave room for right-side start-year labels.
         ax.set_xlim(x[0], x[-1] + 3)
+        fig.subplots_adjust(left=0.14, right=0.95, bottom=0.14, top=0.91)
 
-        fig.savefig(image_path, dpi=200, bbox_inches="tight",
+        fig.savefig(image_path, dpi=200, 
                     pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})
         return image_path
 
@@ -255,20 +202,10 @@ def save_income_projection_report_plot(
     ax = fig.subplots()
 
     try:
-        draw_yearly_income(
-            ax,
-            years_to_simulate,
-            net_profit,
-            net_income,
-            breakdown,
-            taxes,
-            expenses,
-            husband,
-            wife,
-            sim_config,
-        )
+        draw_yearly_income(ax, years_to_simulate, net_profit, net_income, breakdown,
+                           taxes, expenses, husband, wife, sim_config)
 
-        fig.savefig(image_path, dpi=200, bbox_inches="tight",
+        fig.savefig(image_path, dpi=200,
                     pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})
         return image_path
 
@@ -276,16 +213,10 @@ def save_income_projection_report_plot(
         fig.clear()
 
 
-def save_cumulative_operating_balance_report_plot(
-    output_folder,
-    filename,
-    years_to_simulate,
-    net_profit,
-    portfolio_plot_data,
-    husband,
-    wife,
-    sim_config,
-):
+def save_cumulative_operating_balance_report_plot(output_folder, filename, years_to_simulate,
+                                                  net_profit, portfolio_plot_data, husband, wife,
+                                                  sim_config):
+
     """
     Save a cumulative operating balance plot for report use.
 
@@ -315,19 +246,12 @@ def save_cumulative_operating_balance_report_plot(
     ax = fig.subplots()
 
     try:
-        draw_operating_balance(
-            ax,
-            years_to_simulate,
-            net_profit,
-            operating_balance,
-            portfolio_value,
-            husband,
-            wife,
-            sim_config,
-        )
+        draw_operating_balance(ax, years_to_simulate, net_profit, operating_balance,
+                               portfolio_value, husband, wife, sim_config)
 
-        fig.savefig(image_path, dpi=200, bbox_inches="tight",
+        fig.savefig(image_path, dpi=200,
                     pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})
+
         return image_path
 
     finally:
@@ -386,6 +310,8 @@ def _series_has_values(values):
 
 
 def _polish_tax_report_axis(ax):
+    ax.figure.subplots_adjust(left=0.14, right=0.98, bottom=0.10, top=0.96)
+
     ax.title.set_fontsize(16)
     ax.xaxis.label.set_fontsize(13)
     ax.yaxis.label.set_fontsize(13)
@@ -433,8 +359,13 @@ def save_tax_by_year_report_plot(
         )
 
         _polish_tax_report_axis(ax)
-        fig.tight_layout()
-        fig.savefig(image_path, dpi=200, bbox_inches="tight",
+        
+        # Disabled for performance. Check for clipped labels, titles,
+        # legends and annotations on Windows, macOS and Linux before release.
+        # Restore if automatic margin adjustment is needed.
+        # fig.tight_layout()
+
+        fig.savefig(image_path, dpi=200, 
                     pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})
         return image_path
 
@@ -472,8 +403,13 @@ def save_effective_tax_rate_report_plot(
         )
 
         _polish_tax_report_axis(ax)
-        fig.tight_layout()
-        fig.savefig(image_path, dpi=200, bbox_inches="tight",
+
+        # Disabled for performance. Check for clipped labels, titles,
+        # legends and annotations on Windows, macOS and Linux before release.
+        # Restore if automatic margin adjustment is needed.
+        # fig.tight_layout()
+
+        fig.savefig(image_path, dpi=200,
                     pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})
         return image_path
 
@@ -535,8 +471,13 @@ def save_taxable_income_source_report_plot(
         )
 
         _polish_tax_report_axis(ax)
-        fig.tight_layout()
-        fig.savefig(image_path, dpi=200, bbox_inches="tight",
+        
+        # Disabled for performance. Check for clipped labels, titles,
+        # legends and annotations on Windows, macOS and Linux before release.
+        # Restore if automatic margin adjustment is needed.
+        # fig.tight_layout()
+
+        fig.savefig(image_path, dpi=200, 
                     pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})
         return image_path
 

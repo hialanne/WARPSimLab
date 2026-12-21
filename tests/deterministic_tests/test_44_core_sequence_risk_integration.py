@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from tests.architectural_helpers import make_person as build_person, make_portfolio, make_simulation
+from tests.architectural_helpers import install_market_path_generator, make_person as build_person, make_portfolio, make_simulation
 
 from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.sim.engines import monteCarloEngine
@@ -78,11 +78,7 @@ def install_market_path(
             for key, values in path.items()
         }
 
-    monkeypatch.setattr(
-        monteCarloEngine,
-        "generate_market_path",
-        fake_generate_market_path,
-    )
+    install_market_path_generator(monkeypatch, fake_generate_market_path)
 
 
 def run_core(

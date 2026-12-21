@@ -379,10 +379,9 @@ class ScenarioPlotManager:
             income_keys = ["work", "pension", "annuity", "ss", "special_income"]
             income_total = sum(breakdown[key] for key in income_keys)
 
-            draw_yearly_income(
-                ax, flow_years, p["net_profit"][:flow_end], income_total, breakdown,
-                p["taxes"][:flow_end], p["expense_amt"][:flow_end], husband, wife, sim_config
-            )
+            draw_yearly_income(ax, flow_years, p["net_profit"][:flow_end], income_total,
+                               breakdown, p["taxes"][:flow_end], p["expense_amt"][:flow_end],
+                               husband, wife, sim_config, show_subtitle=False)
 
         elif panel["plot_family"] == PLOT_FAMILY_CASHFLOW:
             breakdown = {
@@ -398,10 +397,9 @@ class ScenarioPlotManager:
             ]
             cashflow_total = sum(breakdown[key] for key in cashflow_keys)
 
-            draw_yearly_income(
-                ax, flow_years, p["net_profit"][:flow_end], cashflow_total, breakdown,
-                p["taxes"][:flow_end], p["expense_amt"][:flow_end], husband, wife, sim_config
-            )
+            draw_yearly_income(ax, flow_years, p["net_profit"][:flow_end], cashflow_total,
+                               breakdown, p["taxes"][:flow_end], p["expense_amt"][:flow_end],
+                               husband, wife, sim_config, show_subtitle=False)
 
         elif panel["plot_family"] == PLOT_FAMILY_PORTFOLIO:
             draw_portfolio_projection(ax, p["years_list"], p["portfolio_plot_data"], sim_config=sim_config,
@@ -413,6 +411,9 @@ class ScenarioPlotManager:
             ax.set_title(f"{role} {current_title}")
         else:
             ax.set_title(role)
+
+        # Accommodate the smaller, resizable Scenario Explorer panels.
+        fig.tight_layout()
 
         self.apply_panel_window_title(fig, panel, mode)
         fig.canvas.draw_idle()

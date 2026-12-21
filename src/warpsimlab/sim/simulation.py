@@ -18,7 +18,7 @@ from src.warpsimlab.utils.constants import (
 from .run_sim_risk_reports import (run_sim_historical_window_risk_report,run_sim_monte_carlo_risk_report,)
 from .validation import validate_simulation_inputs
 
-TIME_TOTAL_SIMULATION = True
+TIME_TOTAL_SIMULATION = False
 PROFILE_PIPELINE = False
 
 
@@ -276,8 +276,9 @@ def _run_depletion_core(husband_portfolio, wife_portfolio, husband, wife, expens
 
 
 def run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, *,
-    force_num_sims=None, return_run_context=False, depletion_num_sims=MONTE_CARLO_DEPLETION_RUNS,
-    balances_only=False):
+                 force_num_sims=None, return_run_context=False,
+                 depletion_num_sims=MONTE_CARLO_DEPLETION_RUNS,
+                 balances_only=False, build_plot_data=True):
     """
     Returns a dict with:
       - years, years_list
@@ -357,29 +358,32 @@ def run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim
         net_income, net_profit, breakdown, taxes, expense_amt = _extract_income_single_run(core)
         summary_results = _extract_summary_single_run(core, simulated_shortfall_rate=simulated_shortfall_rate)
 
-    portfolio_plot_data = _build_portfolio_plot_data(core, sim_config)
-    portfolio_plot_data.simulated_shortfall_rate = simulated_shortfall_rate
+    portfolio_plot_data = None
 
-    # Attach overlay lines (same toggles as existing portfolio runner)
-    if getattr(sim_config, "overlay_tax_impacts", False):
-        sim_config = replace(sim_config, calculate_income_taxes=False)
-        portfolio_plot_data.median_without_taxes = _run_overlay_total_assets_line(
-            husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config
-        )
-        sim_config = original_config
+    if build_plot_data:
+        portfolio_plot_data = _build_portfolio_plot_data(core, sim_config)
+        portfolio_plot_data.simulated_shortfall_rate = simulated_shortfall_rate
 
-    if getattr(sim_config, "overlay_fund_expense_impacts", False):
-        sim_config = replace(sim_config, use_fund_expenses=False)
-        portfolio_plot_data.median_without_fund_expenses = _run_overlay_total_assets_line(
-            husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config
-        )
-        sim_config = original_config
+        # Attach overlay lines (same toggles as existing portfolio runner)
+        if getattr(sim_config, "overlay_tax_impacts", False):
+            sim_config = replace(sim_config, calculate_income_taxes=False)
+            portfolio_plot_data.median_without_taxes = _run_overlay_total_assets_line(
+                husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config
+            )
+            sim_config = original_config
 
-    if getattr(sim_config, "overlay_tax_impacts", False) and getattr(sim_config, "overlay_fund_expense_impacts", False):
-        sim_config = replace(sim_config, calculate_income_taxes=False, use_fund_expenses=False)
-        portfolio_plot_data.median_without_taxes_or_fund_expenses = _run_overlay_total_assets_line(
-            husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config
-        )
+        if getattr(sim_config, "overlay_fund_expense_impacts", False):
+            sim_config = replace(sim_config, use_fund_expenses=False)
+            portfolio_plot_data.median_without_fund_expenses = _run_overlay_total_assets_line(
+                husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config
+            )
+            sim_config = original_config
+
+        if getattr(sim_config, "overlay_tax_impacts", False) and getattr(sim_config, "overlay_fund_expense_impacts", False):
+            sim_config = replace(sim_config, calculate_income_taxes=False, use_fund_expenses=False)
+            portfolio_plot_data.median_without_taxes_or_fund_expenses = _run_overlay_total_assets_line(
+                husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config
+            )
 
     pipeline_result = {
         "years": years,

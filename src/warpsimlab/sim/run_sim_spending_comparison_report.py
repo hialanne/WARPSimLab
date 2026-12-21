@@ -129,7 +129,7 @@ def run_sim_spending_comparison_report(
             scenario_expense_multiplier=float(spending_percentage) / 100.0)
 
         deterministic_result = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses,
-            deterministic_config, force_num_sims=1)
+            deterministic_config, force_num_sims=1, build_plot_data=False)
 
         if effective_years is None:
             effective_years = deterministic_result["years"]
@@ -138,7 +138,7 @@ def run_sim_spending_comparison_report(
         mc_config = build_comparison_mc_config(deterministic_config, is_current)
 
         mc_result = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses,
-            mc_config, depletion_num_sims=mc_config.num_sims, balances_only=True)
+            mc_config, depletion_num_sims=mc_config.num_sims, balances_only=True, build_plot_data=False)
 
         cases.append(_build_case_result(spending_percentage, deterministic_result, mc_result))
 

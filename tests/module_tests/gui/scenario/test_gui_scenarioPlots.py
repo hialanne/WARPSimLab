@@ -7,6 +7,7 @@ import pytest
 
 from src.warpsimlab.gui.scenario import gui_scenarioPlots as mod
 from src.warpsimlab.sim.simulation import run_pipeline
+from tests.plot_layout_helpers import text_layout_problems
 
 
 class DummyCanvas:
@@ -25,6 +26,12 @@ class DummyCanvas:
 class DummyFigure:
     def __init__(self):
         self.canvas = DummyCanvas()
+        self.tight_layout_count = 0
+
+    def tight_layout(self):
+        # The layout must be complete before the window is titled and redrawn.
+        assert self.canvas.window_title is None and self.canvas.draw_idle_count == 0
+        self.tight_layout_count += 1
 
 
 class DummyAxis:
@@ -290,7 +297,7 @@ def test_draw_panel_income_calls_income_plot(monkeypatch):
     received = {}
 
     def fake_draw_yearly_income(
-        ax_arg, years, net_profit, income_total, breakdown, taxes, expense_amt, husband, wife, sim_config
+        ax_arg, years, net_profit, income_total, breakdown, taxes, expense_amt, husband, wife, sim_config, *, show_subtitle
     ):
         received["ax"] = ax_arg
         received["years"] = years
@@ -302,6 +309,7 @@ def test_draw_panel_income_calls_income_plot(monkeypatch):
         received["husband"] = husband
         received["wife"] = wife
         received["sim_config"] = sim_config
+        received["show_subtitle"] = show_subtitle
 
     monkeypatch.setattr(mod, "draw_yearly_income", fake_draw_yearly_income)
 
@@ -327,6 +335,8 @@ def test_draw_panel_income_calls_income_plot(monkeypatch):
     assert ax.get_title() == "Changed Income"
     assert fig.canvas.window_title == "Changed Income"
     assert fig.canvas.draw_idle_count == 1
+    assert fig.tight_layout_count == 1
+    assert received["show_subtitle"] is False
 
 
 def test_draw_panel_cashflow_calls_income_plot(monkeypatch):
@@ -338,7 +348,7 @@ def test_draw_panel_cashflow_calls_income_plot(monkeypatch):
     received = {}
 
     def fake_draw_yearly_income(
-        ax_arg, years, net_profit, cashflow_total, breakdown, taxes, expense_amt, husband, wife, sim_config
+        ax_arg, years, net_profit, cashflow_total, breakdown, taxes, expense_amt, husband, wife, sim_config, *, show_subtitle
     ):
         received["ax"] = ax_arg
         received["years"] = years
@@ -346,6 +356,7 @@ def test_draw_panel_cashflow_calls_income_plot(monkeypatch):
         received["cashflow_total"] = cashflow_total
         received["breakdown"] = breakdown
         received["sim_config"] = sim_config
+        received["show_subtitle"] = show_subtitle
 
     monkeypatch.setattr(mod, "draw_yearly_income", fake_draw_yearly_income)
 
@@ -365,6 +376,8 @@ def test_draw_panel_cashflow_calls_income_plot(monkeypatch):
     assert ax.get_title() == "Changed Cash Flow"
     assert fig.canvas.window_title == "Changed Cash Flow"
     assert fig.canvas.draw_idle_count == 1
+    assert fig.tight_layout_count == 1
+    assert received["show_subtitle"] is False
 
 
 def test_draw_panel_does_not_modify_original_breakdown(monkeypatch):
@@ -417,6 +430,7 @@ def test_draw_panel_portfolio_calls_portfolio_plot(monkeypatch):
     assert ax.get_title() == "Original Portfolio Projection"
     assert fig.canvas.window_title == "Original Portfolio"
     assert fig.canvas.draw_idle_count == 1
+    assert fig.tight_layout_count == 1
 
 
 def test_draw_panel_uses_baseline_or_scenario_result_explicitly(monkeypatch):
@@ -567,5 +581,34 @@ def test_real_panels_draw_only_on_their_own_axes(monkeypatch, family, title):
             assert "panel note" in [text.get_text() for text in ax.texts]
             assert not other_ax.has_data()
             assert not other_ax.texts and other_ax.get_title() == "" and other_ax.get_legend() is None
+    finally:
+        manager.close_plots()
+
+
+@pytest.mark.parametrize("figsize", [(6, 2.6), (8, 3), (9, 4.5), (12, 6)])
+def test_real_panels_stay_readable_across_redraws_and_plot_family_changes(monkeypatch, figsize):
+    # Panels reuse their figures, so leftovers from earlier redraws would accumulate.
+    results = []
+    for inflation_delta in (0.0, 0.01):
+        case = make_execution_case(annotate_plots=True, overlay_retirement_age=True, inflation_delta=inflation_delta)
+        results.append(dict(p=run_pipeline(**case), sim_config=case["sim_config"], husband=case["husband"], wife=case["wife"]))
+    mod.plt.switch_backend("Agg")
+    monkeypatch.setattr(mod.plt, "show", lambda **kwargs: None)
+    manager = _make_manager()
+    manager.create_persistent_plots(None)
+    ax, fig = manager.income_ax, manager.income_fig
+    fig.set_size_inches(figsize)
+    families = [mod.PLOT_FAMILY_INCOME, mod.PLOT_FAMILY_INCOME, mod.PLOT_FAMILY_CASHFLOW, mod.PLOT_FAMILY_PORTFOLIO, mod.PLOT_FAMILY_INCOME]
+    positions = []
+    try:
+        for index, family in enumerate(families):
+            panel = {"plot_family": family, "result_source": mod.RESULT_SOURCE_SCENARIO}
+            manager.draw_panel(ax, fig, panel, None, results[index % 2], "scenario_view", True)
+            assert fig.axes == [ax]
+            assert fig.texts == []
+            assert text_layout_problems(fig) == [], f"redraw {index} ({family})"
+            positions.append(ax.get_position().bounds)
+        # The same income panel is laid out identically at first and after every other plot family.
+        assert positions[-1] == pytest.approx(positions[0], abs=1e-6)
     finally:
         manager.close_plots()

@@ -4,7 +4,8 @@ import copy
 
 import pytest
 
-from src.warpsimlab.sim import simulation
+from src.warpsimlab.sim import run_sim_core, run_sim_retirement_ss_comparison_report, simulation
+from src.warpsimlab.sim.engines import taxEngine
 from tests.architectural_helpers import assert_tree_equal, public_input_tree, user_config_tree
 from tests.invariant_helpers import accounting_case
 
@@ -83,3 +84,32 @@ def test_changing_market_mode_and_horizon_on_reused_inputs_matches_fresh_cases(e
         for output, saved in previous:
             assert_tree_equal(output, saved, "earlier result after mode change")
         previous.append((actual["core"], copy.deepcopy(actual["core"])))
+
+
+def test_development_diagnostics_are_disabled():
+    # Profiling and timing slow every simulation and print to the console, so they must not be left on.
+    flags = {run_sim_core: ("PROFILE_SIMULATION", "PROFILE_LINES", "TIME_SIMULATION", "NUMPY_TYPE_DETECTOR", "DEBUG_SIMULATION"),
+             simulation: ("TIME_TOTAL_SIMULATION", "PROFILE_PIPELINE"),
+             run_sim_retirement_ss_comparison_report: ("PROFILE_RETIREMENT_SS_REPORT",)}
+    enabled = []
+    for module, names in flags.items():
+        for name in names:
+            if getattr(module, name):
+                enabled.append(name)
+    assert enabled == []
+
+
+@pytest.mark.parametrize("market", ["fixed", "monte_carlo", "historical"])
+def test_failed_core_execution_does_not_affect_the_next_simulation(monkeypatch, capsys, market):
+    case = accounting_case(market=market)
+    expected = simulation.run_pipeline(**case)["core"]
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("injected failure inside the simulation loop")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(taxEngine, "prepare_tax_year_cache", fail)
+        with pytest.raises(RuntimeError, match="inside the simulation loop"):
+            simulation.run_pipeline(**case)
+    assert_tree_equal(simulation.run_pipeline(**case)["core"], expected, "results after a failed run")
+    assert capsys.readouterr().out == ""

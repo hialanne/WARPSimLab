@@ -26,18 +26,8 @@ COLOR_PRE_TAX = "lightgreen"
 COLOR_POST_TAX = "lightcoral"
 
 
-def draw_yearly_income(
-        ax,
-        years_to_simulate,
-        net_profit,
-        net_income,
-        breakdown,
-        taxes,
-        expenses,
-        husband,
-        wife,
-        sim_config
-    ):
+def draw_yearly_income(ax, years_to_simulate, net_profit, net_income, breakdown,
+                       taxes, expenses, husband, wife, sim_config, *, show_subtitle=True):
     """Draw the yearly income or cash flow chart into the supplied Matplotlib axes."""
 
     x = np.arange(years_to_simulate + 1)
@@ -216,16 +206,19 @@ def draw_yearly_income(
     ax.set_ylabel("Amount ($)")
 
 
-    # Optional subtitle with extra info
-    if sim_config.results_mode == "risk_analysis" and sim_config.risk_analysis_mode == "historical_windows":
-        inflation_text = "Historical annual rates"
-    else:
-        inflation = sim_config.market_period_selection["statistics"]["inflation"]["geometric_mean"]
-        inflation += sim_config.inflation_delta * 100.0
-        inflation_text = f"{inflation:.1f}%"
+    # Scenario Explorer supplies its own layout without a subtitle.
+    if show_subtitle:
+        if sim_config.results_mode == "risk_analysis" and sim_config.risk_analysis_mode == "historical_windows":
+            inflation_text = "Historical annual rates"
+        else:
+            inflation = sim_config.market_period_selection["statistics"]["inflation"]["geometric_mean"]
+            inflation += sim_config.inflation_delta * 100.0
+            inflation_text = f"{inflation:.1f}%"
 
-    subtitle_text = f"Start Year: {sim_config.start_year} | Inflation: {inflation_text}"
-    ax.figure.text(0.5, -0.05, subtitle_text, ha='center', fontsize=10)
+        subtitle_text = f"Start Year: {sim_config.start_year} | Inflation: {inflation_text}"
+        ax.figure.text(0.5, 0.02, subtitle_text, ha="center", fontsize=10)
+
+    ax.figure.subplots_adjust(left=0.12, right=0.98, bottom=0.15, top=0.93)
 
     ax.grid(True, axis="y", linestyle="--", alpha=0.7)
 
@@ -238,7 +231,10 @@ def draw_yearly_income(
 
     ax.legend(handles=handles, labels=labels, loc="upper left")
 
-    ax.figure.tight_layout()
+    # Disabled for performance. Check for clipped labels, titles,
+    # legends and annotations on Windows, macOS and Linux before release.
+    # Restore if automatic margin adjustment is needed.
+    # ax.figure.tight_layout()
 
     _draw_user_annotations_lower_left(ax, sim_config)
     _draw_scenario_annotations_lower_right(ax, sim_config)

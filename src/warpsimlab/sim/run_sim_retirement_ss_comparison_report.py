@@ -292,7 +292,7 @@ def run_sim_retirement_ss_comparison_report(
                 retirement_shift, ss_shift)
 
             deterministic_result = run_pipeline(husband_portfolio, wife_portfolio, case_husband, case_wife,
-                expenses, deterministic_config, force_num_sims=1)
+                expenses, deterministic_config, force_num_sims=1, build_plot_data=False)
 
             is_current = retirement_shift == 0 and ss_shift == 0
 
@@ -302,7 +302,7 @@ def run_sim_retirement_ss_comparison_report(
             mc_config = build_comparison_mc_config(deterministic_config, is_current)
 
             mc_result = run_pipeline(husband_portfolio, wife_portfolio, case_husband, case_wife,
-                expenses, mc_config, depletion_num_sims=mc_config.num_sims, balances_only=True)
+                expenses, mc_config, depletion_num_sims=mc_config.num_sims, balances_only=True, build_plot_data=False)
 
             cases.append(_build_case_result(deterministic_result, mc_result["depletion_statistics"],
                 case_husband, case_wife, second_person_enabled, retirement_age, ss_age,
@@ -315,6 +315,7 @@ def run_sim_retirement_ss_comparison_report(
         stats.strip_dirs()
         stats.sort_stats("cumulative")
         stats.print_stats(40)
+        stats.print_stats("monteCarloEngine")
 
     generated_timestamp = datetime.now()
     visible_report_id = generated_timestamp.strftime("%Y-%m-%d %H:%M:%S")

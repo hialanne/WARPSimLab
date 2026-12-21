@@ -11,6 +11,7 @@ import pytest
 
 from src.warpsimlab.plots.plotYearlyIncome import draw_yearly_income
 from tests.architectural_helpers import make_market_period_selection
+from tests.plot_layout_helpers import text_layout_problems
 
 
 def make_person(age, retire_age):
@@ -314,5 +315,19 @@ def test_draw_yearly_income_does_not_annotate_a_source_that_never_starts():
         cfg = make_config(annotate_plots=True)
         draw_yearly_income(ax, 3, np.zeros(4), np.ones(4), breakdown, np.zeros(4), np.zeros(4), None, None, cfg)
         assert [text.get_text() for text in ax.texts] == ["Start Pension"]
+    finally:
+        plt.close(fig)
+
+
+@pytest.mark.parametrize("sim_type", ["income_sim", "cashflow_sim"])
+@pytest.mark.parametrize("options,shown", [({}, True), ({"show_subtitle": True}, True), ({"show_subtitle": False}, False)])
+def test_draw_yearly_income_shows_subtitle_unless_disabled(sim_type, options, shown):
+    # Standalone income and cash flow windows open at 12 x 6 inches.
+    fig, ax = plt.subplots(figsize=(12, 6))
+    try:
+        cfg = make_config(sim_type=sim_type)
+        draw_yearly_income(ax, 3, np.zeros(4), np.ones(4), {}, np.zeros(4), np.zeros(4), None, None, cfg, **options)
+        assert [text.get_text() for text in fig.texts] == ["Start Year: 2025 | Inflation: 2.0%"] * shown
+        assert text_layout_problems(fig) == []
     finally:
         plt.close(fig)

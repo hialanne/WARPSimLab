@@ -175,7 +175,7 @@ def test_run_report_uses_one_deterministic_and_one_monte_carlo_execution_per_cas
         is_current = index == 1
 
         # Deterministic results remain full because the report uses income, tax and expense detail.
-        assert deterministic["kwargs"] == {"force_num_sims": 1}
+        assert deterministic["kwargs"] == {"force_num_sims": 1, "build_plot_data": False}
         assert deterministic["sim_config"].results_mode == "fill"
         assert deterministic["sim_config"].calculate_simulated_shortfall_rate is False
         assert deterministic["sim_config"].scenario_expense_multiplier == pytest.approx(expected_multipliers[index])
@@ -185,7 +185,7 @@ def test_run_report_uses_one_deterministic_and_one_monte_carlo_execution_per_cas
             expected_sims = MONTE_CARLO_DEPLETION_RUNS
 
         mc_config = monte_carlo["sim_config"]
-        assert monte_carlo["kwargs"] == {"depletion_num_sims": expected_sims, "balances_only": True}
+        assert monte_carlo["kwargs"] == {"depletion_num_sims": expected_sims, "balances_only": True, "build_plot_data": False}
         assert mc_config.num_sims == expected_sims
         assert mc_config.results_mode == "risk_analysis"
         assert mc_config.risk_analysis_mode == "monte_carlo"

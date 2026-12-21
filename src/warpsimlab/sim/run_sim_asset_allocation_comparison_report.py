@@ -288,7 +288,7 @@ def run_sim_asset_allocation_comparison_report(
         case_wife = case_portfolios.get("wife")
 
         deterministic_result = run_pipeline(case_husband, case_wife, husband, wife, expenses,
-            deterministic_config, force_num_sims=1, balances_only=True)
+            deterministic_config, force_num_sims=1, balances_only=True, build_plot_data=False)
 
         mc_config = build_comparison_mc_config(deterministic_config, is_current)
 

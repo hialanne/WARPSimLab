@@ -1,6 +1,6 @@
 import copy
 from tests.architectural_helpers import make_person as build_person, make_portfolio as build_portfolio, make_simulation
-from tests.architectural_helpers import make_market_period_selection
+from tests.architectural_helpers import install_market_path_generator, make_market_period_selection
 
 import numpy as np
 import pytest
@@ -170,11 +170,7 @@ def install_identical_market_paths(
             real_estate_return=real_estate_return,
         )
 
-    monkeypatch.setattr(
-        monteCarloEngine,
-        "generate_market_path",
-        fake_generate_market_path,
-    )
+    install_market_path_generator(monkeypatch, fake_generate_market_path)
 
 
 def install_different_market_paths(monkeypatch):
@@ -194,11 +190,7 @@ def install_different_market_paths(monkeypatch):
             real_estate_return=0.0,
         )
 
-    monkeypatch.setattr(
-        monteCarloEngine,
-        "generate_market_path",
-        fake_generate_market_path,
-    )
+    install_market_path_generator(monkeypatch, fake_generate_market_path)
 
 
 def run_core(

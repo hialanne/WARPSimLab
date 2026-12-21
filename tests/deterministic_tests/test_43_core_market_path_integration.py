@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from tests.architectural_helpers import make_person, make_portfolio, make_simulation
+from tests.architectural_helpers import install_market_path_generator, make_person, make_portfolio, make_simulation
 
 from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.sim.engines import monteCarloEngine
@@ -105,8 +105,10 @@ def run_core(
     )
 
 
+@pytest.mark.parametrize("bulk_paths_available", [True, False])
 def test_core_requests_one_market_path_per_simulation(
     monkeypatch,
+    bulk_paths_available,
 ):
     config = make_config(
         years_to_simulate=2,
@@ -122,11 +124,10 @@ def test_core_requests_one_market_path_per_simulation(
             equity_returns=[0.0, 0.0],
         )
 
-    monkeypatch.setattr(
-        monteCarloEngine,
-        "generate_market_path",
-        fake_generate_market_path,
-    )
+    install_market_path_generator(monkeypatch, fake_generate_market_path)
+    if not bulk_paths_available:
+        # The core generates each path separately when bulk preparation declines to supply them.
+        monkeypatch.setattr(monteCarloEngine, "prepare_monte_carlo_paths", lambda *args: None)
 
     install_identity_sequence_risk(monkeypatch)
 
@@ -179,11 +180,7 @@ def test_different_market_paths_produce_different_simulation_rows(
     def fake_generate_market_path(sim_config, years_to_simulate, sim_index=None, run_context=None):
         return paths[sim_index]
 
-    monkeypatch.setattr(
-        monteCarloEngine,
-        "generate_market_path",
-        fake_generate_market_path,
-    )
+    install_market_path_generator(monkeypatch, fake_generate_market_path)
 
     install_identity_sequence_risk(monkeypatch)
 
@@ -240,11 +237,7 @@ def test_market_path_year_zero_value_is_not_applied(
             "re": np.zeros(3, dtype=float),
         }
 
-    monkeypatch.setattr(
-        monteCarloEngine,
-        "generate_market_path",
-        fake_generate_market_path,
-    )
+    install_market_path_generator(monkeypatch, fake_generate_market_path)
 
     install_identity_sequence_risk(monkeypatch)
 
@@ -286,11 +279,7 @@ def test_market_path_uses_correct_asset_return_indices(
             ],
         )
 
-    monkeypatch.setattr(
-        monteCarloEngine,
-        "generate_market_path",
-        fake_generate_market_path,
-    )
+    install_market_path_generator(monkeypatch, fake_generate_market_path)
 
     install_identity_sequence_risk(monkeypatch)
 
@@ -372,11 +361,7 @@ def install_historical_paths(monkeypatch):
             equity_returns=equity_returns,
         )
 
-    monkeypatch.setattr(
-        monteCarloEngine,
-        "generate_market_path",
-        fake_generate_market_path,
-    )
+    install_market_path_generator(monkeypatch, fake_generate_market_path)
 
 
 def test_historical_mode_overrides_requested_simulation_count(
@@ -477,18 +462,10 @@ def test_nonhistorical_mode_uses_default_historical_metadata(
     )
 
 
-    monkeypatch.setattr(
-        monteCarloEngine,
-        "generate_market_path",
-        lambda sim_config, years_to_simulate, sim_index=None, run_context=None: (
-            make_path(
-                equity_returns=[
-                    0.0,
-                    0.0,
-                ],
-            )
-        ),
-    )
+    def fake_generate_market_path(sim_config, years_to_simulate, sim_index=None, run_context=None):
+        return make_path(equity_returns=[0.0, 0.0])
+
+    install_market_path_generator(monkeypatch, fake_generate_market_path)
 
     install_identity_sequence_risk(monkeypatch)
 

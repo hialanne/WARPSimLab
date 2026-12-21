@@ -2,18 +2,27 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+from src.warpsimlab.plots.portfolioPlotData import PortfolioPlotData
 from src.warpsimlab.reports import report_plot_helpers as mod
+from tests.architectural_helpers import make_person, make_simulation
+from tests.plot_layout_helpers import text_layout_problems
 
 
 class DummyFig:
     def __init__(self):
         self.savefig_calls = []
         self.events = []
+        self.margins = None
+
+    def subplots_adjust(self, **kwargs):
+        self.margins = kwargs
+        self.events.append("margins")
 
     def savefig(self, *args, **kwargs):
         self.savefig_calls.append((args, kwargs))
@@ -167,10 +176,11 @@ def test_save_portfolio_projection_report_plot_calls_draw_and_saves_file(
     assert len(dummy_figure.fig.savefig_calls) == 1
     save_args, save_kwargs = dummy_figure.fig.savefig_calls[0]
     assert save_args[0] == str(output_folder / filename)
-    assert save_kwargs["dpi"] == 200
-    assert save_kwargs["bbox_inches"] == "tight"
+    # Fixed margins replace tight bounding boxes; compression level 3 trades some file size for speed.
+    assert save_kwargs == {"dpi": 200, "pil_kwargs": {"compress_level": 3}}
 
-    assert dummy_figure.fig.events == ["save", "clear"]
+    assert dummy_figure.fig.margins == {"left": 0.12, "right": 0.98, "bottom": 0.09, "top": 0.94}
+    assert dummy_figure.fig.events == ["margins", "save", "clear"]
 
 
 def test_save_portfolio_projection_uses_portfolio_only_data_when_summary_results_present(
@@ -314,8 +324,8 @@ def test_save_income_projection_report_plot_calls_draw_and_saves_file(
     assert len(dummy_figure.fig.savefig_calls) == 1
     save_args, save_kwargs = dummy_figure.fig.savefig_calls[0]
     assert save_args[0] == str(output_folder / filename)
-    assert save_kwargs["dpi"] == 200
-    assert save_kwargs["bbox_inches"] == "tight"
+    # Fixed margins replace tight bounding boxes; compression level 3 trades some file size for speed.
+    assert save_kwargs == {"dpi": 200, "pil_kwargs": {"compress_level": 3}}
 
     assert dummy_figure.fig.events == ["save", "clear"]
 
@@ -403,8 +413,8 @@ def test_save_cumulative_operating_balance_report_plot_computes_cumulative_balan
     assert len(dummy_figure.fig.savefig_calls) == 1
     save_args, save_kwargs = dummy_figure.fig.savefig_calls[0]
     assert save_args[0] == str(output_folder / filename)
-    assert save_kwargs["dpi"] == 200
-    assert save_kwargs["bbox_inches"] == "tight"
+    # Fixed margins replace tight bounding boxes; compression level 3 trades some file size for speed.
+    assert save_kwargs == {"dpi": 200, "pil_kwargs": {"compress_level": 3}}
 
     assert dummy_figure.fig.events == ["save", "clear"]
 
@@ -495,3 +505,45 @@ def test_taxable_income_source_plot_includes_taxable_social_security_when_presen
     assert [label for label, values in drawn] == expected_labels
     if "Taxable Social Security" in expected_labels:
         assert drawn[0][1] == list(taxable_ss)
+
+
+@pytest.mark.parametrize("scale", [1.0, 1_000.0])
+def test_fixed_margins_keep_all_report_plot_text_visible(tmp_path, monkeypatch, scale):
+    # Billion-dollar balances need the widest tick labels.
+    problems, subtitles = {}, {}
+
+    class InspectedFigure(mod.Figure):
+        def savefig(self, path, **kwargs):
+            name = Path(path).name
+            problems[name] = text_layout_problems(self)
+            subtitles[name] = [text.get_text() for text in self.texts]
+            super().savefig(path, **kwargs)
+
+    monkeypatch.setattr(mod, "Figure", InspectedFigure)
+    folder, years = str(tmp_path), np.arange(11)
+    growth = np.linspace(900_000.0, 2_400_000.0, 11) * scale
+    flow = np.linspace(40_000.0, 190_000.0, 11) * scale
+    husband, wife = make_person(age=60, retire_age=65), make_person(age=58, retire_age=62)
+    options = dict(years_to_simulate=10, annotate_plots=True, overlay_retirement_age=True, second_person_enabled=True)
+    config = make_simulation(**options)
+    plot_data = PortfolioPlotData(years=years, percentiles={"median": growth}, raw_total_assets=growth[None, :])
+    mod.save_portfolio_projection_report_plot(folder, "portfolio.png", years, plot_data, config, husband=husband, wife=wife)
+    for sim_type in ("income_sim", "cashflow_sim"):
+        breakdown = {"ss": flow / 2, "withdrawal": flow / 2}
+        mod.save_income_projection_report_plot(folder, f"{sim_type}.png", 10, flow, flow, breakdown, flow / 5, flow / 2, husband, wife,
+                                               make_simulation(sim_type=sim_type, **options))
+    mod.save_cumulative_operating_balance_report_plot(folder, "balance.png", 10, flow, plot_data, husband, wife, config)
+    paths = growth * np.linspace(0.4, 1.6, 6)[:, None]
+    mod.save_historical_window_highlight_report_plot(folder, "highlight.png", years, paths, np.arange(1960, 1966), [5, 4], [0, 1])
+    rows = _taxable_source_rows((0.0, 45_000.0 * scale, 96_000.0 * scale))
+    for row in rows:
+        row.update({"Federal Income Tax": 50_000.0 * scale, "State Income Tax": 9_000.0 * scale, "Payroll Tax": 8_000.0 * scale,
+                    "Total Taxes": 67_000.0 * scale, "Effective Tax Rate": 0.25})
+    mod.save_tax_by_year_report_plot(folder, "tax.png", rows)
+    mod.save_effective_tax_rate_report_plot(folder, "rate.png", rows)
+    mod.save_taxable_income_source_report_plot(folder, "sources.png", rows)
+
+    subtitle = ["Start Year: 2026 | Inflation: 0.0%"]
+    assert subtitles == {"portfolio.png": [], "income_sim.png": subtitle, "cashflow_sim.png": subtitle, "balance.png": subtitle,
+                         "highlight.png": [], "tax.png": [], "rate.png": [], "sources.png": []}
+    assert problems == {name: [] for name in subtitles}

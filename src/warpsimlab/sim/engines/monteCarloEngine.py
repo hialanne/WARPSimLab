@@ -498,6 +498,34 @@ def build_historical_inflation_factor_path(sim_config, years_to_simulate, sim_in
     return factors
 
 
+def prepare_monte_carlo_paths(sim_config, num_sims, years_to_simulate, run_context):
+    """Prepare all Monte Carlo market paths for this simulation."""
+    rng = run_context.mc_rng
+    if rng is None:
+        return None
+
+    initial_state = rng.bit_generator.state
+    shape = (num_sims, years_to_simulate, 3)
+    means = run_context.mc_means
+
+    if sim_config.use_correlated_returns:
+        z = rng.normal(size=shape)
+        draws = z @ run_context.mc_cholesky.T + means
+    else:
+        draws = rng.normal(loc=means, scale=run_context.mc_std_devs, size=shape)
+
+    # Preserve the original sampling sequence if any return requires rejection.
+    if np.any(draws < -1.0):
+        rng.bit_generator.state = initial_state
+        return None
+
+    # Leave year zero and all real estate returns at zero.
+    paths = np.zeros((num_sims, 4, years_to_simulate + 1))
+    paths[:, :3, 1:] = draws.transpose(0, 2, 1)
+
+    return [{"eq": eq, "bd": bd, "cs": cs, "re": re} for eq, bd, cs, re in paths]
+
+
 def _sample_monte_carlo_returns(years_to_simulate, use_correlated, run_context):
     """Sample annual three-asset return vectors and reject impossible returns."""
     means = run_context.mc_means

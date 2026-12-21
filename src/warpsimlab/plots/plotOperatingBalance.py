@@ -135,7 +135,8 @@ def draw_operating_balance(
 
     subtitle_text = f"Start Year: {sim_config.start_year} | Inflation: {inflation:.1f}%"
 
-    ax.figure.text(0.5, -0.05, subtitle_text, ha="center", fontsize=10)
+    ax.figure.text(0.5, 0.02, subtitle_text, ha="center", fontsize=10)
+    ax.figure.subplots_adjust(left=0.12, right=0.98, bottom=0.15, top=0.91)
 
     ax.grid(True, axis="y", linestyle="--", alpha=0.7)
 
@@ -158,7 +159,10 @@ def draw_operating_balance(
 
     ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{int(v):,}"))
 
-    ax.figure.tight_layout()
+    # Disabled for performance. Check for clipped labels, titles,
+    # legends and annotations on Windows, macOS and Linux before release.
+    # Restore if automatic margin adjustment is needed.
+    # ax.figure.tight_layout()
 
 
 def plot_operating_balance(years_to_simulate, net_profit, operating_balance, portfolio_value,
