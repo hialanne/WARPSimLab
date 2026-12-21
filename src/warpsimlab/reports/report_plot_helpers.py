@@ -11,6 +11,9 @@ from src.warpsimlab.plots.plotPortfolioProjection import draw_portfolio_projecti
 from src.warpsimlab.plots.plotYearlyIncome import draw_yearly_income
 from src.warpsimlab.plots.portfolioPlotData import PortfolioPlotData
 
+# PNG compression level. 0 = none, 1 = fastest, 6 = default, 9 = maximum.
+PNG_COMPRESSION_LEVEL = 3
+
 def _ensure_output_folder(output_folder):
     os.makedirs(output_folder, exist_ok=True)
 
@@ -72,7 +75,8 @@ def save_portfolio_projection_report_plot(
             y_max=y_max,
         )
 
-        fig.savefig(image_path, dpi=200, bbox_inches="tight")
+        fig.savefig(image_path, dpi=200, bbox_inches="tight",
+                    pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})
         
         return image_path
 
@@ -216,7 +220,8 @@ def save_historical_window_highlight_report_plot(
         # Leave room for right-side start-year labels.
         ax.set_xlim(x[0], x[-1] + 3)
 
-        fig.savefig(image_path, dpi=200, bbox_inches="tight")
+        fig.savefig(image_path, dpi=200, bbox_inches="tight",
+                    pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})
         return image_path
 
     finally:
@@ -263,7 +268,8 @@ def save_income_projection_report_plot(
             sim_config,
         )
 
-        fig.savefig(image_path, dpi=200, bbox_inches="tight")
+        fig.savefig(image_path, dpi=200, bbox_inches="tight",
+                    pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})
         return image_path
 
     finally:
@@ -320,7 +326,8 @@ def save_cumulative_operating_balance_report_plot(
             sim_config,
         )
 
-        fig.savefig(image_path, dpi=200, bbox_inches="tight")
+        fig.savefig(image_path, dpi=200, bbox_inches="tight",
+                    pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})
         return image_path
 
     finally:
@@ -427,7 +434,8 @@ def save_tax_by_year_report_plot(
 
         _polish_tax_report_axis(ax)
         fig.tight_layout()
-        fig.savefig(image_path, dpi=200, bbox_inches="tight")
+        fig.savefig(image_path, dpi=200, bbox_inches="tight",
+                    pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})
         return image_path
 
     finally:
@@ -465,7 +473,8 @@ def save_effective_tax_rate_report_plot(
 
         _polish_tax_report_axis(ax)
         fig.tight_layout()
-        fig.savefig(image_path, dpi=200, bbox_inches="tight")
+        fig.savefig(image_path, dpi=200, bbox_inches="tight",
+                    pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})
         return image_path
 
     finally:
@@ -527,7 +536,8 @@ def save_taxable_income_source_report_plot(
 
         _polish_tax_report_axis(ax)
         fig.tight_layout()
-        fig.savefig(image_path, dpi=200, bbox_inches="tight")
+        fig.savefig(image_path, dpi=200, bbox_inches="tight",
+                    pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})
         return image_path
 
     finally:
