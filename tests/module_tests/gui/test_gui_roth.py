@@ -413,3 +413,11 @@ def test_roth_delete_and_rebuild_keep_owner_associations(tk_root, patched_module
     rebuilt = patched_module.RothEditFrame(tk_root, roth_flows=flows, second_person_enabled=True)
     rebuilt.pack()
     assert _displayed_flow_owners(rebuilt) == [("Conversion", "Spouse"), ("Spouse IRA", "Spouse")]
+
+
+def test_add_button_spans_two_columns_after_rebuild(tk_root, patched_module):
+    frame = patched_module.RothEditFrame(tk_root, roth_flows=[_make_flow()], second_person_enabled=True)
+    assert int(frame.add_button.grid_info()["columnspan"]) == 2
+    frame._add_new_flow()
+    assert int(frame.add_button.grid_info()["columnspan"]) == 2
+    assert int(frame.add_button.grid_info()["column"]) == 0

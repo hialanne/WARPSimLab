@@ -402,8 +402,8 @@ class SimulationControlsEditFrame(ScalableFrameMixin, ttk.Frame):
             self.controls["results_mode"] = new_mode
 
             if previous_mode == "risk_analysis" and new_mode != "risk_analysis":
-                self.controls["risk_analysis_mode"] = "historical_windows"
-                monte_carlo_mode_var.set("historical_windows")
+                self.controls["risk_analysis_mode"] = "monte_carlo"
+                monte_carlo_mode_var.set("monte_carlo")
 
             update_include_realestate_visibility()
 

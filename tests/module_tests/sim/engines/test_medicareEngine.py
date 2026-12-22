@@ -64,14 +64,16 @@ def test_person_irmaa_is_annual_surcharge_and_starts_at_medicare_age(
     )
 
 
-# 2026 start at 10% inflation. Lower thresholds are back-projected and rounded to the nearest 1,000:
-# 112,000 / 1.1 = 101,818 -> 102,000 and 224,000 / 1.1 = 203,636 -> 204,000 in 2026; the published values in 2027;
-# 112,000 * 1.1 = 123,200 -> 123,000 and 224,000 * 1.1 = 246,400 -> 246,000 in 2028.
-@pytest.mark.parametrize("single,threshold_2026,threshold_2027,threshold_2028,top", [
-    (True, 102_000, 112_000, 123_000, 500_000), (False, 204_000, 224_000, 246_000, 750_000),
+# 2026 start at 10% inflation. Lower thresholds are the published 2027 values times the inflation factor, unrounded:
+# 112,000 / 1.1 = 101,818.18 and 224,000 / 1.1 = 203,636.36 in 2026; the published values in 2027;
+# 112,000 * 1.1 = 123,200 and 224,000 * 1.1 = 246,400 in 2028. The former $1,000 rounding would give 102,000 and
+# 204,000 in 2026 and 123,000 and 246,000 in 2028; MAGI between the two values distinguishes them.
+@pytest.mark.parametrize("single,threshold_2026,threshold_2027,threshold_2028,rounded_2026,rounded_2028,top", [
+    (True, 112_000 / 1.1, 112_000, 123_200, 102_000, 123_000, 500_000),
+    (False, 224_000 / 1.1, 224_000, 246_400, 204_000, 246_000, 750_000),
 ])
-def test_inflation_rounds_lower_thresholds_but_freezes_top_through_2027(
-    single, threshold_2026, threshold_2027, threshold_2028, top,
+def test_inflation_scales_lower_thresholds_unrounded_but_freezes_top_through_2027(
+    single, threshold_2026, threshold_2027, threshold_2028, rounded_2026, rounded_2028, top,
 ):
     path_context = PathContext()
     run_context = RunContext()
@@ -81,17 +83,25 @@ def test_inflation_rounds_lower_thresholds_but_freezes_top_through_2027(
         return medicareEngine.get_irmaa_level(magi, year, single, config, run_context=run_context, path_context=path_context)
 
     for year, threshold in ((0, threshold_2026), (1, threshold_2027), (2, threshold_2028)):
-        assert level(threshold, year) == 0
+        thresholds = medicareEngine._get_irmaa_thresholds(year, single, config, run_context=run_context, path_context=path_context)
+        assert thresholds[0] == pytest.approx(threshold, rel=0, abs=1e-6), year
+        assert level(threshold - 0.01, year) == 0
         assert level(threshold + 0.01, year) == 1
+    # No rounding: MAGI above the unrounded 2026 threshold and below the rounded value is tier 1, and MAGI above the
+    # rounded 2028 threshold but below the unrounded value is still below tier 1.
+    assert level(rounded_2026, 0) == 1
+    assert level(rounded_2028 + 100, 2) == 0
     # The top threshold is frozen at its published value through 2027, before and in the base year. The highest tier
     # applies at or above it.
     for year in (0, 1):
         assert level(top - 0.01, year) == 4
         assert level(top, year) == 5
     # After the freeze, only one year's growth applies to the top threshold.
-    top_2028 = round(top * 1.10)
+    top_2028 = top * 1.10
+    assert medicareEngine._get_irmaa_thresholds(2, single, config, run_context=run_context, path_context=path_context)[4] == pytest.approx(
+        top_2028, rel=0, abs=1e-6)
     assert level(top_2028 - 0.01, 2) == 4
-    assert level(top_2028, 2) == 5
+    assert level(top_2028 + 0.01, 2) == 5
 
 
 @pytest.mark.parametrize("historical,available,expected", [
@@ -140,9 +150,14 @@ def test_later_simulation_start_anchors_surcharges_to_base_year_constants():
     config = make_config(start_year=2028, inflation_rate=0.1, path_context=path_context, run_context=run_context)
     # 2027 tier 1: 12 * (209.40 * 0.4 + 15.40) = 1,189.92, grown 2027 -> 2029 (start anchor and one simulated year).
     assert medicareEngine.calculate_person_irmaa(person, 65, 1, 1, config, run_context=run_context, path_context=path_context) == pytest.approx(1189.92 * 1.1 ** 2)
-    # Top threshold grows from the end of its 2027 freeze: 500,000 * 1.1 ** 2 = 605,000 in 2029.
+    # Top threshold grows from the end of its 2027 freeze: 500,000 * 1.1 ** 2 = 605,000 in 2029. Unrounded, the computed
+    # threshold is 605,000 to within floating-point accuracy, so the tiers are checked a cent either side.
+    thresholds = medicareEngine._get_irmaa_thresholds(1, True, config, run_context=run_context, path_context=path_context)
+    assert thresholds[4] == pytest.approx(605_000, rel=0, abs=1e-6)
+    # Lower thresholds are not rounded either: 112,000 * 1.1 ** 2 = 135,520 in 2029 (135,000 or 136,000 if rounded).
+    assert thresholds[0] == pytest.approx(135_520, rel=0, abs=1e-6)
     assert medicareEngine.get_irmaa_level(604_999.99, 1, True, config, run_context=run_context, path_context=path_context) == 4
-    assert medicareEngine.get_irmaa_level(605_000, 1, True, config, run_context=run_context, path_context=path_context) == 5
+    assert medicareEngine.get_irmaa_level(605_000.01, 1, True, config, run_context=run_context, path_context=path_context) == 5
 
 
 @pytest.mark.parametrize("single,top", [(True, 500_000), (False, 750_000)])
@@ -176,11 +191,14 @@ def make_historical_config(window, *, path_context, run_context):
     return config
 
 
-# Window 0 factors 1, 1.1, 1.32, 1.386. Lower thresholds: published / 1.03 anchor * factor, rounded to 1,000.
-# Top threshold: frozen through 2027 (years 0 and 1), then factor / 1.1 (growth since the 2027 freeze year).
+# Window 0 factors 1, 1.1, 1.32, 1.386. Lower thresholds: published / 1.03 anchor * factor, unrounded
+# (112,000 / 1.03 = 108,737.86 in 2026). Top threshold: frozen through 2027 (years 0 and 1), then factor / 1.1 (growth
+# since the 2027 freeze year).
 @pytest.mark.parametrize("single,expected", [
-    (True, [(109_000, 500_000), (120_000, 500_000), (144_000, 600_000), (151_000, 630_000)]),
-    (False, [(217_000, 750_000), (239_000, 750_000), (287_000, 900_000), (301_000, 945_000)]),
+    (True, [(112_000 / 1.03, 500_000), (112_000 * 1.1 / 1.03, 500_000), (112_000 * 1.32 / 1.03, 600_000),
+            (112_000 * 1.386 / 1.03, 630_000)]),
+    (False, [(224_000 / 1.03, 750_000), (224_000 * 1.1 / 1.03, 750_000), (224_000 * 1.32 / 1.03, 900_000),
+             (224_000 * 1.386 / 1.03, 945_000)]),
 ])
 def test_irmaa_thresholds_follow_historical_window_inflation_and_top_freeze(single, expected):
     path_context = PathContext()
@@ -188,8 +206,8 @@ def test_irmaa_thresholds_follow_historical_window_inflation_and_top_freeze(sing
     config = make_historical_config(0, path_context=path_context, run_context=run_context)
     for year, (lowest, top) in enumerate(expected):
         thresholds = medicareEngine._get_irmaa_thresholds(year, single, config, run_context=run_context, path_context=path_context)
-        assert thresholds[0] == lowest, year
-        assert thresholds[4] == top, year
+        assert thresholds[0] == pytest.approx(lowest, rel=0, abs=1e-6), year
+        assert thresholds[4] == pytest.approx(top, rel=0, abs=1e-6), year
     # Surcharges follow the same window path from the anchored 2027 amounts: tier 1 is 12 * (83.76 + 15.40) in 2027.
     person = SimpleNamespace(medicare_start_age=65)
     surcharge = medicareEngine.calculate_person_irmaa(person, 70, 1, 2, config, run_context=run_context, path_context=path_context)
@@ -228,6 +246,29 @@ def test_joint_household_irmaa_charges_each_enrolled_person_at_the_household_tie
     both = medicareEngine.calculate_household_irmaa(enrolled, enrolled, 70, 66, 1, True, True, True, magi, True, False,
                                                     config, run_context=run_context, path_context=path_context)
     assert both["total"] == pytest.approx(2 * annual_per_person)
+
+
+@pytest.mark.parametrize("single,published", [
+    (True, (112_000, 141_000, 177_000, 212_000, 500_000)), (False, (224_000, 282_000, 354_000, 424_000, 750_000)),
+])
+def test_base_year_start_keeps_published_thresholds_and_constant_real_thresholds(single, published):
+    """A 2027 start uses the published thresholds in its first year. Every threshold then grows continuously with
+    3% inflation, so it is constant in base-year (real) dollars; the top freeze ends with 2027."""
+    path_context = PathContext()
+    run_context = RunContext()
+    config = make_config(start_year=2027, inflation_rate=0.03, path_context=path_context, run_context=run_context)
+    assert medicareEngine._get_irmaa_thresholds(0, single, config, run_context=run_context, path_context=path_context) == list(published)
+    previous = published
+    for year in range(1, 4):
+        thresholds = medicareEngine._get_irmaa_thresholds(year, single, config, run_context=run_context, path_context=path_context)
+        for index, base in enumerate(published):
+            # Independently: base * 1.03 ** year, e.g. 112,000 * 1.03 = 115,360 and 500,000 * 1.03 = 515,000 in 2028.
+            assert thresholds[index] == pytest.approx(base * 1.03 ** year, rel=1e-12, abs=0), (year, index)
+            assert thresholds[index] / 1.03 ** year == pytest.approx(base, rel=1e-12, abs=0), (year, index)
+            assert thresholds[index] > previous[index], (year, index)
+        previous = thresholds
+    # 2030 values are not whole thousands: 112,000 * 1.03 ** 3 = 122,385.54.
+    assert previous[0] != round(previous[0] / 1000.0) * 1000.0
 
 
 def test_disabled_irmaa_or_missing_lookback_charges_nothing():

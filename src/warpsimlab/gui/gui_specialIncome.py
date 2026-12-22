@@ -120,7 +120,7 @@ class SpecialIncomeEditFrame(ScalableFrameMixin, ttk.Frame):
         self.add_button = ttk.Button(
             self, text="Add Special Income", command=self._add_new_stream, style="SpecialIncome.TButton"
         )
-        self.add_button.grid(row=self.next_row, column=0, pady=(6, 2), sticky="w")
+        self.add_button.grid(row=self.next_row, column=0, columnspan=2, pady=(6, 2), sticky="w")
 
         for stream in self.special_income_streams:
             self._normalize_stream(stream)

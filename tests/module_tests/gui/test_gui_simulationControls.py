@@ -136,3 +136,59 @@ def test_last_retirement_age_tooltip_uses_you_and_spouse(tk_root, no_annotations
     for text in tooltips:
         assert "husband" not in text.lower()
         assert "wife" not in text.lower()
+
+
+def _radiobutton(widget, text):
+    from tkinter import ttk
+    for child in widget.winfo_children():
+        if isinstance(child, ttk.Radiobutton) and child.cget("text") == text:
+            return child
+        found = _radiobutton(child, text)
+        if found is not None:
+            return found
+    return None
+
+
+def test_risk_analysis_mode_defaults_to_monte_carlo(tk_root, no_tooltip, no_annotations_editor, control_vars):
+    controls = control_vars["_controls_dict"]
+    assert "risk_analysis_mode" not in controls
+    frame = no_tooltip.SimulationControlsEditFrame(tk_root, control_vars)
+    assert controls["risk_analysis_mode"] == "monte_carlo"
+    assert str(_radiobutton(frame, "Monte Carlo").cget("value")) == "monte_carlo"
+
+
+def test_leaving_risk_analysis_resets_mode_to_monte_carlo_and_historical_windows_stays_selectable(
+        tk_root, no_tooltip, no_annotations_editor, control_vars):
+    controls = control_vars["_controls_dict"]
+    controls.update(results_mode="risk_analysis", risk_analysis_mode="historical_windows")
+    frame = no_tooltip.SimulationControlsEditFrame(tk_root, control_vars)
+    historical = _radiobutton(frame, "Historical Windows")
+    monte_carlo = _radiobutton(frame, "Monte Carlo")
+    # An explicit saved Historical Windows selection is honored while Risk Analysis is shown.
+    assert controls["risk_analysis_mode"] == "historical_windows"
+    assert str(historical.getvar(str(historical.cget("variable")))) == "historical_windows"
+
+    _radiobutton(frame, "Fill").invoke()
+    assert controls["results_mode"] == "fill"
+    assert controls["risk_analysis_mode"] == "monte_carlo"
+    assert str(monte_carlo.getvar(str(monte_carlo.cget("variable")))) == "monte_carlo"
+
+    # Returning to Risk Analysis keeps Monte Carlo until Historical Windows is selected again.
+    _radiobutton(frame, "Risk Analysis").invoke()
+    assert (controls["results_mode"], controls["risk_analysis_mode"]) == ("risk_analysis", "monte_carlo")
+    historical.invoke()
+    assert controls["risk_analysis_mode"] == "historical_windows"
+
+    # Changing between other plot styles does not reset it; only leaving Risk Analysis does.
+    _radiobutton(frame, "Risk Analysis").invoke()
+    assert controls["risk_analysis_mode"] == "historical_windows"
+    _radiobutton(frame, "Sub Categories").invoke()
+    assert (controls["results_mode"], controls["risk_analysis_mode"]) == ("sub_categories", "monte_carlo")
+
+
+def test_non_risk_plot_style_changes_leave_the_saved_risk_analysis_mode(tk_root, no_tooltip, no_annotations_editor, control_vars):
+    controls = control_vars["_controls_dict"]
+    controls.update(results_mode="fill", risk_analysis_mode="historical_windows")
+    frame = no_tooltip.SimulationControlsEditFrame(tk_root, control_vars)
+    _radiobutton(frame, "Sub Categories").invoke()
+    assert (controls["results_mode"], controls["risk_analysis_mode"]) == ("sub_categories", "historical_windows")

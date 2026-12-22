@@ -1,8 +1,12 @@
 # test_gui_init.py
 
 import os
+from datetime import datetime
+
+import pytest
 
 from src.warpsimlab.gui import gui_init
+from src.warpsimlab.utils.io_utils import load_federal_tax_data
 
 
 def _make_gui():
@@ -92,6 +96,46 @@ def test_init_vars_loads_market_data_and_defaults(monkeypatch):
 
     assert gui.special_income_streams == [dict(stream) for stream in gui_init.DEFAULT_SPECIAL_INCOME_STREAMS]
     assert gui.roth_flows == [dict(flow) for flow in gui_init.DEFAULT_ROTH_FLOWS]
+
+
+def _freeze_calendar_year(monkeypatch, year):
+    class FrozenDateTime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(year, 6, 15, 12, 0)
+
+    monkeypatch.setattr(gui_init, "datetime", FrozenDateTime)
+
+
+# The default start year is the later of the calendar year and the federal tax dataset year, so the test controls both
+# and is independent of the date it runs.
+@pytest.mark.parametrize("calendar_year,tax_year,expected", [
+    (2026, 2027, 2027), (2027, 2027, 2027), (2028, 2027, 2028), (2031, 2027, 2031), (2030, 2032, 2032),
+])
+def test_default_start_year_is_later_of_calendar_year_and_federal_tax_dataset_year(monkeypatch, calendar_year, tax_year, expected):
+    _freeze_calendar_year(monkeypatch, calendar_year)
+    monkeypatch.setattr(gui_init, "load_federal_tax_data", lambda: {"metadata": {"tax_year": tax_year}})
+    gui = _make_gui()
+    gui._init_vars()
+    assert gui.simulation_settings["start_year"] == expected
+
+
+def test_default_start_year_reads_the_bundled_federal_tax_dataset_year(monkeypatch):
+    # A calendar year earlier than any bundled dataset leaves the dataset's tax year.
+    _freeze_calendar_year(monkeypatch, 2000)
+    gui = _make_gui()
+    gui._init_vars()
+    tax_year = load_federal_tax_data()["metadata"]["tax_year"]
+    assert tax_year > 2000
+    assert gui.simulation_settings["start_year"] == tax_year
+
+
+def test_default_risk_analysis_mode_is_monte_carlo():
+    gui = _make_gui()
+    gui._init_vars()
+    assert gui.simulation_controls["risk_analysis_mode"] == "monte_carlo"
+    # Historical Windows settings remain available for an explicit selection.
+    assert gui.simulation_controls["historical_window_mode"] == "rolling_overlapping_all"
 
 
 def test_close_application_saves_active_scenario_layout(monkeypatch):

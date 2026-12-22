@@ -186,3 +186,11 @@ def test_reopened_editor_displays_previously_selected_owners(tk_root):
     rebuilt = SpecialIncomeEditFrame(tk_root, streams, second_person_enabled=True)
     assert _displayed_owners(rebuilt) == [("Consulting", "You"), ("Royalties", "Spouse")]
     assert _stored_owners(streams) == [("Consulting", "husband"), ("Royalties", "wife")]
+
+
+def test_add_button_spans_two_columns_after_regrid(tk_root):
+    frame = SpecialIncomeEditFrame(tk_root, [])
+    assert int(frame.add_button.grid_info()["columnspan"]) == 2
+    frame._add_new_stream()
+    assert int(frame.add_button.grid_info()["columnspan"]) == 2
+    assert int(frame.add_button.grid_info()["column"]) == 0

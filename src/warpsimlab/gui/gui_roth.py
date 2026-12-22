@@ -153,12 +153,7 @@ class RothEditFrame(ScalableFrameMixin, ttk.Frame):
         self.add_button = ttk.Button(
             self, text="Add Roth Flow", command=self._add_new_flow, style="Roth.TButton"
         )
-        self.add_button.grid(
-            row=self.next_row,
-            column=0,
-            pady=(6, 2),
-            sticky="w",
-        )
+        self.add_button.grid(row=self.next_row, column=0, columnspan=2, pady=(6, 2), sticky="w")
 
         for flow in self.roth_flows:
             self._normalize_flow(flow)
@@ -254,9 +249,9 @@ class RothEditFrame(ScalableFrameMixin, ttk.Frame):
         )
 
         owner_combo = ttk.Combobox(
-            self, textvariable=owner_var, values=self._owner_display_values(), width=10, state="readonly",
-            font=self._body_font, style="Roth.TCombobox"
-        )
+            self, textvariable=owner_var, values=self._owner_display_values(), width=7,
+            state="readonly", font=self._body_font, style="Roth.TCombobox")
+
         owner_combo.grid(row=row, column=0, padx=5, pady=2, sticky="w")
         owner_combo.bind("<<ComboboxSelected>>", self._on_combobox_selected)
         Tooltip(owner_combo, "Person whose age controls this Roth flow.", font=self._tooltip_font)
@@ -349,7 +344,7 @@ class RothEditFrame(ScalableFrameMixin, ttk.Frame):
         )
 
         delete_button = ttk.Button(
-            self, text="Delete", command=lambda f=flow: self._delete_flow(f), style="Roth.TButton"
+            self, text="Delete", width=7, command=lambda f=flow: self._delete_flow(f), style="Roth.TButton"
         )
         delete_button.grid(row=row, column=8, padx=5, pady=2, sticky="w")
 

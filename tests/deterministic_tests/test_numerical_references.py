@@ -22,6 +22,12 @@ R6 schema 2 dataset and engine. Every reference comparison and every approved-be
 liability (legacy_schema1_state_tax), so earlier corrections stay verified against the rules they changed. Only
 production_results runs R6; approved_state_tax_results differs from it by the state pin alone, and the C1 change is
 verified against it separately, without regenerating any reference.
+
+4.7.0 also removes the rounding of inflated IRMAA thresholds to the nearest $1,000. The approved references recorded
+rounded tier thresholds, so the two comparisons with frozen outputs (current_results and approved_rule_results) pin that
+rounding (legacy_rounded_irmaa_thresholds). The removal is verified separately against the pinned results: only the
+reported tier thresholds change, by less than $500 in nominal dollars, and real-dollar thresholds are the constant base
+thresholds.
 """
 
 import copy
@@ -36,8 +42,9 @@ from src.warpsimlab.sim import run_sim_core
 from src.warpsimlab.utils.rmd import determine_rmd_start_age
 from tests.invariant_helpers import reference_taxable_social_security
 from tests.legacy_financial_data import (
-    legacy_2026_financial_data, legacy_full_social_security_inclusion, legacy_percentage_inflation_withdrawal_base,
-    legacy_schema1_state_tax, legacy_survivor_couple_deposits,
+    LEGACY_IRMAA_BASE_YEAR, LEGACY_IRMAA_THRESHOLDS, legacy_2026_financial_data, legacy_full_social_security_inclusion,
+    legacy_percentage_inflation_withdrawal_base, legacy_rounded_irmaa_thresholds, legacy_schema1_state_tax,
+    legacy_survivor_couple_deposits,
 )
 from tests.numerical_reference_helpers import (
     ATOL, RTOL, compare_core, load_reference, read_json,
@@ -183,18 +190,31 @@ def manifest():
     return document
 
 
-def _run_case_with_approved_financial_data(name):
+def _run_case_with_unrounded_irmaa_thresholds(name):
     """Run a case under the current RMD rule with the 2026 financial data, full Social Security inclusion, withdrawal
-    base, survivor deposits and schema 1 state tax in force when the references were approved."""
+    base, survivor deposits and schema 1 state tax in force when the references were approved, and the 4.7.0
+    unrounded IRMAA thresholds."""
     with legacy_2026_financial_data(), legacy_full_social_security_inclusion(), legacy_percentage_inflation_withdrawal_base(), \
             legacy_survivor_couple_deposits(), legacy_schema1_state_tax():
         return run_case(name)
+
+
+def _run_case_with_approved_financial_data(name):
+    """As above, with the rounded IRMAA thresholds in force when the references were approved."""
+    with legacy_rounded_irmaa_thresholds():
+        return _run_case_with_unrounded_irmaa_thresholds(name)
 
 
 @pytest.fixture(scope="module")
 def current_results():
     # A broken withdrawal case must not prevent expense cases from being compared.
     return lru_cache(maxsize=None)(_run_case_with_approved_financial_data)
+
+
+@pytest.fixture(scope="module")
+def unrounded_threshold_results():
+    """current_results without the IRMAA threshold rounding pin."""
+    return lru_cache(maxsize=None)(_run_case_with_unrounded_irmaa_thresholds)
 
 
 @pytest.fixture(scope="module")
@@ -260,7 +280,7 @@ def _run_case_with_approved_rmd_start_age(name):
 
     with patch.object(run_sim_core, "determine_rmd_start_age", approved_start_age), legacy_2026_financial_data(), \
             legacy_full_social_security_inclusion(), legacy_percentage_inflation_withdrawal_base(), \
-            legacy_survivor_couple_deposits(), legacy_schema1_state_tax():
+            legacy_survivor_couple_deposits(), legacy_schema1_state_tax(), legacy_rounded_irmaa_thresholds():
         result = run_case(name)
     assert calls, f"{name}: the core no longer determines RMD starting ages through run_sim_core"
     return result
@@ -800,3 +820,65 @@ def test_c1_state_tax_changes_only_the_direct_state_liability_in_the_first_proje
     np.testing.assert_array_equal(current["gross_income"][:, 1], approved["gross_income"][:, 1], strict=True)
     net = change("net_income_husband") + change("net_income_wife")
     np.testing.assert_allclose(net, -state, rtol=0, atol=1e-6, err_msg=name)
+
+
+IRMAA_THRESHOLD_FIELDS = ("irmaa_lower_threshold", "irmaa_upper_threshold")
+
+
+def _leaves(value, prefix=""):
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield from _leaves(item, f"{prefix}.{key}".lstrip("."))
+    else:
+        yield prefix, value
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_unrounded_irmaa_thresholds_change_only_the_reported_tier_thresholds(name, current_results,
+                                                                             unrounded_threshold_results):
+    """4.7.0 removes the $1,000 rounding of inflated IRMAA thresholds, verified against the pinned approved rounding.
+
+    No reference lookback MAGI lies between a rounded and an unrounded threshold, so tiers, surcharges and every other
+    output are identical. Nominal thresholds round to the approved values. Every case starts in the legacy 2026
+    Medicare base year, so in real dollars the lower tier thresholds are the constant base thresholds.
+    """
+    approved, approved_inputs = current_results(name)
+    current, current_inputs = unrounded_threshold_results(name)
+    assert current_inputs == approved_inputs, name
+    current_leaves = dict(_leaves(current))
+    approved_leaves = dict(_leaves(approved))
+    assert current_leaves.keys() == approved_leaves.keys(), name
+    for field, value in approved_leaves.items():
+        if field not in IRMAA_THRESHOLD_FIELDS:
+            np.testing.assert_array_equal(current_leaves[field], value, err_msg=f"{name}.{field}", strict=True)
+    assert np.all(current["year"][:, 0] == LEGACY_IRMAA_BASE_YEAR), name
+    real = name.endswith("_real")
+    for field in IRMAA_THRESHOLD_FIELDS:
+        unrounded = current[field]
+        rounded = approved[field]
+        np.testing.assert_array_equal(np.isnan(unrounded), np.isnan(rounded), err_msg=f"{name}.{field}", strict=True)
+        finite = ~np.isnan(unrounded)
+        if not real:
+            np.testing.assert_array_equal(np.round(unrounded[finite] / 1000.0) * 1000.0, rounded[finite],
+                                          err_msg=f"{name}.{field}", strict=True)
+            assert np.all(np.abs(unrounded[finite] - rounded[finite]) <= 500.0), name
+    if any(np.any(~np.isnan(approved[field])) for field in IRMAA_THRESHOLD_FIELDS):
+        assert np.any(current["irmaa_lower_threshold"] != approved["irmaa_lower_threshold"]), name
+    if not real:
+        return
+    # Real dollars: a tier's lower threshold is the base threshold below it (tiers 1 to 4; tier 5 starts at the frozen
+    # top threshold), and its upper threshold the base threshold above it (tiers 0 to 3).
+    checked = 0
+    for path, year in zip(*np.nonzero(~np.isnan(current["irmaa_lower_threshold"]) | ~np.isnan(current["irmaa_upper_threshold"]))):
+        filing_key = "Other"
+        if current["irmaa_filing_status_single"][path, year]:
+            filing_key = "Single"
+        level = int(current["irmaa_level"][path, year])
+        base = LEGACY_IRMAA_THRESHOLDS[filing_key]
+        if 1 <= level <= 4:
+            assert current["irmaa_lower_threshold"][path, year] == pytest.approx(base[level - 1], rel=1e-12, abs=0), (name, path, year)
+            checked += 1
+        if level <= 3:
+            assert current["irmaa_upper_threshold"][path, year] == pytest.approx(base[level], rel=1e-12, abs=0), (name, path, year)
+            checked += 1
+    assert checked > 0, name

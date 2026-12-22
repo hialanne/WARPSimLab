@@ -92,3 +92,30 @@ def test_tax_report_rows_reconcile_to_core_and_2027_parameters(tmp_path, monkeyp
     assert "2026 IRMAA" not in html
     for tier, single_range, joint_range, annual in PUBLISHED_2027_REFERENCE:
         assert single_range in html and joint_range in html
+
+
+# Only an available enabled lookback reports its tier range: 60,000 is below the published 112,000.
+@pytest.mark.parametrize("irmaa_enabled,historical,expected_tiers,expected_basis,expected_upper", [
+    (False, dict(two_years_prior=160_000, one_year_prior=120_000), ["Not Enabled"] * 3, [160_000, 120_000, 60_000],
+     [None, None, None]),
+    (False, dict(two_years_prior=None, one_year_prior=None), ["Not Enabled"] * 3, [None, None, 60_000], [None, None, None]),
+    (True, dict(two_years_prior=None, one_year_prior=None), ["Unavailable", "Unavailable", "No IRMAA"], [None, None, 60_000],
+     [None, None, 112_000]),
+])
+def test_disabled_irmaa_and_missing_lookback_magi_are_reported_distinctly(irmaa_enabled, historical, expected_tiers,
+                                                                          expected_basis, expected_upper):
+    """Disabled IRMAA is reported as Not Enabled whether or not historical MAGI exists; enabled IRMAA without
+    historical MAGI is Unavailable until simulated MAGI from 2028 reaches the 2030 lookback. Neither charges IRMAA."""
+    case = make_case()
+    case["sim_config"].irmaa_enabled = irmaa_enabled
+    case["sim_config"].historical_magi = historical
+    report = TaxReportData(**build_tax_report_data_from_pipeline(**case))
+    rows = report.irmaa_yearly_rows
+    assert [row["IRMAA Year"] for row in rows] == [2028, 2029, 2030]
+    assert [row["IRMAA Tier"] for row in rows] == expected_tiers
+    assert [row["IRMAA MAGI Basis"] for row in rows] == expected_basis
+    for row in rows:
+        assert row["Medicare Active"] and row["Annual IRMAA"] == 0.0 and row["Lower Threshold"] is None
+    assert [row["Upper Threshold"] for row in rows] == expected_upper
+    assert report.irmaa_milestones["First Medicare Year"]["IRMAA Tier"] == expected_tiers[0]
+    assert "Status" in report.irmaa_milestones["First IRMAA Year"]

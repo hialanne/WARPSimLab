@@ -612,3 +612,133 @@ def test_real_panels_stay_readable_across_redraws_and_plot_family_changes(monkey
         assert positions[-1] == pytest.approx(positions[0], abs=1e-6)
     finally:
         manager.close_plots()
+
+
+class LayoutRoot:
+    def __init__(self, x, y, width, height):
+        self.x, self.y, self.width, self.height = x, y, width, height
+
+    def update_idletasks(self):
+        pass
+
+    def winfo_width(self):
+        return self.width
+
+    def winfo_height(self):
+        return self.height
+
+    def winfo_rootx(self):
+        return self.x
+
+    def winfo_rooty(self):
+        return self.y
+
+    def winfo_screenwidth(self):
+        return 3840
+
+    def winfo_screenheight(self):
+        return 1080
+
+
+class LayoutWindow:
+    def __init__(self, reqwidth=300):
+        self.reqwidth = reqwidth
+        self.geometries = []
+
+    def update_idletasks(self):
+        pass
+
+    def winfo_reqwidth(self):
+        return self.reqwidth
+
+    def winfo_reqheight(self):
+        return 400
+
+    def geometry(self, value):
+        self.geometries.append(value)
+
+    def winfo_geometry(self):
+        return self.geometries[-1]
+
+
+def _make_layout_manager(root, work_area, layout_mode=None, layout=None):
+    queried = []
+
+    def get_monitor_work_area(x, y):
+        queried.append((x, y))
+        return work_area
+
+    main_gui = SimpleNamespace(root=root, _get_monitor_work_area=get_monitor_work_area,
+                               display_settings={"scenario_explorer": {"layout_mode": layout_mode, "layout": layout}})
+    manager = mod.ScenarioPlotManager(main_gui, lambda: None)
+    windows = []
+    for name in ("income_fig", "portfolio_fig"):
+        window = LayoutWindow()
+        setattr(manager, name, SimpleNamespace(canvas=SimpleNamespace(manager=SimpleNamespace(window=window))))
+        windows.append(window)
+    return manager, windows[0], windows[1], queried
+
+
+# Automatic layout from the main window size, constrained by the monitor work area. Expected geometries are independent
+# arithmetic on the 1707 x 1067 development layout (gap 20, Dashboard 43% of the width left after three gaps):
+# - 960 x 600 main window (0.8 of the 1200 x 750 reference) on a 1920 x 1040 work area: scale 0.8, layout 1365 x 853,
+#   gap 16, usable 1317 x 805, Dashboard 566 x 821, plots 751 x (805 - 2 * 36 chrome) // 2 = 366, centered on the main
+#   window at (960, 520) from (278, 94).
+# - A main window filling a 1707 x 1067 work area: the work area limits the scale to 1, the development layout itself.
+# - 960 x 600 at the bottom right of a secondary monitor (1920, 0)-(3840, 1040): scale 0.8, clamped to (2475, 187).
+@pytest.mark.parametrize("root,work_area,dashboard,income,portfolio", [
+    (LayoutRoot(480, 220, 960, 600), (0, 0, 1920, 1040), "566x821+294+110", "751x366+876+110", "751x366+876+528"),
+    (LayoutRoot(0, 0, 1707, 1067), (0, 0, 1707, 1067), "708x1027+20+20", "939x503+748+20", "939x503+748+543"),
+    (LayoutRoot(2880, 440, 960, 600), (1920, 0, 3840, 1040), "566x821+2491+203", "751x366+3073+203", "751x366+3073+621"),
+])
+def test_automatic_layout_scales_from_main_window_within_monitor_work_area(root, work_area, dashboard, income, portfolio):
+    manager, income_window, portfolio_window, queried = _make_layout_manager(root, work_area)
+    dashboard_window = LayoutWindow()
+    manager.position_windows(dashboard_window)
+    assert queried == [(root.x + root.width // 2, root.y + root.height // 2)]
+    assert (dashboard_window.geometries, income_window.geometries, portfolio_window.geometries) == ([dashboard], [income], [portfolio])
+    left, top, right, bottom = work_area
+    for geometry in (dashboard, income, portfolio):
+        size, x, y = geometry.split("+")
+        width, height = size.split("x")
+        assert left <= int(x) and int(x) + int(width) <= right, geometry
+        assert top <= int(y) and int(y) + int(height) <= bottom, geometry
+
+
+def test_automatic_layout_does_not_fill_a_large_monitor_for_a_reference_size_main_window():
+    # Before 4.7.0 the layout filled the monitor; now a 1200 x 750 main window gives the 1707 x 1067 development layout
+    # on a 3840 x 2100 work area, keeping the Dashboard and plot proportions, centered on the main window at
+    # (1920, 1075) from (1920 - 853, 1075 - 533) = (1067, 542).
+    manager, income_window, portfolio_window, queried = _make_layout_manager(LayoutRoot(1320, 700, 1200, 750), (0, 0, 3840, 2100))
+    dashboard_window = LayoutWindow()
+    manager.position_windows(dashboard_window)
+    assert dashboard_window.geometries == ["708x1027+1087+562"]
+    assert income_window.geometries == ["939x503+1815+562"]
+    assert portfolio_window.geometries == ["939x503+1815+1085"]
+
+
+def test_automatic_layout_widens_dashboard_to_its_requested_width_and_narrows_the_plots():
+    # Platform font scaling can make the Dashboard request more than its share (566 at scale 0.8); the plots take the rest.
+    manager, income_window, portfolio_window, queried = _make_layout_manager(LayoutRoot(480, 220, 960, 600), (0, 0, 1920, 1040))
+    dashboard_window = LayoutWindow(reqwidth=700)
+    manager.position_windows(dashboard_window)
+    assert dashboard_window.geometries == ["700x821+294+110"]
+    assert income_window.geometries == ["617x366+1010+110"]
+    assert portfolio_window.geometries == ["617x366+1010+528"]
+
+
+def test_remembered_layout_is_restored_unscaled_and_restore_layout_uses_automatic_sizing():
+    saved = {"income_plot": "800x400+900+50", "portfolio_plot": "800x400+900+500", "dashboard": "600x900+50+50"}
+    manager, income_window, portfolio_window, queried = _make_layout_manager(
+        LayoutRoot(480, 220, 960, 600), (0, 0, 1920, 1040), layout_mode=mod.SCENARIO_LAYOUT_REMEMBER, layout=dict(saved))
+    dashboard_window = LayoutWindow()
+    assert manager.restore_saved_layout(dashboard_window) is True
+    assert (income_window.geometries, portfolio_window.geometries, dashboard_window.geometries) == (
+        [saved["income_plot"]], [saved["portfolio_plot"]], [saved["dashboard"]])
+    assert queried == []
+    # Restore Layout positions the windows automatically and leaves the remembered layout for the next session.
+    manager.position_windows(dashboard_window)
+    assert dashboard_window.geometries[-1] == "566x821+294+110"
+    assert income_window.geometries[-1] == "751x366+876+110"
+    assert portfolio_window.geometries[-1] == "751x366+876+528"
+    assert manager.main_gui.display_settings["scenario_explorer"]["layout"] == saved

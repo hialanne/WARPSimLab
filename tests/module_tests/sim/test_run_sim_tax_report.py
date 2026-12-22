@@ -106,7 +106,7 @@ def test_irmaa_rows_milestones_and_reference_tiers():
     core["irmaa_lookback_available"][0, 2] = 1
     core["irmaa_level"][0, 2] = 1
     core["irmaa"][0, 2] = 1000
-    rows = mod._build_irmaa_yearly_rows(core, SimpleNamespace(age=63, medicare_start_age=65), None, SimpleNamespace())
+    rows = mod._build_irmaa_yearly_rows(core, SimpleNamespace(age=63, medicare_start_age=65), None, SimpleNamespace(irmaa_enabled=True))
     assert [row["IRMAA Tier"] for row in rows] == ["Not on Medicare", "Tier 1"]
     assert rows[1]["MAGI Year"] == 2025
     milestones = mod._build_irmaa_milestones(rows)
@@ -117,6 +117,33 @@ def test_irmaa_rows_milestones_and_reference_tiers():
     assert len(reference) == 6 and reference[0]["Annual IRMAA / Person"] == 0
     for row in reference:
         assert row["Annual IRMAA / Two People"] == 2 * row["Annual IRMAA / Person"]
+
+
+# Precedence: Medicare enrollment, then the IRMAA setting, then lookback MAGI availability, then the tier.
+@pytest.mark.parametrize("level,medicare_active,lookback_available,irmaa_enabled,expected", [
+    (None, False, False, False, "Not on Medicare"), (3, False, True, True, "Not on Medicare"),
+    (None, True, False, False, "Not Enabled"), (2, True, True, False, "Not Enabled"),
+    (None, True, False, True, "Unavailable"), (None, True, True, True, "Unavailable"), (2, True, False, True, "Unavailable"),
+    (0, True, True, True, "No IRMAA"), (1, True, True, True, "Tier 1"), (2, True, True, True, "Tier 2"),
+    (3, True, True, True, "Tier 3"), (4, True, True, True, "Tier 4"), (5, True, True, True, "Tier 5"),
+])
+def test_irmaa_tier_label_distinguishes_disabled_irmaa_from_missing_lookback_magi(level, medicare_active, lookback_available,
+                                                                                 irmaa_enabled, expected):
+    assert mod._irmaa_tier_label(level, medicare_active, lookback_available, irmaa_enabled) == expected
+
+
+@pytest.mark.parametrize("irmaa_enabled,expected", [(True, ["Unavailable", "No IRMAA"]), (False, ["Not Enabled", "Not Enabled"])])
+def test_irmaa_rows_report_the_setting_from_the_simulation_configuration(irmaa_enabled, expected):
+    # Medicare in both years; the first has no lookback MAGI, the second a tier 0 lookback.
+    core = {key: np.zeros((1, 3)) for key in (
+        "husband_alive wife_alive irmaa_lookback_available irmaa_level irmaa_filing_status_single irmaa_lookback_magi irmaa_lower_threshold irmaa_upper_threshold irmaa medicare_cost").split()}
+    core.update(year=np.array([[2026, 2027, 2028]]), terminal_year=np.array([-1]))
+    core["husband_alive"][:] = 1
+    core["irmaa_level"][0, 1] = -1
+    core["irmaa_lookback_available"][0, 2] = 1
+    rows = mod._build_irmaa_yearly_rows(core, SimpleNamespace(age=70, medicare_start_age=65), None, SimpleNamespace(irmaa_enabled=irmaa_enabled))
+    assert [row["IRMAA Tier"] for row in rows] == expected
+    assert rows[0]["IRMAA MAGI Basis"] is None
 
 
 @pytest.mark.parametrize("fail", [False, True])

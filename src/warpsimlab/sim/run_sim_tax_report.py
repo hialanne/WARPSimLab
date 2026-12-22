@@ -48,9 +48,12 @@ def _optional_float(value):
     return value
 
 
-def _irmaa_tier_label(level, medicare_active, lookback_available):
+def _irmaa_tier_label(level, medicare_active, lookback_available, irmaa_enabled):
     if not medicare_active:
         return "Not on Medicare"
+
+    if not irmaa_enabled:
+        return "Not Enabled"
 
     if not lookback_available or level is None:
         return "Unavailable"
@@ -112,7 +115,7 @@ def _build_irmaa_yearly_rows(core, husband, wife, sim_config):
             "Medicare Active": medicare_active,
             "IRMAA MAGI Basis": lookback_magi,
             "Filing Status": filing_status,
-            "IRMAA Tier": _irmaa_tier_label(level, medicare_active, lookback_available),
+            "IRMAA Tier": _irmaa_tier_label(level, medicare_active, lookback_available, sim_config.irmaa_enabled),
             "Lower Threshold": lower_threshold,
             "Upper Threshold": upper_threshold,
             "Annual IRMAA": _as_float(core["irmaa"][0, i]),

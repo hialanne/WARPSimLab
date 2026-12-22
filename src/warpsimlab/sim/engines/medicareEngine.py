@@ -157,10 +157,6 @@ def get_irmaa_lookback_filing_status_single(year, sim_index, results, sim_config
     return bool(results["filing_status_single"][sim_index, year - 2])
 
 
-def _round_irmaa_threshold(value):
-    return round(value / 1000.0) * 1000.0
-
-
 def _get_irmaa_thresholds(year, filing_status_single, sim_config, run_context=None, path_context=None):
     if run_context.medicare_base_year_anchor_factor is None:
         prepare_medicare_run_context(sim_config, run_context)
@@ -178,7 +174,7 @@ def _get_irmaa_thresholds(year, filing_status_single, sim_config, run_context=No
         if index == 4:
             factor = _get_top_threshold_factor(year, sim_config, run_context, path_context=path_context)
 
-        thresholds.append(_round_irmaa_threshold(base_threshold * factor))
+        thresholds.append(base_threshold * factor)
 
     return thresholds
 

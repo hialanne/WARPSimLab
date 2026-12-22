@@ -3,8 +3,8 @@ that consume them.
 
 A successful patch only proves that an attribute was replaced. These tests verify the pinned values through the prepared
 tax year cache, the combined tax and payroll calculations the core calls, the QCD limit, the IRMAA tiers and
-surcharges, the core's retirement withdrawals and the core's state tax, and that the bundled 2027 data, CF-02 and the
-C1 state engine are restored afterwards.
+surcharges, the core's retirement withdrawals, the core's state tax and the core's IRMAA thresholds, and that the
+bundled 2027 data, CF-02, the C1 state engine and the unrounded thresholds are restored afterwards.
 """
 
 from types import SimpleNamespace
@@ -21,7 +21,8 @@ from src.warpsimlab.sim.engines import (
 from src.warpsimlab.sim.simulationObject import PathContext, RunContext
 from tests.architectural_helpers import household_schedule_row, make_market_period_selection, make_person, make_portfolio, make_simulation
 from tests.legacy_financial_data import (
-    legacy_2026_financial_data, legacy_percentage_inflation_withdrawal_base, legacy_schema1_state_tax,
+    legacy_2026_financial_data, legacy_percentage_inflation_withdrawal_base, legacy_rounded_irmaa_thresholds,
+    legacy_schema1_state_tax,
 )
 
 
@@ -174,3 +175,39 @@ def test_schema1_state_pin_reaches_the_core_state_tax_and_c1_is_restored_afterwa
     current_dividends = current["qualified_equity_distributions"][0, 1:]
     assert np.all(np.abs(current["state_income_tax"][0, 1:] - (wages + current_dividends) * 0.044) > 1.0)
     assert taxStateEngine.calculate_state_income_tax_v2.__module__ == taxStateEngine.__name__
+
+
+def test_rounded_threshold_pin_reaches_the_core_irmaa_and_unrounded_thresholds_are_restored_afterwards():
+    # Single from 2026 at 3% inflation with the bundled 2027 data. The first threshold is 112,000 / 1.03 = 108,737.86 in
+    # 2026, the published 112,000 in 2027 and 112,000 * 1.03 = 115,360 in 2028; the approved rule rounded these to
+    # 109,000, 112,000 and 115,000. The 2026 lookback MAGI of 115,200 used for 2028 lies between the 2028 values, so it
+    # is tier 1 only under the pin.
+    config = make_simulation(years_to_simulate=2, irmaa_enabled=True,
+                             historical_magi=dict(two_years_prior=100_000.0, one_year_prior=115_200.0),
+                             market_period_selection=make_market_period_selection(inflation=3.0))
+
+    def irmaa_core():
+        return run_pipeline(make_portfolio(cash_post=100_000), make_portfolio(), make_person(age=70), make_person(),
+                            DynamicExpenses(), config, force_num_sims=1)["core"]
+
+    def thresholds():
+        run_context, path_context = prepared_run(config)
+        expenseEngine.initialize_expense_engine_for_simulation(config, run_context=run_context, path_context=path_context)
+        medicareEngine.initialize_medicare_engine_for_simulation(config, run_context=run_context, path_context=path_context)
+        return medicareEngine._get_irmaa_thresholds(0, True, config, run_context=run_context, path_context=path_context)
+
+    with legacy_rounded_irmaa_thresholds():
+        assert thresholds() == [109_000.0, 137_000.0, 172_000.0, 206_000.0, 500_000.0]
+        legacy = irmaa_core()
+    assert thresholds()[0] == pytest.approx(112_000 / 1.03, rel=1e-12, abs=0)
+    current = irmaa_core()
+    assert config.start_year == 2026 and current["year"][0, 2] == 2028
+    # 2027 compares the 2025 lookback with the published thresholds in both runs.
+    assert legacy["irmaa_level"][0, 1] == current["irmaa_level"][0, 1] == 0
+    assert legacy["irmaa_upper_threshold"][0, 1] == current["irmaa_upper_threshold"][0, 1] == 112_000.0
+    # 2028: rounded tier 1 (over 115,000 to 141,000 * 1.03 = 145,230, rounded 145,000) against unrounded tier 0.
+    assert legacy["irmaa_level"][0, 2] == 1 and current["irmaa_level"][0, 2] == 0
+    assert (legacy["irmaa_lower_threshold"][0, 2], legacy["irmaa_upper_threshold"][0, 2]) == (115_000.0, 145_000.0)
+    assert current["irmaa_upper_threshold"][0, 2] == pytest.approx(115_360.0, rel=1e-12, abs=0)
+    assert legacy["irmaa"][0, 2] > 0.0 and current["irmaa"][0, 2] == 0.0
+    assert medicareEngine._get_irmaa_thresholds.__module__ == medicareEngine.__name__

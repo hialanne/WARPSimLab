@@ -14,8 +14,8 @@ module would succeed silently without reaching the calculation, so test_legacy_f
 the prepared year caches and calculations rather than through the patched attributes.
 
 The approved behavior pins that follow restore calculation rules changed after approval: full federal inclusion of
-Social Security benefits, the pre-CF-02 Percentage + Inflation withdrawal base, the pre-SURV-01 couple deposits and
-the pre-C1 schema 1 state income tax.
+Social Security benefits, the pre-CF-02 Percentage + Inflation withdrawal base, the pre-SURV-01 couple deposits, the
+pre-C1 schema 1 state income tax and the IRMAA threshold rounding removed in 4.7.0.
 """
 
 from contextlib import ExitStack
@@ -177,4 +177,26 @@ def legacy_schema1_state_tax():
 
     stack = ExitStack()
     stack.enter_context(patch.object(taxStateEngine, "calculate_state_income_tax_v2", approved_state_tax))
+    return stack
+
+
+def legacy_rounded_irmaa_thresholds():
+    """Context manager that restores the rounding of inflated IRMAA thresholds to the nearest $1,000 in force when the
+    numerical references were approved.
+
+    4.7.0 removes the rounding, so each threshold is the base threshold times its inflation factor. The approved rule
+    rounded each of those products with round(value / 1000.0) * 1000.0. Both the tier lookup and the core's household
+    IRMAA reach the thresholds through medicareEngine._get_irmaa_thresholds at call time, so the pin rounds its results
+    there; the base-year anchor, inflation factors, top-threshold freeze and tier boundary rules stay in production.
+    """
+    current = medicareEngine._get_irmaa_thresholds
+
+    def rounded_thresholds(year, filing_status_single, sim_config, run_context=None, path_context=None):
+        thresholds = []
+        for value in current(year, filing_status_single, sim_config, run_context=run_context, path_context=path_context):
+            thresholds.append(round(value / 1000.0) * 1000.0)
+        return thresholds
+
+    stack = ExitStack()
+    stack.enter_context(patch.object(medicareEngine, "_get_irmaa_thresholds", rounded_thresholds))
     return stack

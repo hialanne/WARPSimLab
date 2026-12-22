@@ -7,6 +7,7 @@ import matplotlib.pyplot as plt
 from src.warpsimlab.plots.plotYearlyIncome import draw_yearly_income
 from src.warpsimlab.plots.plotPortfolioProjection import draw_portfolio_projection
 from src.warpsimlab.gui.gui_settings import SCENARIO_LAYOUT_REMEMBER, geometry_is_visible, save_display_settings
+from src.warpsimlab.gui.gui_settings import MAIN_WINDOW_REFERENCE_WIDTH, MAIN_WINDOW_REFERENCE_HEIGHT
 
 
 PLOT_FAMILY_INCOME = "income"
@@ -200,17 +201,28 @@ class ScenarioPlotManager:
             root = self.main_gui.root
             root.update_idletasks()
 
-            root_center_x = root.winfo_rootx() + root.winfo_width() // 2
-            root_center_y = root.winfo_rooty() + root.winfo_height() // 2
+            main_width = root.winfo_width()
+            main_height = root.winfo_height()
+            root_center_x = root.winfo_rootx() + main_width // 2
+            root_center_y = root.winfo_rooty() + main_height // 2
             work_left, work_top, work_right, work_bottom = self.main_gui._get_monitor_work_area(root_center_x, root_center_y)
-
-            screen_width = work_right - work_left
-            screen_height = work_bottom - work_top
 
             development_screen_width = SCENARIO_DEVELOPMENT_SCREEN_WIDTH
             development_screen_height = SCENARIO_DEVELOPMENT_SCREEN_HEIGHT
 
-            scale = min(screen_width / development_screen_width, screen_height / development_screen_height)
+            # Match the main window scale while keeping all three windows on the monitor.
+            scale = min(
+                main_width / MAIN_WINDOW_REFERENCE_WIDTH,
+                main_height / MAIN_WINDOW_REFERENCE_HEIGHT,
+                (work_right - work_left) / development_screen_width,
+                (work_bottom - work_top) / development_screen_height,
+            )
+
+            screen_width = int(development_screen_width * scale)
+            screen_height = int(development_screen_height * scale)
+
+            layout_left = max(work_left, min(root_center_x - screen_width // 2, work_right - screen_width))
+            layout_top = max(work_top, min(root_center_y - screen_height // 2, work_bottom - screen_height))
 
             gap = max(10, int(SCENARIO_BASE_GAP * scale))
             usable_width = screen_width - gap * 3
@@ -230,9 +242,9 @@ class ScenarioPlotManager:
             plot_height = (usable_height - 2 * window_chrome) // 2
             dashboard_height = usable_height + gap
 
-            dashboard_x = work_left + gap
+            dashboard_x = layout_left + gap
             plot_x = dashboard_x + dashboard_width + gap
-            top_y = work_top + gap
+            top_y = layout_top + gap
             portfolio_y = top_y + plot_height + gap + window_chrome
 
             debug = getattr(self.main_gui, "scenario_debug", False)

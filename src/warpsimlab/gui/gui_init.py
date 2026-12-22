@@ -344,9 +344,11 @@ class PortfolioSimulatorGUI(
         )
 
         # Default simulation settings
-        # Default simulation settings
+        # 
+        # For year, we use the later of the current year and the year represented by the tax tables.
+        #
         self.simulation_settings = {
-            "start_year": datetime.now().year,
+            "start_year": max(datetime.now().year, load_federal_tax_data()["metadata"]["tax_year"]),
             "longevity_mode": "fixed_years",
             "fixed_years_to_simulate": DEFAULT_YEARS,
             "years_to_simulate": DEFAULT_YEARS,
@@ -364,7 +366,7 @@ class PortfolioSimulatorGUI(
             "results_mode": "fill",
             "risk_analysis_plot_style": "fill",
             "use_correlated_returns": True,
-            "risk_analysis_mode": "historical_windows",
+            "risk_analysis_mode": "monte_carlo",
             "historical_asset_returns_file": "us_asset_returns.json",
             "historical_inflation_file": "us_inflation.json",
             "historical_window_mode": "rolling_overlapping_all",
