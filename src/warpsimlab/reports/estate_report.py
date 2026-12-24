@@ -439,6 +439,9 @@ def _render_monte_carlo_chart(analysis):
     )
 
     for label, value, color, dash in markers:
+        if value < lower or value > upper:
+            continue
+
         x = x_position(value)
         marker_text = f"{label}: {_fmt_currency(value)}"
 
@@ -1300,10 +1303,10 @@ def _render_monte_carlo_analysis(report_data):
     <h2>Monte Carlo Analysis</h2>
 
     <p class="section-intro">
-        The financial projection represents one modeled financial outcome.
-        Monte Carlo analysis explores how different market return sequences
-        can affect the investment portfolio remaining at the end of the
-        projection.
+        Monte Carlo analysis explores how different market returns affect
+        the investment portfolio remaining at the end of the projection.
+        The histogram displays outcomes from the 1st through the 99th
+        percentile. Summary statistics include all simulations.
     </p>
 
     <p>

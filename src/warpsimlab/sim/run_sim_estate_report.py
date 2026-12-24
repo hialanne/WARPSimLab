@@ -224,26 +224,17 @@ def _build_monte_carlo_analysis(
     for label, value in zip(percentile_labels, percentile_values):
         percentiles[label] = float(value)
 
-    # Include the deterministic reference and zero in the histogram range.
-    lower = float(percentile_values[0])
-    upper = float(percentile_values[-1])
+    # Limit the histogram to the 1st through 99th percentiles.
+    # Preserve all simulations for the numerical summary.
+    lower, upper = np.percentile(ending_values, [1, 99], method="nearest")
 
-    if deterministic_value < lower:
-        lower = deterministic_value
+    visible = ending_values[(ending_values >= lower) & (ending_values <= upper)]
 
-    if deterministic_value > upper:
-        upper = deterministic_value
-
-    if lower > 0.0:
-        lower = 0.0
-
-    if upper < 0.0:
-        upper = 0.0
-
+    # Provide a usable plotting range when all displayed values are identical.
     if upper == lower:
         upper = lower + 1000.0
 
-    counts, edges = np.histogram(ending_values, bins=25, range=(lower, upper))
+    counts, edges = np.histogram(visible, bins=25, range=(lower, upper))
 
     return {
         "scenario_count": int(len(ending_values)),
