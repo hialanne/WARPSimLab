@@ -1,34 +1,68 @@
 # WARPSimLab
 
-**Free, open-source educational personal finance and retirement simulation software**
+**Free, open-source personal finance and retirement planning software for U.S. households**
 
-WARPSimLab is a desktop application for examining how income, expenses, taxes, investments, and retirement assumptions affect long-term financial outcomes. It runs locally on your computer and is intended for exploration and education, not prediction or professional advice.
+WARPSimLab lets you explore how retirement dates, spending, taxes and investment returns affect your finances year by year. Model one person or a couple, change an assumption and see how the results change.
 
-**Official website and downloads:** https://warpsimlab.org/downloads.html
+The desktop application runs locally on Windows, macOS and Linux. Once installed, you can run simulations offline without an account or subscription. Your financial data stays on your computer.
 
-**Source code:** https://github.com/hialanne/WARPSimLab
+[Download WARPSimLab](https://warpsimlab.org/downloads.html) · [Website](https://warpsimlab.org/) · [Reports](#reports) · [Installation](#download-and-install) · [Source code](https://github.com/hialanne/WARPSimLab) · [MIT License](LICENSE.txt)
 
-**License:** MIT
+## Explore a retirement plan
 
-## What WARPSimLab does
+What happens if you retire two years earlier? What if the stock market drops just as you start drawing from your savings? How much could you leave to your heirs?
 
-WARPSimLab provides several complementary ways to examine a financial scenario:
+**Scenario Explorer** lets you compare two scenarios side by side. Move sliders for retirement age, Social Security claiming age, spending, inflation, investment fees or asset allocation and watch the charts change.
 
-- **Deterministic projections:** Project a single financial path using selected assumptions.
-- **Historical Windows:** Apply a scenario to rolling periods of historical market observations.
-- **Monte Carlo simulation:** Explore outcomes across simulated market paths.
-- **Scenario Explorer:** Compare a baseline scenario with changes to financial assumptions.
-- **Reports and visualizations:** Examine cash flow, portfolio values, taxes, asset allocation, and other simulation results.
+WARPSimLab offers three ways to examine the same plan.
 
-The model supports a range of household financial inputs, including investment accounts, Social Security, pensions, annuities, retirement withdrawals, and changing expenses. Tax rules and market behavior are modeled with simplifying assumptions and should not be treated as authoritative projections.
+| Simulation | How it works |
+| --- | --- |
+| **Deterministic projection** | Follow a single path using geometric average returns to model compound growth. |
+| **Historical Windows** | Replay actual annual market returns and inflation over rolling periods of U.S. history. With data from 1872 through 2025, a 30-year plan can be tested against 125 overlapping periods. |
+| **Monte Carlo simulation** | Generate many possible market paths using return, volatility and correlation assumptions for stocks, bonds and cash. Examine the range of outcomes and how often investments run out. |
+
+![Monte Carlo simulation over 30 years. The median inflation-adjusted portfolio value rises from about $80,000 to $600,000, with a dip around year 16.] <img src="warpsimlab-org/images/MonteCarlo4.png" width="60%" alt="Monte Carlo simulation">
+
+*The dark blue line shows the median portfolio value each year in inflation-adjusted dollars. The shaded bands contain the middle 20%, 40%, 60%, 80% and 98% of simulated values for that year.*
+
+## Financial modeling in version 4.7.0
+
+| Area | What you can model |
+| --- | --- |
+| Household | Separate retirement ages and lifespans for each person, with changes to income, expenses, account ownership and tax filing status after the first death. |
+| Income and expenses | Wages, Social Security benefits, pensions, annuities, additional income, recurring expenses and one-time purchases. |
+| Savings and investments | Taxable, tax-deferred, Roth and health savings accounts (HSAs) by owner. Set a stock, bond and cash mix for each account and explore annual rebalancing and investment fees. |
+| Real estate | Track home equity and appreciation in the deterministic projection and see how property contributes to the estate. Monte Carlo and Historical Windows exclude real estate. |
+| Retirement withdrawals | Fund expenses from savings or compare percentage-based, fixed-dollar and required-distribution strategies. |
+| Roth conversions | Schedule conversions by person and age, then examine their effect on taxes and account balances. |
+| Retirement distributions | Required minimum distributions (RMDs) by birth cohort and qualified charitable distributions (QCDs). |
+| Federal and state taxes | Estimate federal income and payroll taxes, taxable Social Security benefits, qualified dividends and state income taxes for all 50 states and Washington, D.C. State estimates vary in detail. The model omits realized capital gains on taxable investment sales. |
+| Medicare | Estimate premiums and income-related monthly adjustment amounts (IRMAA) for Parts B and D using income from two years earlier. |
+| Market assumptions | Choose among nine historical periods or adjust returns and inflation. Test sequence-of-returns risk by choosing the timing, severity and duration of a market downturn. |
+| Longevity and estate | Explore how lifespan, market conditions and the timing of a downturn affect what remains for beneficiaries. |
+
+## Reports
+
+WARPSimLab produces nine reports. Open them in a browser to view, print or save as PDF. Selected reports also offer CSV output for spreadsheet analysis.
+
+| Report | What it shows |
+| --- | --- |
+| **Executive Summary** | Key financial results, charts and assumptions in a shareable overview. |
+| **Year-by-Year Details** | Annual income, expenses, withdrawals, taxes, account balances and life events. |
+| **Tax and Medicare** | Annual and lifetime taxes, tax brackets, taxable Social Security, Medicare surcharges, RMDs and Roth activity. |
+| **Monte Carlo Risk** | The range of simulated portfolio values and how often and when investments run out. |
+| **Historical Window Risk** | Outcomes across historical periods, including the five best and five worst starting years. |
+| **Spending Comparison** | How up to seven spending levels affect portfolio depletion, ending balances and lifetime taxes. |
+| **Asset Allocation Comparison** | How the current investment mix compares with up to six alternative stock allocations. |
+| **Retirement & Social Security Comparison** | How combinations of retirement and claiming ages affect income, portfolio depletion and ending balances. |
+| **Estate Report** | Projected assets by account type under different lifespans and market conditions, before estate, inheritance and beneficiaries’ income taxes. |
+
+**Reading the depletion rate.** A path counts as depleted if the investment portfolio reaches zero in any year, even if it recovers later. Real estate is excluded. For example, if 25 of 500 paths reach zero, the depletion rate is 5%.
 
 ## Download and install
 
-Download WARPSimLab from the **official website**:
-
-https://warpsimlab.org/downloads.html
-
-The website links to release files hosted on GitHub. GitHub hosts the downloadable artifacts and source repository; warpsimlab.org is the primary user-facing download site.
+Visit the [downloads page](https://warpsimlab.org/downloads.html) for available packages and release versions.
 
 ### Windows (packaged application)
 
@@ -39,7 +73,7 @@ The Windows distribution is a ZIP archive containing the application.
 3. Keep the extracted application files and directories together.
 4. Run `WARPSimLab.exe` from the extracted folder.
 
-WARPSimLab 4.6.1's Windows executable is digitally signed. Windows SmartScreen can nevertheless warn about newly published or unfamiliar software; code signing does not guarantee immediate SmartScreen reputation.
+The Windows executable for version 4.6.1 is digitally signed. Windows SmartScreen can nevertheless warn about newly published or unfamiliar software. Code signing does not guarantee immediate SmartScreen reputation.
 
 ### macOS (Apple Silicon packaged application, 4.6.1)
 
@@ -59,7 +93,7 @@ The macOS distribution is a `.dmg` disk image for Apple Silicon (ARM64).
 xattr -dr com.apple.quarantine /Applications/WARPSimLab.app
 ```
 
-Removing the quarantine attribute bypasses a Gatekeeper check; it does not sign or validate the application. Do not use either method to bypass an explicit macOS malware-detection alert.
+Removing the quarantine attribute bypasses a Gatekeeper check. It does not sign or validate the application. Do not use either method to bypass an explicit macOS malware-detection alert.
 
 Apple documents the graphical procedure at https://support.apple.com/en-us/102445.
 
@@ -85,30 +119,6 @@ python3 WARPSimLab.py
 
 To run it again, activate the same virtual environment and run `python3 WARPSimLab.py`. Depending on the Ubuntu release, additional system packages for NumPy or Matplotlib may be needed.
 
-### macOS (run from source)
-
-If you prefer source execution, install Python 3.13 and open Terminal in the repository or extracted source directory:
-
-```bash
-python3.13 -m venv .venv
-source .venv/bin/activate
-python3 -m pip install -r requirements.txt
-python3 -m pip install pyobjc-framework-Cocoa
-python3 WARPSimLab.py
-```
-
-The packaged DMG is the simpler option for users who do not need a Python development environment.
-
-## Privacy and data
-
-WARPSimLab is designed to process entered financial information locally. It does not intentionally transmit personal financial scenario data to external services. Review the official website for current documentation and disclosures.
-
-## Reports and analysis
-
-WARPSimLab can produce graphical and tabular outputs, including an executive summary, year-by-year results, tax analysis, and risk reports for Historical Windows and Monte Carlo simulations. Its calculations depend on the assumptions, historical data, rules, and methods selected in the application.
-
-Historical outcomes do not predict future investment returns. Monte Carlo scenarios are simulated possibilities, not probabilities of particular personal outcomes guaranteed by the software.
-
 ## Development and testing
 
 WARPSimLab is a Python application using Tkinter and Matplotlib. The root-level `WARPSimLab.py` file launches the application.
@@ -119,18 +129,14 @@ After installing dependencies from `requirements.txt`, run the automated tests w
 python -m pytest
 ```
 
-The repository contains platform-specific PyInstaller specifications and GitHub Actions workflows used to package release builds. Build and release instructions are in `BUILDING.md`.
+The repository contains platform-specific PyInstaller specifications and GitHub Actions workflows used to package release builds. Build and release instructions are in [BUILDING.md](BUILDING.md).
 
-Bug reports, contributions, and source browsing are available at:
-
-https://github.com/hialanne/WARPSimLab
-
-## Limitations and disclaimer
-
-WARPSimLab is an educational simulator, not a financial planning, accounting, or tax-preparation service. Its financial and tax models are simplified and may not reflect all current laws, circumstances, or market behavior. Results are not guaranteed and should not be used as the sole basis for financial decisions.
-
-WARPSimLab does not provide financial, tax, legal, or investment advice.
+[Report a bug](https://github.com/hialanne/WARPSimLab/issues) or [browse the source code](https://github.com/hialanne/WARPSimLab). When reporting a problem, include the version, operating system and steps to reproduce it using a fictional household.
 
 ## License
 
-WARPSimLab is free and open source under the MIT License. See `LICENSE.txt` for the complete license.
+WARPSimLab is free and open source under the [MIT License](LICENSE.txt).
+
+## Disclaimer
+
+WARPSimLab is an educational simulator. Results depend on the assumptions and simplified financial and tax models used. They do not constitute financial, tax, legal or investment advice.
