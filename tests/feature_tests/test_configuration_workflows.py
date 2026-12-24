@@ -10,7 +10,7 @@ import pytest
 from src.warpsimlab.gui import gui_io
 from src.warpsimlab.sim.simulation import run_pipeline
 from tests.architectural_helpers import assert_tree_equal, public_input_tree
-from tests.feature_tests.workflow_helpers import inputs_from_gui, make_gui
+from tests.feature_tests.workflow_helpers import inputs_from_gui, make_gui, plan_controls, reselect_plan_controls
 
 
 @pytest.fixture
@@ -75,6 +75,7 @@ def test_edit_save_load_and_rerun_complete_financial_plan(tmp_path, monkeypatch,
     assert "Saved historical preset is no longer available: Controlled Test Assumptions." in market_warnings[0][1]
     assert reloaded.loaded_data_file == str(path)
     assert reloaded._load_recent_data_dirs() == [tmp_path]
+    reselect_plan_controls(reloaded, plan_controls(gui))
     assert_tree_equal(run_pipeline(**inputs_from_gui(reloaded))["core"], edited)
     assert_tree_equal(run_pipeline(**inputs_from_gui(reloaded))["core"], edited)
 
@@ -104,6 +105,7 @@ def test_basic_advanced_basic_switch_runs_visible_finances_without_losing_truth(
 def test_rejected_file_then_valid_load_preserves_runnable_plan(tmp_path, monkeypatch, dialogs, market_warnings, payload):
     gui = make_gui(tmp_path)
     expected = run_pipeline(**inputs_from_gui(gui))["core"]
+    chosen = plan_controls(gui)
     good, bad = tmp_path / "good.json", tmp_path / "bad.json"
     monkeypatch.setattr(gui_io.filedialog, "asksaveasfilename", lambda **kw: str(good))
     gui.save_values_to_json()
@@ -113,6 +115,7 @@ def test_rejected_file_then_valid_load_preserves_runnable_plan(tmp_path, monkeyp
     assert_tree_equal(run_pipeline(**inputs_from_gui(gui))["core"], expected)
     gui._load_from_json(good)
     assert len(dialogs) == 1
+    reselect_plan_controls(gui, chosen)
     assert_tree_equal(run_pipeline(**inputs_from_gui(gui))["core"], expected)
 
 

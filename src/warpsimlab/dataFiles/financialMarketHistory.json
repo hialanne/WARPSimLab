@@ -67,8 +67,8 @@
       "Normal-distribution Monte Carlo is a model approximation and does not reproduce all historical distribution shapes or serial dependencies; its treatment of impossible returns requires separate implementation validation."
     ],
     "licensing": {
-      "status": "Internal development only; redistribution clearance for underlying data remains outstanding.",
-      "notes": "Derived statistics do not establish redistribution permission for the underlying data. Refer to licensing sections of both source JSON files. The WARPSimLab source code license does not supersede third-party data rights."
+      "status": "Statistical summaries calculated by WARPSimLab from the historical annual datasets.",
+      "notes": "Source attribution, provenance and applicable usage conditions are documented in us_asset_returns.json and us_inflation.json. The WARPSimLab MIT software license does not grant additional rights to third-party source data."
     },
     "maintenance": {
       "generation": "Generate this file from the authoritative annual datasets outside application startup. WARPSimLab loads the resulting file at runtime.",

@@ -9,13 +9,15 @@ from src.warpsimlab.gui.gui_io import PortfolioSimulatorGUI_IOMixin
 from src.warpsimlab.gui.gui_navigation import PortfolioSimulatorGUI_NavigationMixin
 from src.warpsimlab.gui.gui_run import PortfolioSimulatorGUI_RunMixin
 from src.warpsimlab.utils.market_statistics import MarketStatistics
-from tests.architectural_helpers import make_execution_case
+from tests.architectural_helpers import FACTORY_PLAN_CONTROLS, make_execution_case
 
 
 class WorkflowGUI(PortfolioSimulatorGUI_RunMixin, PortfolioSimulatorGUI_IOMixin,
                   PortfolioSimulatorGUI_NavigationMixin, PortfolioSimulatorGUI_EditorsMixin):
     # The application class owns the authoritative portfolio setting defaults.
     PORTFOLIO_SETTINGS_DEFAULTS = PortfolioSimulatorGUI.PORTFOLIO_SETTINGS_DEFAULTS
+    # Loading a file starts from the application's own empty household.
+    _initialize_empty_household = PortfolioSimulatorGUI._initialize_empty_household
 
 
 def make_gui(tmp_path, **overrides):
@@ -65,6 +67,17 @@ def make_gui(tmp_path, **overrides):
                                          social_security_ages=[68, 70]),
     }
     return gui
+
+
+def plan_controls(gui):
+    """Copy the plan settings that financial files do not store."""
+    return {name: copy.deepcopy(gui.simulation_controls[name]) for name in FACTORY_PLAN_CONTROLS}
+
+
+def reselect_plan_controls(gui, chosen):
+    """Verify that loading restored the factory values, then choose the unsaved settings again as a user would."""
+    assert plan_controls(gui) == FACTORY_PLAN_CONTROLS
+    gui.simulation_controls.update(copy.deepcopy(chosen))
 
 
 def inputs_from_gui(gui, sim_type="portfolio_sim"):

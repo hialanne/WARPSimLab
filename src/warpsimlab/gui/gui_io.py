@@ -271,6 +271,18 @@ class PortfolioSimulatorGUI_IOMixin:
         return settings
 
 
+    def _discard_household_editor(self):
+        """
+        Remove the current editor before replacing household data.
+        """
+
+        container = getattr(self, "edit_frame_container", None)
+
+        if container is not None:
+            for widget in container.winfo_children():
+                widget.destroy()
+
+
     def _load_from_json(self, file_path, remember_directory=True):
         try:
             # Load JSON
@@ -327,6 +339,11 @@ class PortfolioSimulatorGUI_IOMixin:
                     if wife_sex not in ("male", "female"):
                         raise ValueError("Invalid or missing sex for Spouse.")
 
+            # Start with a financially empty household. Older financial
+            # files may omit fields introduced in subsequent releases.
+            self._discard_household_editor()
+            self._initialize_empty_household()
+
             # --- Husband ---
             self.husband.sex = husband_sex
             self.wife.sex = wife_sex
@@ -360,18 +377,25 @@ class PortfolioSimulatorGUI_IOMixin:
 
             # --- Husband Portfolio ---
             h_port = self.husband_portfolio
+            # --- Husband Portfolio ---
+            h_port = self.husband_portfolio
+
             h_port.equity_pre = data.get("DEFAULT_EQUITY_PRE_H", h_port.equity_pre)
             h_port.equity_post = data.get("DEFAULT_EQUITY_POST_H", h_port.equity_post)
-            h_port.equity_roth = data.get("DEFAULT_EQUITY_ROTH_H", getattr(h_port, "equity_roth", 0.0))
+            h_port.equity_roth = data.get("DEFAULT_EQUITY_ROTH_H", h_port.equity_roth)
+
             h_port.bond_pre = data.get("DEFAULT_BOND_PRE_H", h_port.bond_pre)
             h_port.bond_post = data.get("DEFAULT_BOND_POST_H", h_port.bond_post)
-            h_port.bond_roth = data.get("DEFAULT_BOND_ROTH_H", getattr(h_port, "bond_roth", 0.0))
+            h_port.bond_roth = data.get("DEFAULT_BOND_ROTH_H", h_port.bond_roth)
+
             h_port.cash_pre = data.get("DEFAULT_CASH_PRE_H", h_port.cash_pre)
             h_port.cash_post = data.get("DEFAULT_CASH_POST_H", h_port.cash_post)
-            h_port.cash_roth = data.get("DEFAULT_CASH_ROTH_H", getattr(h_port, "cash_roth", 0.0))
-            h_port.hsa_cash = data.get("DEFAULT_HSA_CASH_H", getattr(h_port, "hsa_cash", 0.0))
-            h_port.hsa_equity = data.get("DEFAULT_HSA_EQUITY_H", getattr(h_port, "hsa_equity", 0.0))
-            h_port.hsa_bond = data.get("DEFAULT_HSA_BOND_H", getattr(h_port, "hsa_bond", 0.0))
+            h_port.cash_roth = data.get("DEFAULT_CASH_ROTH_H", h_port.cash_roth)
+
+            h_port.hsa_cash = data.get("DEFAULT_HSA_CASH_H", h_port.hsa_cash)
+            h_port.hsa_equity = data.get("DEFAULT_HSA_EQUITY_H", h_port.hsa_equity)
+            h_port.hsa_bond = data.get("DEFAULT_HSA_BOND_H", h_port.hsa_bond)
+
             h_port.real_estate = data.get("DEFAULT_REAL_ESTATE_H", h_port.real_estate)
 
             # --- Second person enabled? ---
@@ -413,18 +437,25 @@ class PortfolioSimulatorGUI_IOMixin:
 
                 # --- Wife Portfolio ---
                 w_port = self.wife_portfolio
+                # --- Wife Portfolio ---
+                w_port = self.wife_portfolio
+
                 w_port.equity_pre = data.get("DEFAULT_EQUITY_PRE_W", w_port.equity_pre)
                 w_port.equity_post = data.get("DEFAULT_EQUITY_POST_W", w_port.equity_post)
-                w_port.equity_roth = data.get("DEFAULT_EQUITY_ROTH_W", getattr(w_port, "equity_roth", 0.0))
+                w_port.equity_roth = data.get("DEFAULT_EQUITY_ROTH_W", w_port.equity_roth)
+
                 w_port.bond_pre = data.get("DEFAULT_BOND_PRE_W", w_port.bond_pre)
                 w_port.bond_post = data.get("DEFAULT_BOND_POST_W", w_port.bond_post)
-                w_port.bond_roth = data.get("DEFAULT_BOND_ROTH_W", getattr(w_port, "bond_roth", 0.0))
+                w_port.bond_roth = data.get("DEFAULT_BOND_ROTH_W", w_port.bond_roth)
+
                 w_port.cash_pre = data.get("DEFAULT_CASH_PRE_W", w_port.cash_pre)
                 w_port.cash_post = data.get("DEFAULT_CASH_POST_W", w_port.cash_post)
-                w_port.cash_roth = data.get("DEFAULT_CASH_ROTH_W", getattr(w_port, "cash_roth", 0.0))
-                w_port.hsa_cash = data.get("DEFAULT_HSA_CASH_W", getattr(w_port, "hsa_cash", 0.0))
-                w_port.hsa_equity = data.get("DEFAULT_HSA_EQUITY_W", getattr(w_port, "hsa_equity", 0.0))
-                w_port.hsa_bond = data.get("DEFAULT_HSA_BOND_W", getattr(w_port, "hsa_bond", 0.0))
+                w_port.cash_roth = data.get("DEFAULT_CASH_ROTH_W", w_port.cash_roth)
+
+                w_port.hsa_cash = data.get("DEFAULT_HSA_CASH_W", w_port.hsa_cash)
+                w_port.hsa_equity = data.get("DEFAULT_HSA_EQUITY_W", w_port.hsa_equity)
+                w_port.hsa_bond = data.get("DEFAULT_HSA_BOND_W", w_port.hsa_bond)
+
                 w_port.real_estate = data.get("DEFAULT_REAL_ESTATE_W", w_port.real_estate)
 
             # --- Simulation / global settings ---
@@ -455,8 +486,7 @@ class PortfolioSimulatorGUI_IOMixin:
             self.historical_magi["two_years_prior"] = historical_magi.get("two_years_prior")
             self.historical_magi["one_year_prior"] = historical_magi.get("one_year_prior")
 
-            # --- Expenses ---
-            self.expensesDict.expenses.clear()
+            # Expenses
             for exp in data.get("EXPENSES", []):
                 start_year = exp.get("start_year")
                 end_year = exp.get("end_year")
@@ -467,20 +497,13 @@ class PortfolioSimulatorGUI_IOMixin:
                 if start_year is not None and cost is not None:
                     self.expensesDict.add_expense(start_year, cost, end_year, comment, is_hsa_eligible)
 
-            self.special_income_streams.clear()
-
+            # Special income streams
             for stream in data.get("SPECIAL_INCOME_STREAMS", []):
                 self.special_income_streams.append(dict(stream))
 
-            self.roth_flows.clear()
-
+            # Scheduled Roth contributions and conversions
             for flow in data.get("ROTH_FLOWS", []):
                 self.roth_flows.append(dict(flow))
-
-            container = getattr(self, "edit_frame_container", None)
-            if container is not None:
-                for widget in container.winfo_children():
-                    widget.destroy()
 
             self.market_period_selection = market_period_selection
 

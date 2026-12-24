@@ -304,6 +304,8 @@ class PortfolioSimulatorGUI_NavigationMixin(ScalableClientMixin):
             self.button_frame,
             text="File \u25BE",
             menu_labels_and_commands=[
+                ("New Empty Household", lambda: self._new_household(use_defaults=False)),
+                ("New Default Household", lambda: self._new_household(use_defaults=True)),
                 ("Load Examples", self.load_examples_from_json),
                 ("Load Financial Data", self.load_values_from_json),
                 ("Save Financial Data", self.save_values_to_json),
@@ -315,11 +317,14 @@ class PortfolioSimulatorGUI_NavigationMixin(ScalableClientMixin):
             padx=(0, 10),
             pady=2,
         )
+
         self.file_button.configure(font=self._navigation_font)
         self.file_menu.configure(font=self._menu_font)
+
         self.recent_data_dirs_menu = tk.Menu(self.file_menu, tearoff=0, font=self._menu_font)
-        self.file_menu.insert_cascade(3, label="Recent Data Directories", menu=self.recent_data_dirs_menu)
-        self.file_menu.insert_command(4, label="Reset to Default Data Directory", command=self._reset_recent_data_dirs)
+        self.file_menu.insert_cascade(5, label="Recent Data Directories", menu=self.recent_data_dirs_menu)
+        self.file_menu.insert_command(6, label="Reset to Default Data Directory", command=self._reset_recent_data_dirs)
+
         self._file_exit_index = self.file_menu.index("end")
         self._rebuild_recent_data_dirs_menu()
 

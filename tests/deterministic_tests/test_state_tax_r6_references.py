@@ -26,6 +26,15 @@ from tests.module_tests.sim.engines.tax_test_helpers import coordinated_tax, hou
 
 R6 = Path(__file__).resolve().parents[1] / "reference_data" / "state_tax_r6"
 REVIEW_SHA256 = "88012147e2861c5ee3e75f1ed20bf860339f1047773764a6417ad0bb8a5c0995"
+# The only approved metadata differences between the frozen review dataset and production: field, review text, production text.
+APPROVED_METADATA_CHANGES = (
+    ("purpose", "review_only", "production"),
+    ("limitations",
+     "Final candidate for independent verification only. See State_Tax_Methodology_R6.md and State_Evidence_R6.csv. "
+     "Earlier-year estimates remain.",
+     "State income tax calculations are planning estimates. Earlier-year parameters and simplified tax rules are used "
+     "where applicable."),
+)
 LIABILITY_ATOL = 1e-6
 BALANCE_ATOL = 0.01
 OWNER_SOURCES = (("wages", "adjusted_wages"), ("pension", "pension"), ("annuity", "annuity"),
@@ -116,12 +125,13 @@ def test_frozen_fixtures_match_expected_case_counts():
     assert counts == {"household": 159, "wage": 102, "focused": 18}
 
 
-def test_production_dataset_is_the_frozen_review_dataset_with_only_the_purpose_changed():
+def test_production_dataset_is_the_frozen_review_dataset_with_only_approved_metadata_changes():
     review = json.loads((R6 / "us_state_tax_R6_review.json").read_text(encoding="utf-8"))
     production = io_utils.load_state_tax_data()
-    assert review["metadata"]["purpose"] == "review_only"
-    assert production["metadata"]["purpose"] == "production"
-    review["metadata"]["purpose"] = "production"
+    for field, review_text, production_text in APPROVED_METADATA_CHANGES:
+        assert review["metadata"][field] == review_text
+        assert production["metadata"][field] == production_text
+        review["metadata"][field] = production_text
     assert production == review
 
 

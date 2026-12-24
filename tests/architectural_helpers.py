@@ -136,6 +136,29 @@ EXECUTION_CASE_MARKET = dict(equities=7.0, bonds=3.0, cash=1.0, real_estate=4.0,
                              correlation_matrix=LEGACY_DEFAULT_CORRELATIONS)
 
 
+# Plan settings that financial files do not store. New Household and loading a file return them to these factory values.
+FACTORY_PLAN_CONTROLS = dict(
+    include_realestate=False, use_correlated_returns=True, risk_analysis_mode="monte_carlo",
+    calculate_income_taxes=True, calculate_payroll_taxes=True, calculate_state_taxes=True,
+    always_use_expense_mode=True, retirement_withdraw_mode="Percentage + Inflation",
+    retirement_withdraw_pct=4.0, retirement_withdraw_dollars=0.0,
+    sequence_risk_enabled=False, sequence_risk_timing="Early downturn", sequence_risk_length="Medium",
+    sequence_risk_depth="Moderate", sequence_risk_start_year_offset=0,
+    annotate_plots=False, user_annotation_strings=[],
+)
+
+# The same settings, each changed from its factory value.
+EDITED_PLAN_CONTROLS = dict(
+    include_realestate=True, use_correlated_returns=False, risk_analysis_mode="historical_windows",
+    calculate_income_taxes=False, calculate_payroll_taxes=False, calculate_state_taxes=False,
+    always_use_expense_mode=False, retirement_withdraw_mode="Off",
+    retirement_withdraw_pct=7.0, retirement_withdraw_dollars=9_000.0,
+    sequence_risk_enabled=True, sequence_risk_timing="Late downturn", sequence_risk_length="Long",
+    sequence_risk_depth="Severe", sequence_risk_start_year_offset=4,
+    annotate_plots=True, user_annotation_strings=["Previous household"],
+)
+
+
 def make_execution_case(market_assumptions=None, **config_overrides):
     """Exercise working/retired/survivor years, tax history and multiple buckets."""
     husband = make_person(

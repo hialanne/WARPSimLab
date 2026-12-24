@@ -9,6 +9,7 @@ import pytest
 from src.warpsimlab.gui.gui_init import PortfolioSimulatorGUI
 from src.warpsimlab.gui.gui_io import PortfolioSimulatorGUI_IOMixin
 from src.warpsimlab.utils.market_statistics import MarketStatistics
+from tests.architectural_helpers import EDITED_PLAN_CONTROLS, FACTORY_PLAN_CONTROLS
 
 # GUI-15: a failed financial file load warns that existing values may have been modified.
 LOAD_FAILURE_TITLE = "Failed to load financial data"
@@ -78,7 +79,8 @@ def test_load_financial_file_populates_health_assets_and_expenses(tmp_path, monk
     assert gui.husband.medicare_annual_cost == 4000
     assert gui.husband_portfolio.equity_roth == 5000
     assert gui.husband_portfolio.hsa_bond == 6000
-    assert gui.wife.age == (62 if couple else 40)
+    # A single-person file leaves the empty household's spouse, never the previous household's (D-08).
+    assert gui.wife.age == (62 if couple else 0)
     assert gui.simulation_settings["years_to_simulate"] == 26
     assert gui.simulation_settings["fixed_years_to_simulate"] == 30
     assert gui.historical_magi == {"two_years_prior": None, "one_year_prior": 150000}
@@ -92,6 +94,8 @@ def _make_dummy_gui(tmp_path: Path):
     class DummyGUI(PortfolioSimulatorGUI_IOMixin):
         # The application class owns the authoritative portfolio setting defaults.
         PORTFOLIO_SETTINGS_DEFAULTS = PortfolioSimulatorGUI.PORTFOLIO_SETTINGS_DEFAULTS
+        # Loading a file starts from the application's own empty household.
+        _initialize_empty_household = PortfolioSimulatorGUI._initialize_empty_household
 
     gui = DummyGUI()
     gui._get_recent_data_dirs_file = lambda: tmp_path / "recent.json"
@@ -630,6 +634,67 @@ def test_example_financial_files_load_with_internal_person_data_unchanged(exampl
     assert gui.special_income_streams == raw.get("SPECIAL_INCOME_STREAMS", [])
     assert gui.roth_flows == raw.get("ROTH_FLOWS", [])
     assert set(gui.qcd_settings) == {"husband", "wife"}
+
+
+def _household_inputs(gui):
+    inputs = {name: dict(vars(getattr(gui, name))) for name in ("husband", "wife", "husband_portfolio", "wife_portfolio")}
+    for name in ("special_income_streams", "roth_flows", "qcd_settings", "historical_magi", "simulation_settings", "market_period_selection"):
+        inputs[name] = getattr(gui, name)
+    inputs["expenses"] = gui.expensesDict.expenses
+    for name in ("second_person_enabled", "irmaa_enabled", "include_rmd", "state_of_residence"):
+        inputs[name] = gui.simulation_controls[name]
+    return inputs
+
+
+def test_partial_file_load_does_not_depend_on_the_previous_household(tmp_path, monkeypatch):
+    # D-08: Fifties Single omits the Roth and HSA balances that Upper Single holds.
+    from src.warpsimlab.gui import gui_io as mod
+    examples = Path(__file__).resolve().parents[3] / "src" / "warpsimlab" / "exampleFiles"
+    first, second = examples / "financialDataUpperSingle.json", examples / "financialDataFiftiesSingle.json"
+    raw = json.loads(second.read_text(encoding="utf-8"))
+    monkeypatch.setattr(mod.messagebox, "showinfo", lambda *args, **kwargs: None)
+    monkeypatch.setattr(mod.messagebox, "showwarning", lambda *args, **kwargs: None)
+    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: pytest.fail(args[1]))
+
+    gui, fresh = _make_dummy_gui(tmp_path), _make_dummy_gui(tmp_path)
+    gui._sync_tax_status_from_second_person = fresh._sync_tax_status_from_second_person = Mock()
+    fresh._load_from_json(second, remember_directory=False)
+    gui._load_from_json(first, remember_directory=False)
+    assert gui.husband_portfolio.cash_roth == 150000.0 and gui.husband_portfolio.hsa_cash == 40000.0
+    gui._load_from_json(second, remember_directory=False)
+
+    # Omitted balances are empty.
+    for name in ("equity_roth", "bond_roth", "cash_roth", "hsa_cash", "hsa_equity", "hsa_bond"):
+        assert f"DEFAULT_{name.upper()}_H" not in raw
+        assert getattr(gui.husband_portfolio, name) == 0.0, name
+    # Explicit balances, including saved zeros, replace the previous nonzero values.
+    for name in ("equity_pre", "equity_post", "bond_pre", "bond_post", "cash_pre", "cash_post", "real_estate"):
+        assert getattr(gui.husband_portfolio, name) == raw[f"DEFAULT_{name.upper()}_H"], name
+    assert raw["DEFAULT_EQUITY_POST_H"] == raw["DEFAULT_CASH_PRE_H"] == 0
+    # 50,000 + 25,000 + 50,000 saved, without the 190,000 previously carried over from Upper Single.
+    assert sum(vars(gui.husband_portfolio).values()) - gui.husband_portfolio.real_estate == 125000.0
+    assert _household_inputs(gui) == _household_inputs(fresh)
+
+
+@pytest.mark.parametrize("longevity_mode,expected,error_count", [
+    ("fixed_years", FACTORY_PLAN_CONTROLS, 0), ("invalid", EDITED_PLAN_CONTROLS, 1),
+], ids=["valid", "rejected"])
+def test_only_a_valid_load_restores_factory_plan_controls(tmp_path, monkeypatch, longevity_mode, expected, error_count):
+    from src.warpsimlab.gui import gui_io as mod
+    gui = _make_dummy_gui(tmp_path)
+    gui._sync_tax_status_from_second_person = Mock()
+    preferences = dict(inflation_mode="nominal", results_mode="risk_analysis")
+    gui.simulation_controls.update(EDITED_PLAN_CONTROLS, **preferences)
+    errors = []
+    monkeypatch.setattr(mod.messagebox, "showinfo", lambda *args, **kwargs: None)
+    monkeypatch.setattr(mod.messagebox, "showerror", lambda *args, **kwargs: errors.append(args))
+    path = tmp_path / "plan.json"
+    path.write_text(json.dumps({"DEFAULT_HUSBAND_AGE": 61, "DEFAULT_LONGEVITY_MODE": longevity_mode}), encoding="utf-8")
+    gui._load_from_json(path, remember_directory=False)
+
+    assert len(errors) == error_count
+    assert {name: gui.simulation_controls[name] for name in FACTORY_PLAN_CONTROLS} == expected
+    assert {name: gui.simulation_controls[name] for name in preferences} == preferences
 
 
 PORTFOLIO_SETTINGS = {

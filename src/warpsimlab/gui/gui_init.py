@@ -6,8 +6,7 @@
 
 import subprocess
 import tkinter.font as tkfont
-from tkinter import ttk
-
+from tkinter import messagebox, ttk
 import tkinter as tk
 
 from datetime import datetime
@@ -196,81 +195,12 @@ class PortfolioSimulatorGUI(
         self.frame.columnconfigure(0, weight=1)
         self.frame.columnconfigure(1, weight=1)
 
-        self.husband = Person(
-            age=DEFAULT_HUSBAND_AGE,
-            sex="male",
-            retire_age=DEFAULT_HUSBAND_RETIRE,
-            income=DEFAULT_HUSBAND_INCOME,
-            ss=DEFAULT_HUSBAND_SOC,
-            ss_age=DEFAULT_HUSBAND_SOC_AGE,
-            pension=DEFAULT_HUSBAND_PENSION,
-            pension_age=DEFAULT_HUSBAND_PENSION_AGE,
-            annuity=DEFAULT_HUSBAND_ANNUITY,
-            annuity_age=DEFAULT_HUSBAND_ANNUITY_AGE,
-            annual_401k_contribution=DEFAULT_HUSBAND_401K_CONTRIB,
-            annual_employer_match=DEFAULT_HUSBAND_401K_MATCH,
-            annual_hsa_contribution=DEFAULT_HUSBAND_HSA_CONTRIB,
-            annual_hsa_employer_contribution=DEFAULT_HUSBAND_HSA_EMPLOYER_CONTRIB,
-            pension_inflation_adjustment_pct=DEFAULT_HUSBAND_PENSION_INFLATION_ADJ,
-            modeled_death_age=None,
-            medicare_start_age=65,
-            medicare_annual_cost=0.0,
-        )
-
-        self.wife = Person(
-            age=DEFAULT_WIFE_AGE,
-            sex="female",
-            retire_age=DEFAULT_WIFE_RETIRE,
-            income=DEFAULT_WIFE_INCOME,
-            ss=DEFAULT_WIFE_SOC,
-            ss_age=DEFAULT_WIFE_SOC_AGE,
-            pension=DEFAULT_WIFE_PENSION,
-            pension_age=DEFAULT_WIFE_PENSION_AGE,
-            annuity=DEFAULT_WIFE_ANNUITY,
-            annuity_age=DEFAULT_WIFE_ANNUITY_AGE,
-            annual_401k_contribution=DEFAULT_WIFE_401K_CONTRIB,
-            annual_employer_match=DEFAULT_WIFE_401K_MATCH,
-            annual_hsa_contribution=DEFAULT_WIFE_HSA_CONTRIB,
-            annual_hsa_employer_contribution=DEFAULT_WIFE_HSA_EMPLOYER_CONTRIB,
-            pension_inflation_adjustment_pct=DEFAULT_WIFE_PENSION_INFLATION_ADJ,
-            modeled_death_age=None,
-            medicare_start_age=65,
-            medicare_annual_cost=0.0,
-        )
-
-        self.husband_portfolio = Portfolio(
-            equity_pre=DEFAULT_EQUITY_PRE_H,
-            equity_post=DEFAULT_EQUITY_POST_H,
-            equity_roth=DEFAULT_EQUITY_ROTH_H,
-            bond_pre=DEFAULT_BOND_PRE_H,
-            bond_post=DEFAULT_BOND_POST_H,
-            bond_roth=DEFAULT_BOND_ROTH_H,
-            cash_pre=DEFAULT_CASH_PRE_H,
-            cash_post=DEFAULT_CASH_POST_H,
-            cash_roth=DEFAULT_CASH_ROTH_H,
-            hsa_cash=DEFAULT_HSA_CASH_H,
-            hsa_equity=DEFAULT_HSA_EQUITY_H,
-            hsa_bond=DEFAULT_HSA_BOND_H,
-            real_estate=DEFAULT_REAL_ESTATE_H,
-        )
-
-        self.wife_portfolio = Portfolio(
-            equity_pre=DEFAULT_EQUITY_PRE_W,
-            equity_post=DEFAULT_EQUITY_POST_W,
-            equity_roth=DEFAULT_EQUITY_ROTH_W,
-            bond_pre=DEFAULT_BOND_PRE_W,
-            bond_post=DEFAULT_BOND_POST_W,
-            bond_roth=DEFAULT_BOND_ROTH_W,
-            cash_pre=DEFAULT_CASH_PRE_W,
-            cash_post=DEFAULT_CASH_POST_W,
-            cash_roth=DEFAULT_CASH_ROTH_W,
-            hsa_cash=DEFAULT_HSA_CASH_W,
-            hsa_equity=DEFAULT_HSA_EQUITY_W,
-            hsa_bond=DEFAULT_HSA_BOND_W,
-            real_estate=DEFAULT_REAL_ESTATE_W,
-        )
-
         self._init_vars()
+        self._reset_plan_settings()
+
+        self._initialize_empty_household()
+        self._populate_default_household()
+
         self._build_fields()
 
         # Guided tutorial controller
@@ -334,49 +264,19 @@ class PortfolioSimulatorGUI(
     # Initialize Variables
     # ------------------------
     def _init_vars(self):
-        # Historical market statistics and current market period selection
+        # Historical market statistics
         self.market_statistics = MarketStatistics()
 
-        self.market_period_selection = (
-            self.market_statistics.calculate_effective_statistics(
-                self.market_statistics.default_preset
-            )
-        )
-
-        # Default simulation settings
-        # 
-        # For year, we use the later of the current year and the year represented by the tax tables.
-        #
-        self.simulation_settings = {
-            "start_year": max(datetime.now().year, load_federal_tax_data()["metadata"]["tax_year"]),
-            "longevity_mode": "fixed_years",
-            "fixed_years_to_simulate": DEFAULT_YEARS,
-            "years_to_simulate": DEFAULT_YEARS,
-            "num_sims": DEFAULT_SIMULATIONS,
-            "fund_expense": DEFAULT_FUND_EXPENSE,
-            **self.PORTFOLIO_SETTINGS_DEFAULTS,
-        }
         default_csv_dir = os.path.join(os.path.expanduser("~"), "Desktop", "WARPSimLab")
 
         self.simulation_controls = {
-            "second_person_enabled": bool(DEFAULT_ENABLE_SECOND_PERSON),
-            "irmaa_enabled": False,
-            "include_realestate": False,
             "inflation_mode": "real",
             "results_mode": "fill",
             "risk_analysis_plot_style": "fill",
-            "use_correlated_returns": True,
-            "risk_analysis_mode": "monte_carlo",
             "historical_asset_returns_file": "us_asset_returns.json",
             "historical_inflation_file": "us_inflation.json",
             "historical_window_mode": "rolling_overlapping_all",
             "show_simulated_shortfall_rate": True,
-            "include_rmd": True,
-            "calculate_income_taxes": True,
-            "calculate_payroll_taxes": True,
-            "tax_filing_status": "Married filing jointly",
-            "calculate_state_taxes": True,
-            "state_of_residence": DEFAULT_STATE_OF_RESIDENCE,
             "constant_y_plots": False,
             "output_csv": "None",
             "csv_output_dir": default_csv_dir,
@@ -385,18 +285,369 @@ class PortfolioSimulatorGUI(
             "overlay_household_expenses": False,
             "overlay_profit_loss": True,
             "overlay_retirement_age": False,
-            "retirement_withdraw_mode": "Percentage + Inflation",
-            "retirement_withdraw_pct": 4.0,
-            "retirement_withdraw_dollars": 0.0,
-            "sequence_risk_enabled": False,
-            "sequence_risk_timing": "Early downturn",
-            "sequence_risk_length": "Medium",
-            "sequence_risk_depth": "Moderate",
-            "sequence_risk_start_year_offset": 0,
-            "always_use_expense_mode": True,
-            "annotate_plots": False,
-            "user_annotation_strings": [],
         }
+
+        self.report_options = {
+            "executive_summary": {
+                "include_simulation_summary": True,
+                "portfolio_visuals": {
+                    "include_normal_projection": True,
+                    "include_subcategories_projection": False,
+                    "include_monte_carlo_analysis": False,
+                    "include_historical_windows_analysis": False,
+                },
+
+                "income_visuals": {
+                    "include_normal_income": True,
+                    "include_subcategories_income": False,
+                },
+                
+                "cashflow_visuals": {
+                    "include_normal_cashflow": True,
+                    "include_subcategories_cashflow": False,
+                },
+                "operating_balance_visuals": {"include_cumulative_operating_balance": True},
+                "include_assumptions_appendix": True,
+                "output_format": "HTML",
+                "open_report_in_browser": False,
+            
+            },
+            "year_by_year_details": {
+                "generate_html": True,
+                "generate_csv": True,
+                "table_detail": "Compact",
+                "insert_5_year_breaks": True,
+                "open_report_in_browser": False,
+            
+            },
+            "historical_window_risk": {
+                "general": {
+                    "include_executive_summary": True,
+                    "include_method_explanation": True,
+                },
+                
+                "analysis": {
+                    "include_portfolio_projection": True,
+                    "include_portfolio_sustainability": True,
+                    "include_historical_window_insights": True,
+                    "include_percentile_table": True,
+                },
+                
+                "output": {
+                    "generate_html": True,
+                    "generate_csv": False,
+                    "open_report_in_browser": False,
+                },
+            },
+            
+            "monte_carlo_risk": {
+                "general": {
+                    "include_executive_summary": True,
+                    "include_method_explanation": True,
+                },
+                
+                "analysis": {
+                    "include_portfolio_projection": True,
+                    "include_portfolio_sustainability": True,
+                    "include_monte_carlo_insights": True,
+                    "include_percentile_table": True,
+                },
+                
+                "output": {
+                    "generate_html": True,
+                    "generate_csv": False,
+                    "open_report_in_browser": False,
+                },
+            },
+            
+            "tax_report": {
+                "output": {
+                    "generate_html": True,
+                    "generate_csv": False,
+                    "open_report_in_browser": False,
+                },
+                
+                "sections": {
+                    "include_roth_analysis": True,
+                    "include_hsa_analysis": True,
+                    "include_rmd_analysis": True,
+                    "include_educational_commentary": True,
+                },
+            },
+            
+            "estate_report": {
+                "simulation_overrides": {
+                    "include_realestate": None,
+                    "inflation_mode": None,
+                    "longevity_mode": "longer_life",
+                    "fixed_years_to_simulate": DEFAULT_YEARS,
+                },
+                
+                "analysis": {
+                    "include_monte_carlo_analysis": True,
+                    "include_longevity_analysis": True,
+                    "include_sequence_risk_analysis": True,
+                },
+                
+                "output": {
+                    "generate_html": True,
+                    "open_report_in_browser": False,
+                },
+            },
+            
+            "spending_comparison": {
+                "spending_percentages": [70, 80, 90, 100, 110, 120, 130],
+                "output": {
+                    "generate_html": True,
+                    "open_report_in_browser": False,
+                },
+            },
+            
+            "asset_allocation_comparison": {
+                "equity_percentages": [0, 20, 40, 60, 80, 100],
+                "output": {
+                    "generate_html": True,
+                    "open_report_in_browser": False,
+                },
+            },
+            
+            "retirement_ss_comparison": {
+                "retirement_ages": [62, 64, 66, 68, 70],
+                "social_security_ages": [62, 64, 66, 68, 70],
+                "output": {
+                    "generate_html": True,
+                    "open_report_in_browser": False,
+                },
+            },
+        }
+
+
+    def _initialize_empty_household(self):
+        """
+        Initialize a financially empty household.
+
+        Used before loading financial data, creating a new household,
+        and initializing the default startup household.
+        """
+
+        # Reset financial simulation controls for each new household.
+        self.simulation_controls["include_realestate"] = False
+        self.simulation_controls["use_correlated_returns"] = True
+        self.simulation_controls["risk_analysis_mode"] = "monte_carlo"
+
+        # Taxes
+        self.simulation_controls["calculate_income_taxes"] = True
+        self.simulation_controls["calculate_payroll_taxes"] = True
+        self.simulation_controls["calculate_state_taxes"] = True
+
+        # Retirement withdrawals
+        self.simulation_controls["always_use_expense_mode"] = True
+        self.simulation_controls["retirement_withdraw_mode"] = "Percentage + Inflation"
+        self.simulation_controls["retirement_withdraw_pct"] = 4.0
+        self.simulation_controls["retirement_withdraw_dollars"] = 0.0
+
+        # Sequence of returns risk
+        self.simulation_controls["sequence_risk_enabled"] = False
+        self.simulation_controls["sequence_risk_timing"] = "Early downturn"
+        self.simulation_controls["sequence_risk_length"] = "Medium"
+        self.simulation_controls["sequence_risk_depth"] = "Moderate"
+        self.simulation_controls["sequence_risk_start_year_offset"] = 0
+
+        # Household-specific plot annotations
+        self.simulation_controls["annotate_plots"] = False
+        self.simulation_controls["user_annotation_strings"] = []
+
+        self.husband = Person(
+            age=0,
+            sex="male",
+            retire_age=DEFAULT_HUSBAND_RETIRE,
+            income=0.0,
+            ss=0.0,
+            ss_age=DEFAULT_HUSBAND_SOC_AGE,
+            pension=0.0,
+            pension_age=DEFAULT_HUSBAND_PENSION_AGE,
+            annuity=0.0,
+            annuity_age=DEFAULT_HUSBAND_ANNUITY_AGE,
+            annual_401k_contribution=0.0,
+            annual_employer_match=0.0,
+            annual_hsa_contribution=0.0,
+            annual_hsa_employer_contribution=0.0,
+            pension_inflation_adjustment_pct=0.0,
+            modeled_death_age=None,
+            medicare_start_age=65,
+            medicare_annual_cost=0.0,
+        )
+
+        self.wife = Person(
+            age=0,
+            sex="female",
+            retire_age=DEFAULT_WIFE_RETIRE,
+            income=0.0,
+            ss=0.0,
+            ss_age=DEFAULT_WIFE_SOC_AGE,
+            pension=0.0,
+            pension_age=DEFAULT_WIFE_PENSION_AGE,
+            annuity=0.0,
+            annuity_age=DEFAULT_WIFE_ANNUITY_AGE,
+            annual_401k_contribution=0.0,
+            annual_employer_match=0.0,
+            annual_hsa_contribution=0.0,
+            annual_hsa_employer_contribution=0.0,
+            pension_inflation_adjustment_pct=0.0,
+            modeled_death_age=None,
+            medicare_start_age=65,
+            medicare_annual_cost=0.0,
+        )
+
+        self.husband_portfolio = Portfolio(
+            equity_pre=0.0,
+            equity_post=0.0,
+            equity_roth=0.0,
+            bond_pre=0.0,
+            bond_post=0.0,
+            bond_roth=0.0,
+            cash_pre=0.0,
+            cash_post=0.0,
+            cash_roth=0.0,
+            hsa_cash=0.0,
+            hsa_equity=0.0,
+            hsa_bond=0.0,
+            real_estate=0.0,
+        )
+
+        self.wife_portfolio = Portfolio(
+            equity_pre=0.0,
+            equity_post=0.0,
+            equity_roth=0.0,
+            bond_pre=0.0,
+            bond_post=0.0,
+            bond_roth=0.0,
+            cash_pre=0.0,
+            cash_post=0.0,
+            cash_roth=0.0,
+            hsa_cash=0.0,
+            hsa_equity=0.0,
+            hsa_bond=0.0,
+            real_estate=0.0,
+        )
+
+        self.expensesDict = DynamicExpenses()
+        self.special_income_streams = []
+        self.roth_flows = []
+
+
+    def _populate_default_household(self):
+        """
+        Populate an empty household with the default financial example.
+        """
+
+        # Current ages
+        self.husband.age = DEFAULT_HUSBAND_AGE
+        self.wife.age = DEFAULT_WIFE_AGE
+
+        # Personal income and contributions
+        self.husband.income = DEFAULT_HUSBAND_INCOME
+        self.husband.ss = DEFAULT_HUSBAND_SOC
+        self.husband.pension = DEFAULT_HUSBAND_PENSION
+        self.husband.annuity = DEFAULT_HUSBAND_ANNUITY
+        self.husband.annual_401k_contribution = DEFAULT_HUSBAND_401K_CONTRIB
+        self.husband.annual_employer_match = DEFAULT_HUSBAND_401K_MATCH
+        self.husband.annual_hsa_contribution = DEFAULT_HUSBAND_HSA_CONTRIB
+        self.husband.annual_hsa_employer_contribution = DEFAULT_HUSBAND_HSA_EMPLOYER_CONTRIB
+        self.husband.pension_inflation_adjustment_pct = DEFAULT_HUSBAND_PENSION_INFLATION_ADJ
+
+        self.wife.income = DEFAULT_WIFE_INCOME
+        self.wife.ss = DEFAULT_WIFE_SOC
+        self.wife.pension = DEFAULT_WIFE_PENSION
+        self.wife.annuity = DEFAULT_WIFE_ANNUITY
+        self.wife.annual_401k_contribution = DEFAULT_WIFE_401K_CONTRIB
+        self.wife.annual_employer_match = DEFAULT_WIFE_401K_MATCH
+        self.wife.annual_hsa_contribution = DEFAULT_WIFE_HSA_CONTRIB
+        self.wife.annual_hsa_employer_contribution = DEFAULT_WIFE_HSA_EMPLOYER_CONTRIB
+        self.wife.pension_inflation_adjustment_pct = DEFAULT_WIFE_PENSION_INFLATION_ADJ
+
+        # Portfolio balances
+        h_port = self.husband_portfolio
+        h_port.equity_pre = DEFAULT_EQUITY_PRE_H
+        h_port.equity_post = DEFAULT_EQUITY_POST_H
+        h_port.equity_roth = DEFAULT_EQUITY_ROTH_H
+        h_port.bond_pre = DEFAULT_BOND_PRE_H
+        h_port.bond_post = DEFAULT_BOND_POST_H
+        h_port.bond_roth = DEFAULT_BOND_ROTH_H
+        h_port.cash_pre = DEFAULT_CASH_PRE_H
+        h_port.cash_post = DEFAULT_CASH_POST_H
+        h_port.cash_roth = DEFAULT_CASH_ROTH_H
+        h_port.hsa_cash = DEFAULT_HSA_CASH_H
+        h_port.hsa_equity = DEFAULT_HSA_EQUITY_H
+        h_port.hsa_bond = DEFAULT_HSA_BOND_H
+        h_port.real_estate = DEFAULT_REAL_ESTATE_H
+
+        w_port = self.wife_portfolio
+        w_port.equity_pre = DEFAULT_EQUITY_PRE_W
+        w_port.equity_post = DEFAULT_EQUITY_POST_W
+        w_port.equity_roth = DEFAULT_EQUITY_ROTH_W
+        w_port.bond_pre = DEFAULT_BOND_PRE_W
+        w_port.bond_post = DEFAULT_BOND_POST_W
+        w_port.bond_roth = DEFAULT_BOND_ROTH_W
+        w_port.cash_pre = DEFAULT_CASH_PRE_W
+        w_port.cash_post = DEFAULT_CASH_POST_W
+        w_port.cash_roth = DEFAULT_CASH_ROTH_W
+        w_port.hsa_cash = DEFAULT_HSA_CASH_W
+        w_port.hsa_equity = DEFAULT_HSA_EQUITY_W
+        w_port.hsa_bond = DEFAULT_HSA_BOND_W
+        w_port.real_estate = DEFAULT_REAL_ESTATE_W
+
+        # Expenses
+        for expense in DEFAULT_EXPENSE_ENTRIES:
+            self.expensesDict.add_expense(
+                expense["start_year"], expense["cost"], expense["end_year"],
+                expense["comment"], expense.get("is_hsa_eligible", False)
+            )
+
+        # Special income streams
+        for stream in DEFAULT_SPECIAL_INCOME_STREAMS:
+            self.special_income_streams.append(dict(stream))
+
+        # Scheduled Roth contributions and conversions
+        for flow in DEFAULT_ROTH_FLOWS:
+            self.roth_flows.append(dict(flow))
+
+
+    def _reset_plan_settings(self):
+        """
+        Restore the default financial plan settings.
+        """
+
+        self.market_period_selection = (
+            self.market_statistics.calculate_effective_statistics(
+                self.market_statistics.default_preset
+            )
+        )
+
+        # Use the later of the current year and the tax table year.
+        current_year = datetime.now().year
+        tax_year = load_federal_tax_data()["metadata"]["tax_year"]
+
+        start_year = current_year
+        if tax_year > current_year:
+            start_year = tax_year
+
+        self.simulation_settings = {
+            "start_year": start_year,
+            "longevity_mode": "fixed_years",
+            "fixed_years_to_simulate": DEFAULT_YEARS,
+            "years_to_simulate": DEFAULT_YEARS,
+            "num_sims": DEFAULT_SIMULATIONS,
+            "fund_expense": DEFAULT_FUND_EXPENSE,
+            **self.PORTFOLIO_SETTINGS_DEFAULTS,
+        }
+
+        self.simulation_controls["second_person_enabled"] = bool(DEFAULT_ENABLE_SECOND_PERSON)
+        self.simulation_controls["irmaa_enabled"] = False
+        self.simulation_controls["include_rmd"] = True
+        self.simulation_controls["state_of_residence"] = DEFAULT_STATE_OF_RESIDENCE
+
+        self._sync_tax_status_from_second_person()
 
         self.qcd_settings = {
             "husband": {
@@ -416,140 +667,39 @@ class PortfolioSimulatorGUI(
                 "end_age": None,
             },
         }
-        
+
         self.historical_magi = {
             "two_years_prior": None,
             "one_year_prior": None,
         }
 
-        self.report_options = {
-            "executive_summary": {
-                "include_simulation_summary": True,
-                "portfolio_visuals": {
-                    "include_normal_projection": True,
-                    "include_subcategories_projection": False,
-                    "include_monte_carlo_analysis": False,
-                    "include_historical_windows_analysis": False,
-                },
-                "income_visuals": {
-                    "include_normal_income": True,
-                    "include_subcategories_income": False,
-                },
-                "cashflow_visuals": {
-                    "include_normal_cashflow": True,
-                    "include_subcategories_cashflow": False,
-                },
-                "operating_balance_visuals": {"include_cumulative_operating_balance": True},
-                "include_assumptions_appendix": True,
-                "output_format": "HTML",
-                "open_report_in_browser": False,
-            },
-            "year_by_year_details": {
-                "generate_html": True,
-                "generate_csv": True,
-                "table_detail": "Compact",
-                "insert_5_year_breaks": True,
-                "open_report_in_browser": False,
-            },
-            "historical_window_risk": {
-                "general": {
-                    "include_executive_summary": True,
-                    "include_method_explanation": True,
-                },
-                "analysis": {
-                    "include_portfolio_projection": True,
-                    "include_portfolio_sustainability": True,
-                    "include_historical_window_insights": True,
-                    "include_percentile_table": True,
-                },
-                "output": {
-                    "generate_html": True,
-                    "generate_csv": False,
-                    "open_report_in_browser": False,
-                },
-            },
-            "monte_carlo_risk": {
-                "general": {
-                    "include_executive_summary": True,
-                    "include_method_explanation": True,
-                },
-                "analysis": {
-                    "include_portfolio_projection": True,
-                    "include_portfolio_sustainability": True,
-                    "include_monte_carlo_insights": True,
-                    "include_percentile_table": True,
-                },
-                "output": {
-                    "generate_html": True,
-                    "generate_csv": False,
-                    "open_report_in_browser": False,
-                },
-            },
-            "tax_report": {
-                "output": {
-                    "generate_html": True,
-                    "generate_csv": False,
-                    "open_report_in_browser": False,
-                },
-                "sections": {
-                    "include_roth_analysis": True,
-                    "include_hsa_analysis": True,
-                    "include_rmd_analysis": True,
-                    "include_educational_commentary": True,
-                },
-            },
-            "estate_report": {
-                "simulation_overrides": {
-                    "include_realestate": None,
-                    "inflation_mode": None,
-                    "longevity_mode": "longer_life",
-                    "fixed_years_to_simulate": DEFAULT_YEARS,
-                },
-                "analysis": {
-                    "include_monte_carlo_analysis": True,
-                    "include_longevity_analysis": True,
-                    "include_sequence_risk_analysis": True,
-                },
-                "output": {
-                    "generate_html": True,
-                    "open_report_in_browser": False,
-                },
-            },
-            "spending_comparison": {
-                "spending_percentages": [70, 80, 90, 100, 110, 120, 130],
-                "output": {
-                    "generate_html": True,
-                    "open_report_in_browser": False,
-                },
-            },
-            "asset_allocation_comparison": {
-                "equity_percentages": [0, 20, 40, 60, 80, 100],
-                "output": {
-                    "generate_html": True,
-                    "open_report_in_browser": False,
-                },
-            },
-            "retirement_ss_comparison": {
-                "retirement_ages": [62, 64, 66, 68, 70],
-                "social_security_ages": [62, 64, 66, 68, 70],
-                "output": {
-                    "generate_html": True,
-                    "open_report_in_browser": False,
-                },
-            },
-        }
 
-        # Dynamic expenses
-        self.expensesDict = DynamicExpenses()
-        for expense in DEFAULT_EXPENSE_ENTRIES:
-            self.expensesDict.add_expense(
-                expense["start_year"], expense["cost"], expense["end_year"], expense["comment"],
-                expense.get("is_hsa_eligible", False)
-            )
+    def _new_household(self, use_defaults):
+        """
+        Replace the current household with an empty or default household.
+        """
 
-        # Special income streams
-        self.special_income_streams = [dict(stream) for stream in DEFAULT_SPECIAL_INCOME_STREAMS]
+        if use_defaults:
+            title = "New Default Household"
+        else:
+            title = "New Empty Household"
 
-        # Scheduled Roth contributions and conversions
-        self.roth_flows = [dict(flow) for flow in DEFAULT_ROTH_FLOWS]
+        confirmed = messagebox.askyesno(
+            title,
+            "Replace the current household and discard unsaved changes?",
+            parent=self.root
+        )
 
+        if not confirmed:
+            return
+
+        self._discard_household_editor()
+
+        self._reset_plan_settings()
+        self._initialize_empty_household()
+
+        if use_defaults:
+            self._populate_default_household()
+
+        self.loaded_data_file = None
+        self.edit_main_home()

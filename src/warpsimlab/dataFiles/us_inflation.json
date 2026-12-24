@@ -117,10 +117,10 @@
     },
 
     "licensing": {
-      "bls_data": "Public domain",
-      "shiller_data": "Redistribution rights pending verification.",
-      "warren_pearson_data": "Redistribution rights pending verification.",
-      "notes": "WARPSimLab distributes calculated annual inflation rates rather than the original source workbooks."
+      "bls_data": "Public domain. US Bureau of Labor Statistics.",
+      "shiller_data": "Historical Consumer Price Index observations compiled by Robert J. Shiller, Yale University.",
+      "warren_pearson_data": "Early historical price index observations from George F. Warren and Frank A. Pearson, Gold and Prices (1935), incorporated into Shiller's historical CPI series.",
+      "notes": "WARPSimLab distributes calculated annual inflation rates. Third-party source material remains subject to applicable rights and usage conditions. The WARPSimLab MIT software license does not grant additional rights to third-party data."
     },
 
     "maintenance": {

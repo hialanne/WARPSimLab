@@ -6,7 +6,7 @@ import json
 from src.warpsimlab.gui import gui_io
 from src.warpsimlab.sim.simulation import run_pipeline
 from tests.architectural_helpers import assert_tree_equal
-from tests.feature_tests.workflow_helpers import inputs_from_gui, make_gui
+from tests.feature_tests.workflow_helpers import inputs_from_gui, make_gui, plan_controls, reselect_plan_controls
 
 
 def test_qcd_settings_round_trip_and_run_without_aliasing(tmp_path, monkeypatch):
@@ -38,6 +38,7 @@ def test_qcd_settings_round_trip_and_run_without_aliasing(tmp_path, monkeypatch)
     assert errors == []
     assert len(warnings) == 1
     assert reloaded.qcd_settings == settings
+    reselect_plan_controls(reloaded, plan_controls(gui))
     config = inputs_from_gui(reloaded)["sim_config"]
     assert config.qcd_settings == settings
     config.qcd_settings["husband"]["amount"] = 1

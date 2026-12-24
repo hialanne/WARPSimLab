@@ -15,7 +15,7 @@
       "Other": "Married filing jointly"
     },
     "projection": "Scale state dollars once by federal anchor times path inflation. Freeze policy.",
-    "limitations": "Final candidate for independent verification only. See State_Tax_Methodology_R6.md and State_Evidence_R6.csv. Earlier-year estimates remain.",
+    "limitations": "State income tax calculations are planning estimates. Earlier-year parameters and simplified tax rules are used where applicable.",
     "sources": {
       "GA1": "https://gov.georgia.gov/document/2026-signed-legislation/hb-463/download",
       "GA2": "https://dor.georgia.gov/retirees-faq",
@@ -201,7 +201,7 @@
       "R6_12": "https://tax.ri.gov/sites/g/files/xkgbur541/files/2026-11/ADV_2026_24_Inflation_Adjustments.pdf#page=4"
     },
     "last_updated": "2026-12-18",
-    "history": ["R1 examples", "R2 ownership and name changes", "R3 components", "R4 initial 51-record working draft", "R5 priority states and household benchmarks", "R6 final review candidate. Reconciled conversion sources and Montana age amount."]
+    "history": [ "R1 examples", "R2 ownership and name changes", "R3 components", "R4 initial 51-record working draft", "R5 priority states and household benchmarks", "R6 final review candidate. Reconciled conversion sources and Montana age amount." ]
   },
   "state_tax_rules": {
     "AK": {
