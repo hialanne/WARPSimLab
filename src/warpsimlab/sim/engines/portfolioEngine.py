@@ -441,6 +441,58 @@ def estimate_household_post_tax_income_components(
     )
 
 
+def apply_total_returns_and_fund_expenses(port, year_returns, fund_expense):
+    """Apply total returns to opening balances, then charge fees on financial assets."""
+    eq_mult = 1.0 + year_returns["eq"]
+    bd_mult = 1.0 + year_returns["bd"]
+    cs_mult = 1.0 + year_returns["cs"]
+
+    if port.re_post != 0.0:
+        if not math.isfinite(year_returns["re"]):
+            raise ValueError("Non-finite real estate return for a nonzero real estate balance")
+        port.re_post *= 1.0 + year_returns["re"]
+
+    port.eq_pre *= eq_mult
+    port.eq_post *= eq_mult
+    port.eq_roth *= eq_mult
+    port.hsa_eq *= eq_mult
+
+    port.bd_pre *= bd_mult
+    port.bd_post *= bd_mult
+    port.bd_roth *= bd_mult
+    port.hsa_bd *= bd_mult
+
+    port.cs_pre *= cs_mult
+    port.cs_post *= cs_mult
+    port.cs_roth *= cs_mult
+    port.hsa_cs *= cs_mult
+
+    if fund_expense == 0.0:
+        return 0.0
+
+    # total_value excludes real estate.
+    fund_expenses = port.total_value * fund_expense
+    fee_mult = 1.0 - fund_expense
+
+    port.eq_pre *= fee_mult
+    port.eq_post *= fee_mult
+    port.eq_roth *= fee_mult
+    port.hsa_eq *= fee_mult
+
+    port.bd_pre *= fee_mult
+    port.bd_post *= fee_mult
+    port.bd_roth *= fee_mult
+    port.hsa_bd *= fee_mult
+
+    port.cs_pre *= fee_mult
+    port.cs_post *= fee_mult
+    port.cs_roth *= fee_mult
+    port.hsa_cs *= fee_mult
+
+    return fund_expenses
+
+
+
 def apply_returns_and_fund_expenses(
     sim_portfolio,
     eq_total_return,

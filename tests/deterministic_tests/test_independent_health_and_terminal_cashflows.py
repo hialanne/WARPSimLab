@@ -37,8 +37,8 @@ def test_hsa_qualified_split_controls_tax_and_two_year_irmaa_cliff(run_financial
 
 
 @pytest.mark.parametrize("annual_return,post,other,estate,fee", [
-    (.10, 7_722, 1_089, 1_100, 111),
-    (-.20, 6_098.4, 792, 800, 85.6),
+    (.10, 7_789, 1_089, 1_100, 44),
+    (-.20, 7_492, 792, 800, 32),
 ])
 @pytest.mark.parametrize("dollar_mode", ["nominal", "real"])
 def test_terminal_year_freezes_all_buckets_before_returns_fees_and_scheduled_flows(
@@ -58,9 +58,10 @@ def test_terminal_year_freezes_all_buckets_before_returns_fees_and_scheduled_flo
                          inflation_adjustment_pct=0)],
     )
     factors = np.array([1, 1.1, 1.21]) if dollar_mode == "real" else np.ones(3)
-    # First year: expense 2,200 and Medicare 1,100. Positive taxable cash
-    # returns are income on the opening 1,000; negative returns reduce the
-    # post-flow cash balance. Fees cover all investment buckets, excluding RE.
+    # First year: each opening 1,000 earns the return and then pays the 1% fee, e.g. 1,000 * 1.10 * .99 = 1,089. Only
+    # then does the year-end surplus 10,000 pension - 2,200 expense - 1,100 Medicare = 6,700 reach taxable cash, so it
+    # earns no return and pays no fee. The positive taxable interest of 100 is reported but already in the 1,089.
+    # Fees cover the four investment buckets after returns, excluding RE: 4 * 1,100 * .01 = 44.
     for key, expected in [("post_tax_assets", post), ("pre_tax_assets", other),
                           ("roth_assets", other), ("hsa_assets", other), ("real_estate", estate)]:
         assert result[key][0] == pytest.approx(np.array([1_000, expected, expected]) / factors, rel=0, abs=1e-7), key

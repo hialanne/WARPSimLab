@@ -50,15 +50,20 @@ def test_next_rmd_uses_prior_year_balance_after_returns_and_fees(run_financial_c
         include_rmd=True, years_to_simulate=2, market_period_selection=make_market_period_selection(equities=10.0), 
         use_fund_expenses=True, fund_expense=.01,
     )
-    # Year 1: (26,500 - 1,000) * 1.10 * .99 = 27,769.50.
-    # Year 2 RMD: 27,769.50 / 25.5 = 1,089. Cash RMDs also incur the model's fee.
-    pre_second = (27_769.5 - 1_089) * 1.10 * .99
-    assert result["rmd_husband"][0] == pytest.approx([0, 1_000, 1_089], rel=0, abs=1e-7)
-    assert result["pre_tax_assets"][0] == pytest.approx([26_500, 27_769.5, pre_second], rel=0, abs=1e-7)
-    assert result["post_tax_assets"][0] == pytest.approx([0, 990, 2_058.21], rel=0, abs=1e-7)
+    # Year 1: the RMD uses the opening balance, 26,500 / 26.5 = 1,000, and leaves after the return and the fee:
+    # 26,500 * 1.10 * .99 - 1,000 = 27,858.50.
+    # Year 2 RMD: 27,858.50 / 25.5. The first distribution was deposited at year end, so its first fee is in year 2.
+    pre_first = 26_500 * 1.10 * .99 - 1_000
+    second_rmd = pre_first / 25.5
+    pre_second = pre_first * 1.10 * .99 - second_rmd
+    post_second = 1_000 * .99 + second_rmd
+    assert pre_first == pytest.approx(27_858.5, rel=0, abs=1e-9)
+    assert result["rmd_husband"][0] == pytest.approx([0, 1_000, second_rmd], rel=0, abs=1e-7)
+    assert result["pre_tax_assets"][0] == pytest.approx([26_500, pre_first, pre_second], rel=0, abs=1e-7)
+    assert result["post_tax_assets"][0] == pytest.approx([0, 1_000, post_second], rel=0, abs=1e-7)
     assert result["fund_expenses"][0] == pytest.approx([
-        0, (28_050 + 1_000) * .01, ((27_769.5 - 1_089) * 1.10 + 2_079) * .01], rel=0, abs=1e-7)
-    assert result["total_assets"][0, 2] == pytest.approx(pre_second + 2_058.21, rel=0, abs=1e-7)
+        0, 26_500 * 1.10 * .01, (pre_first * 1.10 + 1_000) * .01], rel=0, abs=1e-7)
+    assert result["total_assets"][0, 2] == pytest.approx(pre_second + post_second, rel=0, abs=1e-7)
 
 
 def test_qualified_hsa_then_all_account_types_then_real_estate_fund_spending_and_tax(run_financial_case):

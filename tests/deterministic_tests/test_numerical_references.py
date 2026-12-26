@@ -696,8 +696,10 @@ def test_reference_cases_exercise_social_security_inclusion_zones_for_both_filin
 
 # SURV-01 changes only couples in expense mode with a surplus after the first death. In s4-s6 the You dies at 72 (2030,
 # year 4) while expense mode continues; every other case is single, uses withdrawal mode after the death, or has no death.
-SURV01_AFFECTED_CASES = ("s4_correlated", "s4_uncorrelated", "s5_historical_nominal", "s5_historical_real",
-    "s6_baseline", "s6_modified")
+# Since the expense-mode timing correction, reinvested distributions are not household cash. The survivor in s6_modified
+# then runs a deficit every year, so there is no surplus for SURV-01 to redirect.
+SURV01_AFFECTED_CASES = ("s4_correlated", "s4_uncorrelated", "s5_historical_nominal", "s5_historical_real", "s6_baseline")
+SURV01_DEFICIT_CASES = ("s6_modified",)
 
 
 def _run_case_recording_deceased_portfolios(name, approved):
@@ -750,6 +752,11 @@ def test_surv01_deposits_only_into_the_survivors_portfolio_and_changes_only_late
     if name not in SURV01_AFFECTED_CASES:
         for value in legacy_deceased:
             assert value == 0.0, name
+        if name in SURV01_DEFICIT_CASES:
+            # The unaffected result is a genuine deficit in every survivor expense year, not a missing survivor.
+            survivor_years = current["husband_alive"][0].astype(bool) != current["wife_alive"][0].astype(bool)
+            assert np.count_nonzero(survivor_years) == 4 == len(legacy_deceased), name
+            assert np.all(current["cash_flow_shortfall"][0, survivor_years] > 0.0), name
         compare_core(current, approved, case=name, start_year=start_year)
         return
 

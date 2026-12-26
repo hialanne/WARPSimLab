@@ -376,7 +376,7 @@ def _calculate_fixed_income_components(
 def calculate_income_breakdown(
     husband, wife, curr_husband_age, curr_wife_age, rmd_h, rmd_w, year,
     husband_alive, wife_alive, sim_config, run_context=None, path_context=None,
-    use_year_cache=False):
+    use_year_cache=False, state_income=None):
 
     if not sim_config.second_person_enabled:
         rmd_w = 0.0
@@ -444,7 +444,9 @@ def calculate_income_breakdown(
     }
 
     if fixed_by_owner is not None:
-        detail = StateTaxIncome()
+        detail = state_income
+        if detail is None:
+            detail = StateTaxIncome()
         (detail.husband_gross_ss, detail.wife_gross_ss,
          detail.husband_pension, detail.wife_pension,
          detail.husband_annuity, detail.wife_annuity,
