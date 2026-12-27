@@ -71,40 +71,6 @@ class MarketStatistics:
         return deepcopy(self._dataset["metadata"])
 
 
-    def get_correlation(self, preset_id, series=None):
-        """Return correlation metadata and a dimensionless matrix in requested order."""
-        correlation = self.get_preset(preset_id)["correlation"]
-
-        if series is None:
-            return correlation
-
-        series = list(series)
-
-        if not series or len(series) != len(set(series)):
-            raise ValueError("Correlation series must be nonempty and unique")
-
-        indices = []
-
-        for name in series:
-            indices.append(correlation["series_order"].index(name))
-
-        matrix = correlation["matrix"]
-        submatrix = []
-
-        for row_index in indices:
-            row = []
-
-            for column_index in indices:
-                row.append(matrix[row_index][column_index])
-
-            submatrix.append(row)
-
-        correlation["series_order"] = series
-        correlation["matrix"] = submatrix
-
-        return correlation
-
-
     def _get_annual_rates(self, preset, series):
         """Select available decimal annual rates for a historical preset."""
         years = self._asset_data["years"]

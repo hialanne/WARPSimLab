@@ -54,7 +54,7 @@ def test_soft_disable_and_reenable_preserve_colors_and_dismiss_popup(tk_root):
     assert button.cget("activeforeground") == "blue"
 
 
-def test_button_factories_wire_commands_and_grid(tk_root):
+def test_dropdown_button_wires_commands_and_grid(tk_root):
     action = Mock()
     button, menu, popup = mod.create_dropdown_button(tk_root, "Menu", [("Run", action)], command=action, row=2)
     assert int(button.grid_info()["row"]) == 2
@@ -63,7 +63,3 @@ def test_button_factories_wire_commands_and_grid(tk_root):
     menu.invoke(0)
     assert action.call_count == 2
     assert callable(popup)
-    top = mod.create_top_button(tk_root, "Run", action, grid_kwargs={"row": 3})
-    top.invoke()
-    assert action.call_count == 3
-    assert int(top.grid_info()["row"]) == 3

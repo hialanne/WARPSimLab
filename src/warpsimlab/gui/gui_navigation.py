@@ -7,8 +7,7 @@ from pathlib import Path
 import traceback
 
 from src.warpsimlab.gui.gui_utils import (
-    create_dropdown_button, create_top_button, dismiss_active_popup, noop, set_tk_button_soft_disabled
-)
+    create_dropdown_button, dismiss_active_popup, noop, set_tk_button_soft_disabled)
 from src.warpsimlab.gui.gui_scaling import ScalableClientMixin
 
 MODE_DEBUG = False

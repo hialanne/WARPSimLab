@@ -86,45 +86,6 @@ def test_zero_market_account_rollforwards_include_transfers_and_actual_funded_fl
         assert_money_equal(np.diff(core["total_assets"], axis=1), net_external[:, 1:], "household cash conservation")
 
 
-@pytest.mark.parametrize("market", ["fixed", "monte_carlo", "historical"])
-@pytest.mark.parametrize("balance_scale", [.01, 1], ids=["stressed", "funded"])
-def test_withdrawal_mode_fee_removes_exactly_its_share_of_post_flow_investments_without_changing_cash_flows(
-    market, balance_scale,
-):
-    # Withdrawal mode still charges the fee last, after every flow of the year. Expense mode is covered below.
-    # At a single-year boundary, both counterfactuals see identical opening
-    # wealth, market returns, contributions, conversions, withdrawals and taxes.
-    # The documented final fee applies uniformly to investments, excluding RE.
-    case = accounting_case(market=market, expense_mode=False, balance_scale=balance_scale,
-                           years_to_simulate=1, use_fund_expenses=False)
-    for owner in ("husband", "wife"):
-        case[owner].retire_age = case[owner].age
-    with_fee = copy.deepcopy(case)
-    fee = .013
-    with_fee["sim_config"].use_fund_expenses = True
-    with_fee["sim_config"].fund_expense = fee
-    baseline = run_pipeline(**case)["core"]
-    charged = run_pipeline(**with_fee)["core"]
-    before_fee = sum(baseline[key][:, 1] for key in ACCOUNT_COMPONENTS)
-    for account in ACCOUNT_COMPONENTS:
-        assert_money_equal(charged[account][:, 1], baseline[account][:, 1] * (1 - fee), account)
-    assert_money_equal(charged["real_estate"], baseline["real_estate"])
-    assert_money_equal(charged["fund_expenses"][:, 1], before_fee * fee)
-    assert_money_equal(baseline["total_assets"][:, 1] - charged["total_assets"][:, 1], before_fee * fee)
-    for field in ("gross_income", "net_income", "taxes", "magi", "expense_amt", "funding_gap",
-                  "roth_conversions", "roth_withdrawals", "pre_tax_withdrawals", "hsa_withdrawals",
-                  "ira_401k", "hsa_total_contributions", "medicare_cost", "irmaa"):
-        assert_money_equal(charged[field], baseline[field], field)
-    if balance_scale == .01:
-        # Mandatory health/tax funding exhausts this small retirement account
-        # before the fee stage. Unfunded obligations cannot generate a fee.
-        assert_money_equal(before_fee, np.zeros_like(before_fee))
-        assert np.all(charged["fund_expenses"] == 0)
-        assert np.all(charged["funding_gap"][:, 1] > 0)
-    else:
-        assert np.any(charged["fund_expenses"] > 0)
-
-
 def _record_market_paths(monkeypatch):
     """Record the annual returns each simulation path receives, through both production path routes."""
     paths = []
@@ -230,3 +191,146 @@ def test_expense_mode_annual_ledger_reconciles_returns_fees_and_external_cash_on
     assert_money_equal(closing[living], (grown * (1 - fee) + external)[living], "annual ledger")
     distributions = income["bond_interest"] + income["cash_interest"] + income["qualified_equity_distributions"]
     assert np.all(distributions[:, 1] > 0)
+
+
+@pytest.mark.parametrize("market", ["fixed", "monte_carlo", "historical"])
+@pytest.mark.parametrize("balance_scale", [.01, 1], ids=["stressed", "funded"])
+def test_withdrawal_mode_fee_is_charged_on_grown_opening_balances_before_any_flow(monkeypatch, market, balance_scale):
+    # Withdrawal Mode used to charge the fee last, on whatever the year's flows left. It now follows the annual return, as
+    # in Expense Mode, so both runs see the same opening wealth and returns and the fee is known before any flow.
+    case = accounting_case(market=market, expense_mode=False, balance_scale=balance_scale,
+                           years_to_simulate=1, use_fund_expenses=False)
+    for owner in ("husband", "wife"):
+        case[owner].retire_age = case[owner].age
+    with_fee = copy.deepcopy(case)
+    fee = .013
+    with_fee["sim_config"].use_fund_expenses = True
+    with_fee["sim_config"].fund_expense = fee
+    paths = _record_market_paths(monkeypatch)
+    baseline = run_pipeline(**case)["core"]
+    count = baseline["total_assets"].shape[0]
+    returns = [_returns(paths, series, count)[:, 1] for series in ("eq", "bd", "cs")]
+    charged = run_pipeline(**with_fee)["core"]
+    assert np.all(baseline["expense_amt"] == 0)
+    fees = {}
+    for account, components in ACCOUNT_COMPONENTS.items():
+        fees[account] = fee * sum(baseline[key][:, 0] * (1 + annual) for key, annual in zip(components, returns))
+    total_fee = sum(fees.values())
+    assert np.all(total_fee > 0)
+    assert_money_equal(charged["fund_expenses"][:, 1], total_fee)
+
+    def reduction(key):
+        return baseline[key][:, 1] - charged[key][:, 1]
+
+    for field in ("medicare_cost", "irmaa", "ira_401k", "hsa_total_contributions"):
+        assert_money_equal(charged[field], baseline[field], field)
+    # The fee can only reduce wealth, less any tax it saves and any obligation it leaves unfunded.
+    assert_money_equal(reduction("total_assets"), total_fee - reduction("taxes") + reduction("funding_gap"), "total")
+    if balance_scale == .01:
+        # Only a conversion that exhausts the husband's account can react to the fee on his grown pre-tax balance.
+        opening = case["husband_portfolio"]
+        conversion_change = np.zeros(count)
+        for value, annual in zip((opening.equity_pre, opening.bond_pre, opening.cash_pre), returns):
+            conversion_change += fee * value * (1 + annual)
+        assert_money_equal(reduction("roth_conversions"), conversion_change, "conversion")
+    else:
+        for field in ("gross_income", "net_income", "net_profit", "taxes", "magi", "funding_gap", "roth_conversions",
+                      "roth_withdrawals", "pre_tax_withdrawals", "hsa_withdrawals", "real_estate"):
+            assert_money_equal(charged[field], baseline[field], field)
+        for account in ACCOUNT_COMPONENTS:
+            assert_money_equal(reduction(account), fees[account], account)
+
+
+LEDGER_HOUSEHOLDS = {
+    # Working year, retirement transition, Medicare and IRMAA, both deaths.
+    "transition-couple": {},
+    # RMDs and QCDs for both spouses, from the first retired year to a survivor.
+    "rmd-qcd-couple": dict(husband=dict(age=73, retire_age=75, modeled_death_age=78), wife=dict(age=74, retire_age=75, modeled_death_age=85)),
+    "rmd-qcd-single": dict(husband=dict(age=73, retire_age=75, modeled_death_age=85)),
+}
+
+
+@pytest.mark.parametrize("market", ["fixed", "monte_carlo", "historical"])
+@pytest.mark.parametrize("balance_scale", [.01, 1], ids=["stressed", "funded"])
+@pytest.mark.parametrize("household", LEDGER_HOUSEHOLDS)
+def test_withdrawal_mode_annual_ledger_reconciles_wealth_and_spending_on_every_path(monkeypatch, market, balance_scale, household):
+    # Closing wealth = opening wealth by asset class * (1 + return) * (1 - fee) + external cash in - external cash out, with
+    # spending as the cash the household has left. Reinvested distributions, RMDs, conversions and Roth contributions are
+    # internal. Spending itself is checked separately against the withdrawal schedule.
+    flows = []
+    for kind, amount in (("roth_ira_contribution", 1_000), ("roth_conversion", 10_000)):
+        flows.append(dict(name=kind, owner="husband", type=kind, amount=amount, start_age=1, end_age=120, enabled=True, inflation_adjustment_pct=0.0))
+    case = accounting_case(market=market, expense_mode=False, balance_scale=balance_scale, roth_flows=flows)
+    config = case["sim_config"]
+    for owner, changes in LEDGER_HOUSEHOLDS[household].items():
+        for name, value in changes.items():
+            setattr(case[owner], name, value)
+        config.qcd_settings[owner].update(enabled=True, amount=3_000)
+    if balance_scale == .01:
+        # A large schedule and Medicare above external income exhaust the small household.
+        config.retirement_withdraw_pct = 60.0
+        for owner in ("husband", "wife"):
+            case[owner].medicare_annual_cost = 45_000
+    if household == "rmd-qcd-single":
+        config.second_person_enabled = False
+        config.tax_filing_status = "Single"
+    paths = _record_market_paths(monkeypatch)
+    core = run_pipeline(**case)["core"]
+    count, width = core["total_assets"].shape
+    fee = config.fund_expense
+    grown = np.zeros((count, width - 1))
+    for index, series in enumerate(("eq", "bd", "cs")):
+        opening = sum(core[components[index]] for components in ACCOUNT_COMPONENTS.values())[:, :-1]
+        grown += opening * (1 + _returns(paths, series, count)[:, 1:])
+    estate = core["real_estate"][:, :-1] * (1 + _returns(paths, "re", count)[:, 1:])
+
+    alive = core["husband_alive"].astype(bool) | core["wife_alive"].astype(bool)
+    retired = np.zeros((count, width), dtype=bool)
+    retired[:, 2:] = alive[:, 2:]
+    assert np.all(core["expense_amt"][:, 1] > 0) and np.all(core["expense_amt"][:, 2:] == 0)
+    assert np.all(retired[:, 2:5])
+    income = core["breakdown_by_class"]
+    external = income["work"] + income["ss"] + income["pension"] + income["annuity"] + income["special_income"]
+    charity = core["qcd_husband"] + core["qcd_wife"]
+    mandatory = core["taxes"] + core["medicare_cost"] + core["irmaa"]
+    # An unfunded obligation appears as negative spending and did not consume assets.
+    closing = grown * (1 - fee) + estate + (external - charity - mandatory - core["net_profit"])[:, 1:]
+    assert_money_equal(core["fund_expenses"][:, 1:][retired[:, 1:]], (grown * fee)[retired[:, 1:]], "fees")
+    assert_money_equal(core["total_assets"][:, 1:][retired[:, 1:]], closing[retired[:, 1:]], "annual ledger")
+
+    # A percentage of the financial portfolio opening the first retired year, indexed from that year onward.
+    inflation = np.full((count, width - 1), .025)
+    if market == "historical":
+        history = monteCarloEngine.load_historical_inflation_json(config.historical_inflation_file)
+        for path, start_year in enumerate(core["historical_window_start_year"]):
+            first = history["years"].tolist().index(start_year)
+            inflation[path] = history["inflation"][first:first + width - 1]
+    indexed = np.cumprod(1 + inflation, axis=1)
+    base = (core["total_assets"] - core["real_estate"])[:, 1] * config.retirement_withdraw_pct / 100
+    distributed = core["taxable_rmd_husband"] + core["taxable_rmd_wife"] + charity
+    contributions = core["roth_ira_contributions"]
+    checked = 0
+    for path in range(count):
+        for year in range(2, width):
+            if not retired[path, year]:
+                continue
+            scheduled = base[path] * indexed[path, year - 1] / indexed[path, 0]
+            available = external[path, year] + max(scheduled, distributed[path, year]) - charity[path, year]
+            if core["funding_gap"][path, year] > 0:
+                assert core["total_assets"][path, year] == pytest.approx(0, abs=1e-7)
+                assert contributions[path, year] == 0
+                # One missing dollar can serve the schedule and a mandatory cost, so the gap is the larger shortfall.
+                missing = scheduled - distributed[path, year] - income["withdrawal"][path, year]
+                expected = max(missing, -core["net_profit"][path, year])
+                assert core["funding_gap"][path, year] == pytest.approx(expected, rel=0, abs=1e-6)
+                continue
+            # Mandatory costs come out of this cash first; any excess cost is funded by assets, never by negative spending.
+            assert core["net_profit"][path, year] == pytest.approx(max(available - mandatory[path, year], 0), rel=0, abs=1e-6)
+            checked += 1
+    if balance_scale == 1:
+        assert checked == np.count_nonzero(retired)
+        assert np.any(contributions[:, 2:] > 0) and np.any(core["roth_conversions"][:, 2:] > 0)
+        assert np.any(charity[:, 2:] > 0) == (household != "transition-couple")
+    else:
+        assert np.any(core["funding_gap"][:, 2:] > 0) and np.any(core["net_profit"][:, 2:] < 0)
+    assert np.any((income["bond_interest"] + income["qualified_equity_distributions"])[:, 2:] > 0)

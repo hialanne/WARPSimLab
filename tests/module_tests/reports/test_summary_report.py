@@ -100,32 +100,6 @@ def test_safe_escapes_html():
     assert mod._safe("<script>x</script>") == "&lt;script&gt;x&lt;/script&gt;"
 
 
-def test_get_report_option_reads_nested_value_and_defaults():
-    options = {
-        "portfolio_visuals": {
-            "include_normal_projection": True,
-        }
-    }
-
-    assert (
-        mod._get_report_option(
-            options,
-            ["portfolio_visuals", "include_normal_projection"],
-            default=False,
-        )
-        is True
-    )
-
-    assert (
-        mod._get_report_option(
-            options,
-            ["portfolio_visuals", "include_monte_carlo_analysis"],
-            default="missing",
-        )
-        == "missing"
-    )
-
-
 def test_is_percent_key_and_year_key():
     assert mod._is_percent_key("Inflation Rate") is True
     assert mod._is_percent_key("Tax Bracket") is True
@@ -437,10 +411,11 @@ def test_render_simple_table_empty_explicit_table_uses_message():
     assert mod._render_simple_table(table_data) == "<p>Nothing here.</p>"
 
 
-def test_render_simple_table_dict_rows_collects_headers():
+def test_render_simple_table_dict_rows_collects_headers_and_marks_negative():
     rows = [
         {"Description": "Rent", "Annual Amount": 1000.0},
         {"Description": "Car", "End Year": 2030},
+        {"Description": "Credit", "Annual Amount": -10.0},
     ]
 
     html = mod._render_simple_table(rows)
@@ -451,13 +426,16 @@ def test_render_simple_table_dict_rows_collects_headers():
     assert "Rent" in html
     assert "$1,000" in html
     assert "2030" in html
+    assert "class='negative'" in html
 
-def test_render_simple_table_plain_list_returns_ul():
-    html = mod._render_simple_table(["A", "B"])
+
+def test_render_simple_table_plain_list_returns_ul_and_escapes():
+    html = mod._render_simple_table(["A", "B", "<bad>"])
 
     assert "<ul>" in html
     assert "<li>A</li>" in html
     assert "<li>B</li>" in html
+    assert "<li>&lt;bad&gt;</li>" in html
 
 
 def test_render_assumption_node_handles_none_scalar_list_and_nested_dict():

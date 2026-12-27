@@ -712,8 +712,6 @@ def simulate_expense_year(
     net_profit = (net_income - post_tax_total - expense_amt - medicare_cost["total"] - irmaa_result["total"] -
                   funded_roth_contributions["total"])
 
-    # Preserve existing person-level tax allocation timing. This intentionally occurs
-    # after portfolio returns and rebalancing, matching the current run_sim_core.py.
     if second_person_enabled:
         husband_income_for_tax_alloc = income["by_person"]["husband"] + husband_roth_conversion
         wife_income_for_tax_alloc = income["by_person"]["wife"] + wife_roth_conversion

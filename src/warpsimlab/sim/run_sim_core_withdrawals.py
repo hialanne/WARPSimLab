@@ -1,6 +1,6 @@
 # run_sim_core_withdrawals.py
 
-from .simulationObject import StateTaxDraw
+from .simulationObject import StateTaxDraw, StateTaxIncome
 from .engines import (
     portfolioEngine,
     incomeEngine,
@@ -59,56 +59,27 @@ def simulate_withdrawal_year(
     # Withdrawal-mode yearly flow
     # -------------------------------------------------------------------------
     #
-    # The yearly calculation proceeds roughly in this order:
+    #  1. Calculate RMD requirements from opening pre-tax balances.
+    #  2. Preserve the opening portfolio value for percentage withdrawals.
+    #  3. Calculate taxable investment income from opening balances.
+    #  4. Apply total investment returns and fund expenses to all accounts.
+    #  5. Determine funded QCDs and taxable RMDs.
+    #  6. Calculate household income and reportable investment income.
+    #  7. Prepare Roth contributions and execute permitted conversions.
+    #  8. Calculate payroll taxes and Medicare obligations.
+    #  9. Execute RMDs, QCDs and scheduled gross retirement withdrawals.
+    # 10. Fund additional Medicare obligations and requested Roth contributions.
+    # 11. Calculate income taxes and available household cash.
+    # 12. Reduce discretionary Roth contributions when required to pay taxes.
+    # 13. Resolve remaining tax funding requirements.
+    # 14. Deposit funded Roth contributions.
+    # 15. Rebalance the portfolio if requested.
+    # 16. Build the reporting values returned to run_sim_core.py.
     #
-    #   1. Calculate required minimum distributions (RMDs). In withdrawal mode,
-    #      the actual RMD withdrawals are applied later as part of the retirement
-    #      withdrawal calculation.
-    #
-    #   2. Build household income from wages, Social Security, pensions,
-    #      annuities, RMDs, special income, and taxable investment income.
-    #
-    #   3. Prepare scheduled Roth flows. Traditional 401(k) and HSA
-    #      contributions are not currently made in withdrawal mode.
-    #
-    #   4. Limit Roth conversions so they do not consume pre-tax assets already
-    #      needed to satisfy the year's RMDs, then apply the conversions.
-    #
-    #   5. Calculate payroll taxes.
-    #
-    #   6. Calculate the retirement withdrawal required by the selected
-    #      withdrawal strategy. The withdrawal also includes any additional cash
-    #      requested for Roth contributions.
-    #
-    #   7. Reduce discretionary Roth contributions if the portfolio cannot fund
-    #      the full requested withdrawal.
-    #
-    #   8. Separate retirement-withdrawal cash used for Roth contributions from
-    #      withdrawal cash available to the household.
-    #
-    #   9. Calculate income taxes using the taxable portions of RMDs, pre-tax
-    #      withdrawals, taxable HSA withdrawals, Roth conversions, and other
-    #      taxable income.
-    #
-    #  10. If available household cash is insufficient to pay the tax bill,
-    #      withdraw additional portfolio assets to fund the tax shortfall and
-    #      recalculate taxes when those withdrawals create additional taxable
-    #      income.
-    #
-    #  11. Deposit the Roth contributions that were actually funded.
-    #
-    #  12. Apply market returns and fund expenses to the remaining portfolio.
-    #
-    #  13. Rebalance the portfolio if requested.
-    #
-    #  14. Build the reporting values returned to run_sim_core.py.
-    #
-    # The ordering is significant. In particular, RMDs, Roth conversions,
-    # retirement withdrawals, Roth contribution funding, and tax-funding
-    # withdrawals can all change the assets and taxable income available to
-    # later steps.
+    # Investment distributions remain invested in their originating accounts.
+    # Taxes and Medicare reduce spending from gross retirement withdrawals.
+    # Mandatory obligations may require additional portfolio withdrawals.
     # -------------------------------------------------------------------------
-
 
     # RMD amounts are needed for income reporting. Actual RMD withdrawal
     # occurs inside calculate_retirement_withdrawal() in Withdrawal mode.
@@ -132,6 +103,33 @@ def simulate_withdrawal_year(
         if sim_config.include_rmd:
             rmd_w = withdrawalEngine.calculate_rmds(
                 w_port, curr_w_age, sim_config, run_context.wife_rmd_start_age)
+
+    # Capture the portfolio before growth in the first withdrawal year.
+    opening_portfolio = None
+    if path_context.ret_withdraw_base_dollars is None:
+        opening_portfolio = h_port.total_value
+        if second_person_enabled:
+            opening_portfolio += w_port.total_value
+
+    # Measure taxable distributions on opening balances. Total returns reinvest them in place.
+    state_income = None
+    if run_context.state_income_required:
+        state_income = StateTaxIncome()
+
+    (
+        bond_interest, cash_interest, qualified_equity_distributions,
+        post_tax_total, husband_post_tax_total, wife_post_tax_total
+    ) = portfolioEngine.estimate_household_post_tax_income_components(
+        h_port, w_port, sim_config, year_returns["eq"], year_returns["bd"], year_returns["cs"],
+        run_context=run_context, state_income=state_income)
+
+    fund_expense_rate = 0.0
+    if sim_config.use_fund_expenses:
+        fund_expense_rate = sim_config.fund_expense
+
+    fund_expenses = portfolioEngine.apply_total_returns_and_fund_expenses(h_port, year_returns, fund_expense_rate)
+    if second_person_enabled:
+        fund_expenses += portfolioEngine.apply_total_returns_and_fund_expenses(w_port, year_returns, fund_expense_rate)
 
     qcd_h = 0.0
     qcd_w = 0.0
@@ -158,24 +156,29 @@ def simulate_withdrawal_year(
         qcd_offset_w = result["rmd_offset"]
         taxable_rmd_w = result["taxable_rmd"]
 
+    # Market losses may leave insufficient assets to satisfy the full RMD.
+    if taxable_rmd_h > 0.0:
+        available = h_port.total_value_pre - qcd_h
+        if available < 0.0:
+            available = 0.0
+        if taxable_rmd_h > available:
+            taxable_rmd_h = available
+
+    if second_person_enabled and taxable_rmd_w > 0.0:
+        available = w_port.total_value_pre - qcd_w
+        if available < 0.0:
+            available = 0.0
+        if taxable_rmd_w > available:
+            taxable_rmd_w = available
+
     income = incomeEngine.calculate_income_breakdown(
         husband, wife, curr_h_age, curr_w_age, taxable_rmd_h, taxable_rmd_w, year,
         husband_alive, wife_alive, sim_config, run_context=run_context, path_context=path_context,
-        use_year_cache=True)
+        use_year_cache=True, state_income=state_income)
 
+    # Includes funded taxable RMDs. Reinvested distributions are reported separately.
+    cash_before_draw = income["total"]
     income["by_class"]["roth_conversion"] = 0.0
-    state_income = income.get("state_tax_income")
-
-    equity_total_return = year_returns["eq"]
-    equity_dividend_yield = portfolioEngine.effective_equity_dividend_yield(
-        equity_total_return, run_context)
-
-    (
-        bond_interest, cash_interest, qualified_equity_distributions,
-        post_tax_total, husband_post_tax_total, wife_post_tax_total
-    ) = portfolioEngine.estimate_household_post_tax_income_components(
-        h_port, w_port, sim_config, equity_total_return, year_returns["bd"], year_returns["cs"],
-        run_context=run_context, state_income=state_income, eq_yield=equity_dividend_yield)
 
     income["by_class"]["bond_interest"] += bond_interest
     income["by_class"]["cash_interest"] += cash_interest
@@ -287,7 +290,10 @@ def simulate_withdrawal_year(
         path_context.medicare_cost_year_cache[year] = medicare_cost
 
     mandatory_medicare_cost = medicare_cost["total"] + irmaa_result["total"]
-    additional_cash_needed = mandatory_medicare_cost + requested_roth_contribution_total
+
+    minimum_cash_draw = mandatory_medicare_cost - cash_before_draw
+    if minimum_cash_draw < 0.0:
+        minimum_cash_draw = 0.0
 
     state_draw = None
     if state_income is not None:
@@ -295,9 +301,10 @@ def simulate_withdrawal_year(
 
     wd = withdrawalEngine.calculate_retirement_withdrawal(
         h_port, w_port, husband, wife, year, sim_config,
-        rmd_h=rmd_h, rmd_w=rmd_w, qcd_h=qcd_h, qcd_w=qcd_w,
-        additional_cash_needed=additional_cash_needed, run_context=run_context,
-        path_context=path_context, state_draw=state_draw)
+        rmd_h=taxable_rmd_h + qcd_offset_h, rmd_w=taxable_rmd_w + qcd_offset_w,
+        qcd_h=qcd_h, qcd_w=qcd_w, additional_cash_needed=requested_roth_contribution_total,
+        run_context=run_context, path_context=path_context, state_draw=state_draw,
+        opening_portfolio=opening_portfolio, minimum_cash_draw=minimum_cash_draw)
 
     if state_draw is not None:
         state_draw.assign_survivor(husband_alive, wife_alive)
@@ -322,11 +329,6 @@ def simulate_withdrawal_year(
     else:
         funded_roth_contributions = run_context.zero_funded_roth_contributions
         uncovered_expense = withdrawal_uncovered
-
-    # Contributions are discretionary relative to the base retirement withdrawal.
-
-    mandatory_medicare_uncovered = min(mandatory_medicare_cost, uncovered_expense)
-    mandatory_medicare_funded = mandatory_medicare_cost - mandatory_medicare_uncovered
 
     # Separate withdrawal cash used for Roth contributions from household spending.
     retirement_cash = rothEngine.separate_retirement_contribution_funding(
@@ -393,11 +395,13 @@ def simulate_withdrawal_year(
         or sim_config.calculate_state_taxes
     )
 
-    cash_available_after_medicare = max(0.0, income["total"] - mandatory_medicare_funded)
+    cash_available_after_medicare = cash_before_draw + additional_withdrawal_cash - mandatory_medicare_cost
+    if cash_available_after_medicare < 0.0:
+        cash_available_after_medicare = 0.0
 
     initial_tax_cash_shortfall = 0.0
-    if taxes_enabled:
-        initial_tax_cash_shortfall = max(0.0, total_tax - cash_available_after_medicare)
+    if taxes_enabled and total_tax > cash_available_after_medicare:
+        initial_tax_cash_shortfall = total_tax - cash_available_after_medicare
 
     # Taxes take priority over discretionary Roth contributions. Cash already withdrawn for
     # a contribution can be redirected to taxes before another portfolio withdrawal is made.
@@ -419,6 +423,7 @@ def simulate_withdrawal_year(
             released_husband_cash = revised_retirement_cash["husband"] - husband_additional_withdrawal
             released_wife_cash = revised_retirement_cash["wife"] - wife_additional_withdrawal
 
+            cash_available_after_medicare += released_household_cash
             income["total"] += released_household_cash
             income["by_person"]["husband"] += released_husband_cash
 
@@ -434,11 +439,6 @@ def simulate_withdrawal_year(
             wife_additional_withdrawal = retirement_cash["wife"]
 
     income["by_class"]["withdrawal"] = additional_withdrawal_cash
-
-    cash_available_after_medicare = income["total"] - mandatory_medicare_funded
-
-    if cash_available_after_medicare < 0.0:
-        cash_available_after_medicare = 0.0
 
     tax_shortfall = total_tax - cash_available_after_medicare
     tax_funding_uncovered = 0.0
@@ -624,12 +624,19 @@ def simulate_withdrawal_year(
     federal_bracket_context = taxEngine.get_federal_ordinary_bracket_context(
         federal_ordinary_income, year_cache, sim_config)
 
-    # tax_funding_uncovered already includes any unpaid incremental
-    # taxes. Adding final_tax_delta_uncovered again would double-count
-    # part of the remaining tax liability.
+    # The same missing withdrawal dollars can also cover unpaid Medicare and taxes.
+    mandatory_gap = tax_funding_uncovered
+    if minimum_cash_draw > additional_withdrawal_cash:
+        mandatory_gap += minimum_cash_draw - additional_withdrawal_cash
 
-    funding_gap = uncovered_expense + tax_funding_uncovered
-    
+    funding_gap = uncovered_expense
+    if mandatory_gap > funding_gap:
+        funding_gap = mandatory_gap
+
+    # Suppress floating-point residue in fully funded households.
+    if funding_gap < 1e-6:
+        funding_gap = 0.0
+        
     # Final current-year MAGI after retirement and tax-funding withdrawals.
     magi = medicareEngine.calculate_irmaa_magi(federal_agi, tax_exempt_interest)
 
@@ -648,31 +655,6 @@ def simulate_withdrawal_year(
                                                            "deposited_total": deposited_roth_contributions["total"],
                                                            "funded_total": funded_roth_contributions["total"],
                                                            "difference": deposited_roth_contributions["total"] - funded_roth_contributions["total"]}, run_context=run_context, path_context=path_context)
-
-    # Portfolio returns and fund expenses.
-    taxable_equity_price_return = equity_total_return - equity_dividend_yield
-    fund_expense_rate = sim_config.fund_expense if sim_config.use_fund_expenses else 0.0
-
-    fund_expenses = portfolioEngine.apply_returns_and_fund_expenses(
-        h_port,
-        equity_total_return,
-        taxable_equity_price_return,
-        year_returns["bd"],
-        year_returns["cs"],
-        year_returns["re"],
-        fund_expense_rate,
-    )
-
-    if second_person_enabled:
-        fund_expenses += portfolioEngine.apply_returns_and_fund_expenses(
-            w_port,
-            equity_total_return,
-            taxable_equity_price_return,
-            year_returns["bd"],
-            year_returns["cs"],
-            year_returns["re"],
-            fund_expense_rate,
-        )
 
     if sim_config.rebalance_every_year:
         portfolioEngine.rebalance(h_port, sim_config, run_context=run_context)
@@ -700,10 +682,8 @@ def simulate_withdrawal_year(
     gross_income = income["total"] + employee_401k_total + emergency_pre_tax_used + hsa_employee_total
 
     # Retirement-mode income already excludes withdrawal cash redirected into Roth contributions.
-    net_profit = net_income - medicare_cost["total"] - irmaa_result["total"]
+    net_profit = net_income - post_tax_total - mandatory_medicare_cost
 
-    # Preserve existing person-level tax allocation timing. This intentionally occurs
-    # after portfolio returns and rebalancing, matching the current run_sim_core.py.
     if second_person_enabled:
         husband_income_for_tax_alloc = income["by_person"]["husband"] + husband_roth_conversion
         wife_income_for_tax_alloc = income["by_person"]["wife"] + wife_roth_conversion

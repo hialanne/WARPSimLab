@@ -253,7 +253,9 @@ def _withdraw_cash_by_order(h_port, w_port, amount, sim_config, state_draw=None)
 
 def calculate_retirement_withdrawal(h_port, w_port, husband, wife, year, sim_config, *,
     rmd_h, rmd_w=0.0, qcd_h=0.0, qcd_w=0.0,
-    additional_cash_needed=0.0, run_context=None, path_context=None, state_draw=None):
+    additional_cash_needed=0.0, run_context=None, path_context=None, state_draw=None,
+    opening_portfolio=None, minimum_cash_draw=0.0):
+
     """
     Retirement withdrawals.
 
@@ -263,6 +265,12 @@ def calculate_retirement_withdrawal(h_port, w_port, husband, wife, year, sim_con
     such as a Roth IRA or Roth workplace-plan contribution. It increases
     the requested portfolio withdrawal but does not change the cached base
     retirement-withdrawal amount.
+
+    opening_portfolio is the household financial portfolio value before
+    current-year investment returns and financial transactions.
+
+    minimum_cash_draw is the minimum additional portfolio cash required
+    after external income and funded taxable RMDs have been considered.
 
     Withdrawal order:
         1. post-tax
@@ -275,8 +283,15 @@ def calculate_retirement_withdrawal(h_port, w_port, husband, wife, year, sim_con
     RMDs apply only to pre-tax assets.
     """
 
+
+
     if path_context.ret_withdraw_base_dollars is None:
-        total_portfolio = h_port.total_value + (w_port.total_value if sim_config.second_person_enabled else 0.0)
+        total_portfolio = opening_portfolio
+        if total_portfolio is None:
+            total_portfolio = h_port.total_value
+            if sim_config.second_person_enabled:
+                total_portfolio += w_port.total_value
+
         mode = sim_config.retirement_withdraw_mode
 
         if mode in ["Percentage", "Percentage + Inflation"]:
@@ -347,11 +362,17 @@ def calculate_retirement_withdrawal(h_port, w_port, husband, wife, year, sim_con
     else:
         withdrawal_amount = rmd_total
 
-    withdrawal_amount = max(withdrawal_amount, mandatory_total)
-    additional_cash_needed = max(0.0, float(additional_cash_needed))
-    withdrawal_amount += additional_cash_needed
+    # RMDs and QCDs count toward the scheduled amount. Only cash can pay Medicare.
+    remaining = withdrawal_amount - mandatory_total
+    if remaining < 0.0:
+        remaining = 0.0
 
-    remaining = max(0.0, withdrawal_amount - mandatory_total)
+    if remaining < minimum_cash_draw:
+        remaining = minimum_cash_draw
+
+    if additional_cash_needed > 0.0:
+        remaining += additional_cash_needed
+
     withdrawal = _withdraw_cash_by_order(h_port, w_port, remaining, sim_config, state_draw)
 
     return {

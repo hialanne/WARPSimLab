@@ -45,12 +45,9 @@ def test_conversion_only_redistributes_sheltered_wealth_after_returns_and_fees(
     assert_money_equal(converted["gross_income"], np.zeros((1, 5)))
     assert_money_equal(converted["net_income"], np.zeros((1, 5)))
     assert np.any(converted["roth_conversions"] > 0)
-    if expense_mode:
-        # Year-end conversions follow the annual return and the fee, so exactly the grown balance is convertible.
-        convertible = converted["pre_tax_assets"][:, :-1] * (1 + annual_return) * .995
-        assert_money_equal(converted["roth_conversions"][:, 1:], np.minimum(convertible, requested), "funded conversions")
-    else:
-        assert np.all(converted["roth_conversions"][:, 1:] <= converted["pre_tax_assets"][:, :-1] + 1e-8)
+    # Year-end conversions follow the annual return and the fee, so exactly the grown balance is convertible.
+    convertible = converted["pre_tax_assets"][:, :-1] * (1 + annual_return) * .995
+    assert_money_equal(converted["roth_conversions"][:, 1:], np.minimum(convertible, requested), "funded conversions")
 
 
 @pytest.mark.parametrize("expense_mode", [False, True])

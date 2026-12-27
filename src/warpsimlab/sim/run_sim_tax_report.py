@@ -27,15 +27,6 @@ def _sum(results, key):
     return float(sum(_as_float(v) for v in _safe_array(results, key)))
 
 
-def _max(results, key):
-    values = [_as_float(v) for v in _safe_array(results, key)]
-    return float(max(values)) if values else 0.0
-
-
-def _min(results, key):
-    values = [_as_float(v) for v in _safe_array(results, key)]
-    return float(min(values)) if values else 0.0
-
 def _optional_float(value):
     if value is None:
         return None
@@ -331,8 +322,13 @@ def _build_lifetime_tax_summary(results):
     lifetime_total = _sum(results, "taxes")
     lifetime_gross_income = _sum(results, "gross_income")
 
+    tax_brackets = []
+    for value in _safe_array(results, "tax_bracket"):
+        tax_brackets.append(_as_float(value))
+
     annual_taxes = [_as_float(value) for value in _safe_array(results, "taxes")[1:]]
     average_effective_rate = lifetime_total / lifetime_gross_income if lifetime_gross_income > 0.0 else 0.0
+
 
     return {
         "Lifetime Federal Ordinary Tax": lifetime_federal_ordinary,
@@ -346,9 +342,9 @@ def _build_lifetime_tax_summary(results):
         "Lifetime Total Tax": lifetime_total,
         "Lifetime Gross Income": lifetime_gross_income,
         "Average Effective Tax Rate": average_effective_rate,
-        "Highest Annual Tax Bill": max(annual_taxes) if annual_taxes else 0.0,
-        "Lowest Annual Tax Bill": min(annual_taxes) if annual_taxes else 0.0,
-        "Highest Marginal Tax Bracket": _max(results, "tax_bracket"),
+        "Highest Annual Tax Bill": max(annual_taxes, default=0.0),
+        "Lowest Annual Tax Bill": min(annual_taxes, default=0.0),
+        "Highest Marginal Tax Bracket": max(tax_brackets, default=0.0),
     }
 
 

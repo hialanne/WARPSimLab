@@ -166,14 +166,11 @@ def _patch_common(monkeypatch, mod):
         mod.rothEngine, "resolve_contribution_shortfall",
         lambda **k: {"funded_contributions": _funded(), "remaining_uncovered": 0.0},
     )
-    monkeypatch.setattr(mod.portfolioEngine, "deduct_post_tax_amount", lambda *a, **k: 0.0)
     monkeypatch.setattr(
         mod.rothEngine, "deposit_funded_roth_contributions",
         lambda **k: {"husband": 0.0, "wife": 0.0, "total": k["funded_contributions"]["total"]},
     )
     monkeypatch.setattr(mod.portfolioEngine, "apply_total_returns_and_fund_expenses", lambda *a, **k: 0.0)
-    # The price-return function serves withdrawal mode only; any expense-mode call would fail.
-    monkeypatch.setattr(mod.portfolioEngine, "apply_returns_and_fund_expenses", None)
     monkeypatch.setattr(mod.portfolioEngine, "rebalance", lambda *a, **k: None)
     monkeypatch.setattr(
         mod.taxEngine, "allocate_tax_proportionally_couple",

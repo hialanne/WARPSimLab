@@ -185,18 +185,6 @@ def test_preset_correlations_are_complete_case_pearson_and_positive_definite(sta
     np.linalg.cholesky(np.array(correlation["matrix"]))
 
 
-def test_get_correlation_reorders_submatrix_and_rejects_invalid_series(statistics):
-    full = statistics.get_correlation("50_year_data")
-    sub = statistics.get_correlation("50_year_data", ["cash", "equities"])
-    assert sub["series_order"] == ["cash", "equities"]
-    assert sub["matrix"] == [[full["matrix"][2][2], full["matrix"][2][0]], [full["matrix"][0][2], full["matrix"][0][0]]]
-    for series in ([], ["cash", "cash"]):
-        with pytest.raises(ValueError):
-            statistics.get_correlation("50_year_data", series)
-    with pytest.raises(ValueError):
-        statistics.get_correlation("50_year_data", ["gold"])
-
-
 def test_presets_and_metadata_are_independent_copies(statistics):
     preset = statistics.get_preset("25_year_data")
     preset["statistics"]["equities"]["geometric_mean"] = 99.0

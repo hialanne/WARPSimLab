@@ -38,17 +38,6 @@ PERCENT_KEY_HINTS = {
 }
 
 
-def _get_report_option(report_options, path, default=False):
-    target = report_options
-
-    for key in path:
-        if not isinstance(target, dict) or key not in target:
-            return default
-        target = target[key]
-
-    return target
-
-
 def _is_percent_key(key):
     key = str(key)
 

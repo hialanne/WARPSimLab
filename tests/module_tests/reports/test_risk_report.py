@@ -206,35 +206,6 @@ def test_render_kv_table_escapes_emphasizes_and_marks_negative():
     assert "-$100" in html
 
 
-def test_render_simple_table_empty_returns_message():
-    html = mod._render_simple_table([], empty_message="Nothing here.")
-
-    assert html == "<p>Nothing here.</p>"
-
-
-def test_render_simple_table_plain_list_returns_ul_and_escapes():
-    html = mod._render_simple_table(["A", "<bad>"])
-
-    assert "<ul>" in html
-    assert "<li>A</li>" in html
-    assert "&lt;bad&gt;" in html
-
-
-def test_render_simple_table_dict_rows_collects_headers_and_marks_negative():
-    html = mod._render_simple_table(
-        [
-            {"Year": 2026, "Ending Portfolio": 100000.0},
-            {"Year": 2027, "Shortfall": -10.0},
-        ]
-    )
-
-    assert "<th>Year</th>" in html
-    assert "<th>Ending Portfolio</th>" in html
-    assert "<th>Shortfall</th>" in html
-    assert "$100,000" in html
-    assert "class='negative'" in html
-
-
 def test_render_executive_summary_can_be_disabled():
     report_data = make_report_data(
         report_options={

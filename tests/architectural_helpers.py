@@ -241,13 +241,11 @@ def public_input_tree(value):
 def user_config_tree(config):
     """Current compatibility boundary, not future whole-object immutability.
 
-    Maintain-current allocation writes these public derived targets; private
-    sampling, withdrawal and engine caches are also existing runtime state.
+    Private sampling, withdrawal and engine caches are existing runtime state.
     Do not assert that those caches must remain stored on SimulationConfig forever.
     """
-    derived_targets = {"household_eq_target", "household_bd_target", "household_cs_target"}
     return {key: public_input_tree(value) for key, value in vars(config).items()
-            if not key.startswith("_") and key not in derived_targets}
+            if not key.startswith("_")}
 
 
 def assert_tree_equal(actual, expected, location="result"):

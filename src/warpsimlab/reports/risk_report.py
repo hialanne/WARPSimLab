@@ -138,51 +138,6 @@ def _render_kv_table(data, emphasize_keys=None):
     return "<table class='kv-table'><tbody>" + "\n".join(rows) + "</tbody></table>"
 
 
-def _render_simple_table(rows, empty_message="No entries."):
-    if not rows:
-        return f"<p>{_safe(empty_message)}</p>"
-
-    headers = []
-    for row in rows:
-        if isinstance(row, dict):
-            for key in row.keys():
-                if key not in headers:
-                    headers.append(key)
-
-    if not headers:
-        items = "".join(f"<li>{_safe(_fmt_value(row))}</li>" for row in rows)
-        return f"<ul>{items}</ul>"
-
-    header_html = "".join(f"<th>{_safe(header)}</th>" for header in headers)
-
-    body_rows = []
-    for row in rows:
-        cells = []
-        for header in headers:
-            value = row.get(header)
-            css_class = ""
-
-            if isinstance(value, (int, float)) and value < 0:
-                css_class = " class='negative'"
-
-            cells.append(
-                f"<td{css_class}>{_safe(_fmt_value(value, key=header))}</td>"
-            )
-
-        body_rows.append("<tr>" + "".join(cells) + "</tr>")
-
-    return f"""
-<table class="wide-table">
-    <thead>
-        <tr>{header_html}</tr>
-    </thead>
-    <tbody>
-        {''.join(body_rows)}
-    </tbody>
-</table>
-"""
-
-
 def _render_percentile_table_rows(rows):
     body_rows = []
 

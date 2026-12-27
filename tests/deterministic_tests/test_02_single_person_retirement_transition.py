@@ -103,9 +103,6 @@ def make_sim(*, years, inflation_rate=0.0, inflation_mode="nominal", **overrides
         retirement_withdraw_dollars=30_000.0,
         always_use_expense_mode=False,
         scenario_expense_multiplier=1.0,
-        household_eq_target=None,
-        household_bd_target=None,
-        household_cs_target=None,
         roth_flows=[],
     )
     cfg.__dict__.update(overrides)

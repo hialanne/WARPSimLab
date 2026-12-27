@@ -31,6 +31,15 @@ def make_config(*, inflation_rate=0.0, start_year=2026, path_context=None, run_c
     return config
 
 
+def irmaa_level(magi, year, single, config, *, run_context, path_context):
+    """Tier that production assigns to a household with this lookback MAGI and filing status."""
+    config.irmaa_enabled = True
+    person = SimpleNamespace(medicare_start_age=65)
+    result = medicareEngine.calculate_household_irmaa(person, person, 70, 70, year, not single, True, not single, magi, True, single,
+                                                      config, run_context=run_context, path_context=path_context)
+    return result["level"]
+
+
 # Published 2027 CMS IRMAA thresholds; 0% inflation leaves them unadjusted.
 @pytest.mark.parametrize("single,thresholds", [
     (True, (112_000, 141_000, 177_000, 212_000, 500_000)),
@@ -42,7 +51,7 @@ def test_irmaa_tiers_include_upper_boundary(single, thresholds, index, offset):
     path_context = PathContext()
     run_context = RunContext()
     expected_level = index + (offset > 0.0)
-    assert medicareEngine.get_irmaa_level(thresholds[index] + offset, 0, single, make_config(path_context=path_context, run_context=run_context), run_context=run_context, path_context=path_context) == expected_level
+    assert irmaa_level(thresholds[index] + offset, 0, single, make_config(path_context=path_context, run_context=run_context), run_context=run_context, path_context=path_context) == expected_level
 
 
 # Modeled Part B surcharge is the 2027 standard premium 209.40 times the multiplier (0.4, 1.0, 1.6, 2.2, 2.4), not
@@ -80,7 +89,7 @@ def test_inflation_scales_lower_thresholds_unrounded_but_freezes_top_through_202
     config = make_config(inflation_rate=0.1, path_context=path_context, run_context=run_context)
 
     def level(magi, year):
-        return medicareEngine.get_irmaa_level(magi, year, single, config, run_context=run_context, path_context=path_context)
+        return irmaa_level(magi, year, single, config, run_context=run_context, path_context=path_context)
 
     for year, threshold in ((0, threshold_2026), (1, threshold_2027), (2, threshold_2028)):
         thresholds = medicareEngine._get_irmaa_thresholds(year, single, config, run_context=run_context, path_context=path_context)
@@ -119,16 +128,11 @@ def test_historical_lookback_distinguishes_missing_from_zero(year, key, historic
         assert np.isnan(magi)
 
 
-def test_simulated_lookback_uses_same_path_two_years_prior_and_its_filing_status():
-    results = {
-        "magi": np.array([[0, 110_000, 220_000, 0], [0, 330_000, 440_000, 0]]),
-        "filing_status_single": np.array([[False, False, True, True], [True, True, True, True]]),
-    }
-    config = SimpleNamespace(tax_filing_status="Married filing jointly")
+def test_simulated_lookback_uses_same_path_two_years_prior():
+    results = {"magi": np.array([[0, 110_000, 220_000, 0], [0, 330_000, 440_000, 0]])}
+    config = SimpleNamespace()
     assert medicareEngine.get_irmaa_lookback_magi(3, 1, results, config) == (330_000, True)
     assert medicareEngine.get_irmaa_lookback_magi(4, 0, results, config) == (220_000, True)
-    assert not medicareEngine.get_irmaa_lookback_filing_status_single(3, 0, results, config)
-    assert medicareEngine.get_irmaa_lookback_filing_status_single(4, 0, results, config)
 
 
 @pytest.mark.parametrize("federal_agi,exempt,expected", [(0.0, 0.0, 0.0), (49_100.0, 0.0, 49_100.0), (49_100.0, 400.0, 49_500.0),
@@ -156,8 +160,8 @@ def test_later_simulation_start_anchors_surcharges_to_base_year_constants():
     assert thresholds[4] == pytest.approx(605_000, rel=0, abs=1e-6)
     # Lower thresholds are not rounded either: 112,000 * 1.1 ** 2 = 135,520 in 2029 (135,000 or 136,000 if rounded).
     assert thresholds[0] == pytest.approx(135_520, rel=0, abs=1e-6)
-    assert medicareEngine.get_irmaa_level(604_999.99, 1, True, config, run_context=run_context, path_context=path_context) == 4
-    assert medicareEngine.get_irmaa_level(605_000.01, 1, True, config, run_context=run_context, path_context=path_context) == 5
+    assert irmaa_level(604_999.99, 1, True, config, run_context=run_context, path_context=path_context) == 4
+    assert irmaa_level(605_000.01, 1, True, config, run_context=run_context, path_context=path_context) == 5
 
 
 @pytest.mark.parametrize("single,top", [(True, 500_000), (False, 750_000)])
@@ -165,8 +169,8 @@ def test_highest_irmaa_tier_applies_above_top_threshold(single, top):
     path_context = PathContext()
     run_context = RunContext()
     config = make_config(path_context=path_context, run_context=run_context)
-    assert medicareEngine.get_irmaa_level(top - 0.01, 0, single, config, run_context=run_context, path_context=path_context) == 4
-    assert medicareEngine.get_irmaa_level(top + 0.01, 0, single, config, run_context=run_context, path_context=path_context) == 5
+    assert irmaa_level(top - 0.01, 0, single, config, run_context=run_context, path_context=path_context) == 4
+    assert irmaa_level(top + 0.01, 0, single, config, run_context=run_context, path_context=path_context) == 5
 
 
 # CMS applies the highest tier at or above the top threshold, unlike the lower tiers, which include their upper bound.
@@ -175,7 +179,7 @@ def test_statutory_highest_irmaa_tier_includes_top_threshold(single, top):
     path_context = PathContext()
     run_context = RunContext()
     config = make_config(path_context=path_context, run_context=run_context)
-    assert medicareEngine.get_irmaa_level(top, 0, single, config, run_context=run_context, path_context=path_context) == 5
+    assert irmaa_level(top, 0, single, config, run_context=run_context, path_context=path_context) == 5
 
 
 def make_historical_config(window, *, path_context, run_context):

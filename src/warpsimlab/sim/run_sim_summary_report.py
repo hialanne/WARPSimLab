@@ -290,10 +290,6 @@ def _build_simulation_snapshot(sim_config, results):
     }
 
 
-def _value_or_na(value):
-    return "N/A" if value is None else value
-
-
 def _friendly_label(value):
     labels = {
         "monte_carlo": "Monte Carlo",
@@ -306,18 +302,6 @@ def _friendly_label(value):
     }
 
     return labels.get(value, value)
-
-
-def _portfolio_amount(portfolio, *attrs):
-    if portfolio is None:
-        return 0.0
-
-    total = 0.0
-
-    for attr in attrs:
-        total += _as_float(getattr(portfolio, attr, 0.0))
-
-    return total
 
 
 def _portfolio_value(portfolio, attr):
@@ -518,16 +502,6 @@ def _build_special_income_rows(sim_config):
     return rows
 
 
-def _selected_visuals(options, visual_map):
-    selected = []
-
-    for option_key, label in visual_map:
-        if options.get(option_key, False):
-            selected.append(label)
-
-    return ", ".join(selected) if selected else "None selected"
-
-
 def _build_withdrawal_assumptions(sim_config):
     if getattr(sim_config, "always_use_expense_mode", False):
         return None
@@ -546,6 +520,7 @@ def _build_withdrawal_assumptions(sim_config):
     return assumptions
 
 
+
 def _build_sequence_of_returns_assumptions(sim_config):
     if not getattr(sim_config, "sequence_risk_enabled", False):
         return None
@@ -556,25 +531,6 @@ def _build_sequence_of_returns_assumptions(sim_config):
         "Scenario Length": getattr(sim_config, "sequence_risk_length", None),
         "Scenario Depth": getattr(sim_config, "sequence_risk_depth", None),
     }
-
-
-def _build_withdrawal_settings(sim_config):
-    withdrawal_mode = getattr(sim_config, "retirement_withdraw_mode", None)
-    normalized_mode = str(withdrawal_mode or "").lower()
-
-    settings = {
-        "Withdrawal Mode": _friendly_label(withdrawal_mode),
-        "Always Use Expense Mode": getattr(sim_config, "always_use_expense_mode", None),
-    }
-
-    if "percent" in normalized_mode or "percentage" in normalized_mode:
-        settings["Withdrawal Percent"] = getattr(sim_config, "retirement_withdraw_pct", None)
-    elif "dollar" in normalized_mode:
-        settings["Withdrawal Dollar Amount"] = getattr(sim_config, "retirement_withdraw_dollars", None)
-
-    settings["Scenario Expense Multiplier"] = getattr(sim_config, "scenario_expense_multiplier", None)
-
-    return settings
 
 
 def _build_assumptions_summary(
@@ -1059,13 +1015,6 @@ def _fmt_assumption_number(value):
         return f"{int(value):,}"
     except (TypeError, ValueError):
         return str(value)
-
-
-def _fmt_assumption_percent_from_fraction(value):
-    if value is None:
-        return "N/A"
-
-    return f"{_as_float(value) * 100.0:.2f}%"
 
 
 def build_summary_report_data_from_pipeline(

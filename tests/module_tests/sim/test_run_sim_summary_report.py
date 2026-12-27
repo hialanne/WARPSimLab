@@ -243,7 +243,6 @@ def test_portfolio_amount_helpers_handle_none_and_missing_values():
 
     assert mod._portfolio_value(None, "equity_pre") == pytest.approx(0.0)
     assert mod._portfolio_value(portfolio, "missing") == pytest.approx(0.0)
-    assert mod._portfolio_amount(portfolio, "equity_pre", "equity_post") == pytest.approx(150.5)
     assert mod._portfolio_total(portfolio, ["equity_pre", "equity_post"]) == pytest.approx(150.5)
 
 

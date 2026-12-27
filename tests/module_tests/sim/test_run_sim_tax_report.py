@@ -20,7 +20,7 @@ def test_lifetime_tax_summary_uses_ratio_of_totals_and_excludes_opening_bill():
     assert summary["Highest Annual Tax Bill"] == 400
     assert summary["Lowest Annual Tax Bill"] == 170
     assert summary["Highest Marginal Tax Bracket"] == .22
-    assert mod._build_lifetime_tax_summary({})["Average Effective Tax Rate"] == 0
+    assert set(mod._build_lifetime_tax_summary({}).values()) == {0}
 
 
 def test_rmd_first_positive_year_and_account_balance_summaries():

@@ -8,7 +8,6 @@ import pytest
 from src.warpsimlab.sim.engines.incomeEngine import (
     initialize_income_engine_for_simulation,
     calculate_income_breakdown,
-    calculate_social_security,
     calculate_pre_tax_401k_contributions,
     apply_employee_401k_to_income,
 )
@@ -164,10 +163,10 @@ def test_income_breakdown_second_person_disabled_should_ignore_wife_rmd_everywhe
 
 
 # -------------------------
-# calculate_social_security
+# Social Security through calculate_income_breakdown
 # -------------------------
 
-def test_calculate_social_security_matches_min_rule_and_inflation():
+def test_social_security_caps_the_start_age_at_70_and_follows_inflation():
     path_context = PathContext()
     run_context = RunContext()
     husband = make_person(
@@ -191,13 +190,17 @@ def test_calculate_social_security_matches_min_rule_and_inflation():
     sim_config = make_config(inflation_rate=0.1, second_person_enabled=True)
     init_income(husband, wife, sim_config, path_context=path_context, run_context=run_context)
 
-    h_ss, w_ss = calculate_social_security(husband, wife, year=1, sim_config=sim_config, run_context=run_context, path_context=path_context)
+    out = calculate_income_breakdown(husband, wife, 69, 70, 0.0, 0.0, 1, True, True, sim_config, run_context=run_context, path_context=path_context)
 
-    assert h_ss == pytest.approx(100.0 * 1.10)
-    assert w_ss == pytest.approx(200.0 * 1.10)
+    assert out["by_person"]["husband"] == pytest.approx(100.0 * 1.10)
+    assert out["by_person"]["wife"] == pytest.approx(200.0 * 1.10)
+    assert out["by_class"]["ss"] == pytest.approx(300.0 * 1.10)
+    # A year younger, the spouse has not reached the age-70 cap.
+    out = calculate_income_breakdown(husband, wife, 69, 69, 0.0, 0.0, 1, True, True, sim_config, run_context=run_context, path_context=path_context)
+    assert out["by_person"]["wife"] == 0.0
 
 
-def test_calculate_social_security_returns_zero_for_disabled_wife():
+def test_social_security_is_zero_for_a_disabled_second_person():
     path_context = PathContext()
     run_context = RunContext()
     husband = make_person(
@@ -209,10 +212,29 @@ def test_calculate_social_security_returns_zero_for_disabled_wife():
     sim_config = make_config(second_person_enabled=False)
     init_income(husband, wife, sim_config, path_context=path_context, run_context=run_context)
 
-    h_ss, w_ss = calculate_social_security(husband, wife, year=0, sim_config=sim_config, run_context=run_context, path_context=path_context)
+    out = calculate_income_breakdown(husband, wife, 70, 90, 0.0, 0.0, 0, True, True, sim_config, run_context=run_context, path_context=path_context)
 
-    assert h_ss == pytest.approx(100.0)
-    assert w_ss == pytest.approx(0.0)
+    assert out["by_person"]["husband"] == pytest.approx(100.0)
+    assert out["by_person"]["wife"] == pytest.approx(0.0)
+    assert out["by_class"]["ss"] == pytest.approx(100.0)
+
+
+@pytest.mark.parametrize("survivor", ["husband", "wife"])
+@pytest.mark.parametrize("survivor_age,expected", [(66, 0.0), (67, 220.0)])
+def test_survivor_receives_the_larger_benefit_from_their_own_start_age(survivor, survivor_age, expected):
+    path_context = PathContext()
+    run_context = RunContext()
+    people = {"husband": make_person(ss=100.0, pension=0.0, annuity=0.0, retire_age=0), "wife": make_person(ss=200.0, pension=0.0, annuity=0.0, retire_age=0)}
+    sim_config = make_config(inflation_rate=0.1, second_person_enabled=True)
+    init_income(people["husband"], people["wife"], sim_config, path_context=path_context, run_context=run_context)
+
+    ages = {"husband": 80, "wife": 80, survivor: survivor_age}
+    out = calculate_income_breakdown(people["husband"], people["wife"], ages["husband"], ages["wife"], 0.0, 0.0, 1, survivor == "husband",
+                                     survivor == "wife", sim_config, run_context=run_context, path_context=path_context)
+
+    # The larger benefit is 200 * 1.10, whichever spouse earned it.
+    assert out["by_person"].pop(survivor) == pytest.approx(expected)
+    assert list(out["by_person"].values()) == [0.0]
 
 
 # -------------------------

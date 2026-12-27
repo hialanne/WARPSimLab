@@ -460,30 +460,6 @@ def calculate_income_breakdown(
     return income
 
 
-def calculate_social_security(husband, wife, year, sim_config, run_context=None, path_context=None):
-    """
-    Calculate husband's and wife's Social Security with inflation adjustment.
-    """
-    _ensure_income_engine_initialized(husband, wife, sim_config, run_context=run_context, path_context=path_context)
-
-    second_person_enabled = sim_config.second_person_enabled
-
-    # Husband SS
-    curr_husband_age = husband.age + year
-    husband_ss_infl = 0.0
-    if curr_husband_age >= husband._ss_start_age:
-        husband_ss_infl = husband.ss * path_context.income_inflation_factors[year]
-
-    # Wife SS
-    wife_ss_infl = 0.0
-    if second_person_enabled:
-        curr_wife_age = wife.age + year
-        if curr_wife_age >= wife._ss_start_age:
-            wife_ss_infl = wife.ss * path_context.income_inflation_factors[year]
-
-    return husband_ss_infl, wife_ss_infl
-
-
 def calculate_pre_tax_401k_contributions(person, current_age, year, alive, sim_config, path_context=None):
     """
     Returns

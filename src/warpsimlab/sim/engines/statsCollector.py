@@ -93,27 +93,3 @@ def optional_stats(results, enabled=True):
     stats = compute_portfolio_statistics(results)
     return stats["median"]
 
-def aggregate_year_end_values(sim_h, sim_w, config):
-    # Total portfolio (H + W)
-    total_value = sim_h.total_value
-    cash_value  = sim_h.cs_pre + sim_h.cs_post
-    bonds_value = sim_h.bd_pre + sim_h.bd_post
-
-    realestate_value = 0
-    if config.include_realestate:
-        realestate_value = sim_h.re_post
-
-    if config.second_person_enabled:
-        total_value += sim_w.total_value
-        cash_value  += sim_w.cs_pre + sim_w.cs_post
-        bonds_value += sim_w.bd_pre + sim_w.bd_post
-
-        if config.include_realestate:
-            realestate_value += sim_w.re_post
-
-    # Add real estate to total_value
-    total_value += realestate_value
-
-    return total_value, cash_value, bonds_value, realestate_value
-
-

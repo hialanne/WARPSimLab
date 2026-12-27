@@ -109,32 +109,6 @@ def make_report_data(**overrides):
     return TaxReportData(**base)
 
 
-def test_get_report_option_reads_nested_value_and_default():
-    options = {
-        "sections": {
-            "include_roth_analysis": True,
-        }
-    }
-
-    assert (
-        mod._get_report_option(
-            options,
-            ["sections", "include_roth_analysis"],
-            default=False,
-        )
-        is True
-    )
-
-    assert (
-        mod._get_report_option(
-            options,
-            ["sections", "include_hsa_analysis"],
-            default="missing",
-        )
-        == "missing"
-    )
-
-
 def test_is_percent_key_detects_rate_percent_and_bracket():
     assert mod._is_percent_key("Average Effective Tax Rate") is True
     assert mod._is_percent_key("Percent of Income") is True

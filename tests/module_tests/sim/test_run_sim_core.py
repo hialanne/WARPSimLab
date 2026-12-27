@@ -65,9 +65,6 @@ class DummySimConfig:
     always_use_expense_mode: bool = True
     scenario_expense_multiplier: float = 1.0
 
-    household_eq_target: float | None = None
-    household_bd_target: float | None = None
-    household_cs_target: float | None = None
 
     custom_stock: float = 0.6
     custom_bonds: float = 0.3
@@ -271,11 +268,6 @@ def _patch_baseline(monkeypatch, mod, sim_config: DummySimConfig):
         "create_empty_sim_portfolio",
         lambda c: _make_portfolio(0.0, re_post=0.0),
     )
-    monkeypatch.setattr(
-        mod.portfolioEngine,
-        "compute_household_allocation_targets",
-        lambda *a, **k: None,
-    )
 
     monkeypatch.setattr(
         mod.monteCarloEngine,
@@ -349,12 +341,7 @@ def _patch_baseline(monkeypatch, mod, sim_config: DummySimConfig):
 
     monkeypatch.setattr(
         mod.portfolioEngine,
-        "deduct_post_tax_amount",
-        lambda *a, **k: 0.0,
-    )
-    monkeypatch.setattr(
-        mod.portfolioEngine,
-        "apply_returns_and_fund_expenses",
+        "apply_total_returns_and_fund_expenses",
         lambda *a, **k: 0.0,
     )
     monkeypatch.setattr(
@@ -363,11 +350,6 @@ def _patch_baseline(monkeypatch, mod, sim_config: DummySimConfig):
         lambda *a, **k: None,
     )
 
-    monkeypatch.setattr(
-        mod.expenseEngine,
-        "calculate_expenses",
-        lambda *a, **k: 30.0,
-    )
     monkeypatch.setattr(
         mod.taxEngine,
         "calculate_total_income_tax_split",
@@ -518,7 +500,6 @@ def test_no_income_tax_keeps_net_income_equal_to_total_income(mod, monkeypatch):
 def test_emergency_pre_tax_flow_updates_tax_delta_and_gross_income(mod, monkeypatch):
     sim_config = DummySimConfig()
     _patch_baseline(monkeypatch, mod, sim_config)
-    monkeypatch.setattr(mod.expenseEngine, "calculate_expenses", lambda *a, **k: 150.0)
 
     call_counter = {"n": 0}
 
@@ -554,7 +535,6 @@ def test_emergency_pre_tax_flow_updates_tax_delta_and_gross_income(mod, monkeypa
         return result
 
     monkeypatch.setattr(mod.portfolioEngine, "apply_net_income_couple", fake_net_income_couple)
-    monkeypatch.setattr(mod.portfolioEngine, "deduct_post_tax_amount", lambda *a, **k: 6.0)
 
     results = mod.simulate_yearly_portfolios(
         DummyPortfolio(),
