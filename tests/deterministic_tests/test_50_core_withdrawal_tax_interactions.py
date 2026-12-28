@@ -395,7 +395,7 @@ def test_rmd_generates_taxable_income(
     )
 
 
-def test_rmd_tax_reduces_net_income_not_assets(
+def test_rmd_tax_reduces_net_income_and_the_reinvested_distribution(
     monkeypatch,
 ):
     untaxed = run_core(
@@ -420,9 +420,9 @@ def test_rmd_tax_reduces_net_income_not_assets(
 
     assert taxed["taxes"][0, 1] > 0.0
 
-    assert taxed["total_assets"][0, 1] == pytest.approx(
-        untaxed["total_assets"][0, 1]
-    )
+    # Nothing is scheduled. The distribution returns to taxable assets, less the tax it pays first.
+    assert untaxed["total_assets"][0, 1] == pytest.approx(1_050_000.0)
+    assert taxed["total_assets"][0, 1] == pytest.approx(1_050_000.0 - taxed["taxes"][0, 1])
 
     assert taxed["net_income"][0, 1] == pytest.approx(
         untaxed["net_income"][0, 1]

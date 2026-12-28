@@ -72,7 +72,7 @@ def simulate_withdrawal_year(
     # 11. Calculate income taxes and available household cash.
     # 12. Reduce discretionary Roth contributions when required to pay taxes.
     # 13. Resolve remaining tax funding requirements.
-    # 14. Deposit funded Roth contributions.
+    # 14. Deposit funded Roth contributions and reinvest excess RMDs.
     # 15. Rebalance the portfolio if requested.
     # 16. Build the reporting values returned to run_sim_core.py.
     #
@@ -656,6 +656,30 @@ def simulate_withdrawal_year(
                                                            "funded_total": funded_roth_contributions["total"],
                                                            "difference": deposited_roth_contributions["total"] - funded_roth_contributions["total"]}, run_context=run_context, path_context=path_context)
 
+    # Reinvest excess RMD cash after mandatory obligations have been paid.
+    reinvested_rmd = 0.0
+    if wd["rmd"] > 0.0 and tax_shortfall < 0.0:
+        # QCDs count toward the schedule, but only cash RMDs can be reinvested.
+        scheduled_cash = wd["scheduled"] - wd["qcd"]
+        if scheduled_cash < 0.0:
+            scheduled_cash = 0.0
+
+        if wd["rmd"] > scheduled_cash:
+            reinvested_rmd = wd["rmd"] - scheduled_cash
+            available_cash = cash_available_after_medicare - total_tax
+            if reinvested_rmd > available_cash:
+                reinvested_rmd = available_cash
+
+            # Return the surplus in proportion to each owner's cash RMD.
+            if taxable_rmd_w <= 0.0:
+                portfolioEngine.apply_net_income_single(h_port, reinvested_rmd)
+            elif taxable_rmd_h <= 0.0:
+                portfolioEngine.apply_net_income_single(w_port, reinvested_rmd)
+            else:
+                husband_share = reinvested_rmd * taxable_rmd_h / wd["rmd"]
+                portfolioEngine.apply_net_income_single(h_port, husband_share)
+                portfolioEngine.apply_net_income_single(w_port, reinvested_rmd - husband_share)
+
     if sim_config.rebalance_every_year:
         portfolioEngine.rebalance(h_port, sim_config, run_context=run_context)
         if second_person_enabled:
@@ -682,7 +706,7 @@ def simulate_withdrawal_year(
     gross_income = income["total"] + employee_401k_total + emergency_pre_tax_used + hsa_employee_total
 
     # Retirement-mode income already excludes withdrawal cash redirected into Roth contributions.
-    net_profit = net_income - post_tax_total - mandatory_medicare_cost
+    net_profit = net_income - post_tax_total - mandatory_medicare_cost - reinvested_rmd
 
     if second_person_enabled:
         husband_income_for_tax_alloc = income["by_person"]["husband"] + husband_roth_conversion
@@ -751,6 +775,8 @@ def simulate_withdrawal_year(
     year_result.expense_amt = expense_amt
     year_result.uncovered_expense = uncovered_expense
     year_result.funding_gap = funding_gap
+    year_result.scheduled_withdrawal = wd["scheduled"]
+    year_result.reinvested_rmd = reinvested_rmd
     year_result.cash_flow_shortfall = cash_flow_shortfall
 
     year_result.rmd_h = rmd_h

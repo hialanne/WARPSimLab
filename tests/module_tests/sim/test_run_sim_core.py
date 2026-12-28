@@ -290,6 +290,7 @@ def _patch_baseline(monkeypatch, mod, sim_config: DummySimConfig):
             "hsa": 0.0,
             "rmd": 0.0,
             "total": 30.0,
+            "scheduled": 30.0,
             "by_person": {
                 "husband": 18.0,
                 "wife": 12.0,
@@ -571,6 +572,7 @@ def test_retirement_withdrawal_branch_adds_pre_tax_to_ordinary_income(mod, monke
             "hsa": 0.0,
             "rmd": 0.0,
             "total": 30.0,
+            "scheduled": 30.0,
             "by_person": {
                 "husband": 18.0,
                 "wife": 12.0,
@@ -659,6 +661,7 @@ def test_real_mode_deflates_selected_series(mod, monkeypatch):
             "hsa": 0.0,
             "rmd": 0.0,
             "total": 30.0,
+            "scheduled": 30.0,
             "uncovered": 0.0,
             "by_person": {"husband": 18.0, "wife": 12.0},
             "rmd_by_person": {"husband": 0.0, "wife": 0.0},
@@ -993,6 +996,7 @@ def test_retirement_mode_requests_extra_cash_for_roth_contributions(
             "hsa": 0.0,
             "rmd": 0.0,
             "total": 40000.0,
+            "scheduled": 40000.0,
             "uncovered": 0.0,
             "by_person": {
                 "husband": 24000.0,

@@ -62,6 +62,8 @@ def test_overlay_fund_expenses_off_attaches_series_and_exceeds_baseline(monkeypa
             "net_profit": np.array([[2.0, 2.0, 2.0, 2.0]]),
             "cash_flow_shortfall": zeros.copy(),
             "funding_gap": zeros.copy(),
+            "scheduled_withdrawal": zeros.copy(),
+            "reinvested_rmd": zeros.copy(),
             "qcd_husband": zeros.copy(),
             "qcd_rmd_offset_husband": zeros.copy(),
             "taxable_rmd_husband": zeros.copy(),

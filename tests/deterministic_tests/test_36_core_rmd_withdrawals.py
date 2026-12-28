@@ -126,7 +126,7 @@ def run_simulation(
     )
 
 
-def test_rmd_only_withdraws_from_pre_tax_assets(monkeypatch):
+def test_rmd_without_a_schedule_moves_from_pre_tax_to_taxable_assets(monkeypatch):
     results = run_simulation(
         monkeypatch,
         husband_portfolio=make_portfolio(
@@ -153,9 +153,10 @@ def test_rmd_only_withdraws_from_pre_tax_assets(monkeypatch):
     assert results["pre_tax_assets"][0, 1] == pytest.approx(
         96_000.0
     )
-    assert results["total_assets"][0, 1] == pytest.approx(
-        96_000.0
-    )
+    assert results["post_tax_cash"][0, 1] == pytest.approx(expected_rmd)
+    assert results["reinvested_rmd"][0, 1] == pytest.approx(expected_rmd)
+    assert results["net_profit"][0, 1] == pytest.approx(0.0)
+    assert results["total_assets"][0, 1] == pytest.approx(100_000.0)
 
 
 def test_rmd_only_is_not_double_counted_in_gross_income(
@@ -208,20 +209,17 @@ def test_rmd_is_withdrawn_proportionally_from_pre_tax_assets(
     assert results["pre_tax_assets"][0, 1] == pytest.approx(
         96_000.0
     )
-    assert results["bonds"][0, 1] == pytest.approx(
+    assert results["pre_tax_bonds"][0, 1] == pytest.approx(
         expected_bonds
     )
-    assert results["cash"][0, 1] == pytest.approx(
+    assert results["pre_tax_cash"][0, 1] == pytest.approx(
         expected_cash
     )
+    assert results["pre_tax_equity"][0, 1] == pytest.approx(expected_equity)
 
-    actual_equity = (
-        results["pre_tax_assets"][0, 1]
-        - results["bonds"][0, 1]
-        - results["cash"][0, 1]
-    )
-
-    assert actual_equity == pytest.approx(expected_equity)
+    # No withdrawal is scheduled, so the whole distribution is deposited as cash in the empty taxable account.
+    assert results["post_tax_cash"][0, 1] == pytest.approx(expected_rmd)
+    assert results["total_assets"][0, 1] == pytest.approx(100_000.0)
     assert expected_rmd == pytest.approx(
         2_400.0 + 1_200.0 + 400.0
     )
@@ -316,7 +314,7 @@ def test_fixed_withdrawal_larger_than_rmd_uses_rmd_as_part_of_target(
     )
 
 
-def test_rmd_larger_than_fixed_target_becomes_total_withdrawal(
+def test_rmd_larger_than_fixed_target_returns_the_excess_to_taxable_assets(
     monkeypatch,
 ):
     results = run_simulation(
@@ -340,10 +338,12 @@ def test_rmd_larger_than_fixed_target_becomes_total_withdrawal(
     assert results["pre_tax_assets"][0, 1] == pytest.approx(
         96_000.0
     )
-    assert results["post_tax_assets"][0, 1] == pytest.approx(
-        100_000.0
-    )
+    # 4,000 distributed less the 2,000 schedule.
+    assert results["post_tax_assets"][0, 1] == pytest.approx(102_000.0)
+    assert results["reinvested_rmd"][0, 1] == pytest.approx(2_000.0)
+    assert results["net_profit"][0, 1] == pytest.approx(2_000.0)
 
+    # The whole distribution is still received and taxable.
     assert results["gross_income"][0, 1] == pytest.approx(
         expected_rmd
     )

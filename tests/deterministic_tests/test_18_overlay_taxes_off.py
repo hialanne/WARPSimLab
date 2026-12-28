@@ -60,6 +60,8 @@ def test_overlay_taxes_off_attaches_median_without_taxes_and_exceeds_taxed_basel
             "net_profit": np.array([[5.0, 4.0, 3.0, 2.0]]),
             "cash_flow_shortfall": zeros.copy(),
             "funding_gap": zeros.copy(),
+            "scheduled_withdrawal": zeros.copy(),
+            "reinvested_rmd": zeros.copy(),
             "qcd_husband": zeros.copy(),
             "qcd_rmd_offset_husband": zeros.copy(),
             "taxable_rmd_husband": zeros.copy(),

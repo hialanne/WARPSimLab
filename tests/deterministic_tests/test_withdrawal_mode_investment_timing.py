@@ -481,8 +481,8 @@ def test_rounding_cleanup_never_hides_a_shortfall_of_a_cent(run_retired, schedul
 # Group 8: RMD and QCD timing. Age 75 uses the uniform lifetime divisor 24.6, so 246,000 requires 10,000.
 
 @pytest.mark.parametrize("percent, qcd, given, taxable, scheduled, spending, closing, gap", [
-    # An RMD above the schedule is all spendable; below it, it counts toward the scheduled 25,000.
-    (10.0, 0, 0, 10_000, 4_000, 10_000, 260_600, 0),
+    # An RMD above the schedule returns to taxable assets; below it, it counts toward the scheduled 25,000.
+    (10.0, 0, 0, 10_000, 4_000, 4_000, 266_600, 0),
     (10.0, 0, 0, 10_000, 25_000, 25_000, 245_600, 0),
     (-50.0, 0, 0, 10_000, 25_000, 25_000, 98_000, 0),
     # A QCD also counts toward the schedule but is never spending.
@@ -490,9 +490,9 @@ def test_rounding_cleanup_never_hides_a_shortfall_of_a_cent(run_retired, schedul
     (10.0, 15_000, 15_000, 0, 25_000, 10_000, 245_600, 0),
     (10.0, 15_000, 15_000, 0, 4_000, 0, 255_600, 0),
     # A 97% loss leaves 7,380: the charity is paid first and the RMD takes only what remains.
-    (-97.0, 0, 0, 7_380, 4_000, 7_380, 0, 0),
+    (-97.0, 0, 0, 7_380, 4_000, 4_000, 3_380, 0),
     (-97.0, 0, 0, 7_380, 25_000, 7_380, 0, 17_620),
-    (-97.0, 5_000, 5_000, 2_380, 4_000, 2_380, 0, 0),
+    (-97.0, 5_000, 5_000, 2_380, 4_000, 0, 2_380, 0),
     (-97.0, 9_000, 7_380, 0, 4_000, 0, 0, 0),
     (-100.0, 5_000, 0, 0, 0, 0, 0, 0),
 ])
@@ -505,7 +505,12 @@ def test_rmd_and_qcd_follow_the_return_and_count_toward_the_scheduled_withdrawal
     assert result["qcd_husband"][0, 1] == _money(given)
     assert result["qcd_rmd_offset_husband"][0, 1] == _money(min(given, 10_000))
     assert result["taxable_rmd_husband"][0, 1] == _money(taxable)
-    assert result["magi"][0, 1] == _money(spending)
+    # Spending and reinvested cash both left the IRA, so both are taxable. Only the reinvested part is held as taxable assets.
+    reinvested = max(taxable - max(scheduled - given, 0), 0)
+    assert result["scheduled_withdrawal"][0] == _money([0, scheduled])
+    assert result["reinvested_rmd"][0] == _money([0, reinvested])
+    assert result["post_tax_assets"][0, 1] == _money(reinvested)
+    assert result["magi"][0, 1] == _money(spending + reinvested)
     assert result["total_assets"][0, 1] == _money(closing)
     _assert_spending(result, spending, gap)
 
@@ -524,7 +529,10 @@ def test_each_spouse_is_capped_by_their_own_account_and_only_actual_distribution
     assert result["pre_tax_bonds"][0, 1] == _money(492_000 * 1.05 - 20_000)
     assert result["magi"][0, 1] == _money(20_380)
     assert result["taxes"][0, 1] == _money(18_380 * IN_RATE)
-    _assert_spending(result, 20_380 - 18_380 * IN_RATE)
+    # Nothing is scheduled, so what the tax leaves is reinvested rather than spent.
+    assert result["reinvested_rmd"][0, 1] == _money(20_380 - 18_380 * IN_RATE)
+    assert result["post_tax_assets"][0, 1] == _money(20_380 - 18_380 * IN_RATE)
+    _assert_spending(result, 0)
 
 
 def test_survivor_rmd_uses_the_combined_opening_balance_before_growth(run_retired):
@@ -536,7 +544,10 @@ def test_survivor_rmd_uses_the_combined_opening_balance_before_growth(run_retire
     assert result["rmd_husband"][0] == _money([0, 10_000, 0])
     assert result["rmd_wife"][0] == _money([0, 10_000, combined / 23.7])
     assert result["pre_tax_assets"][0] == _money([492_000, combined, combined * 1.05 - combined / 23.7])
-    assert result["net_profit"][0] == _money([0, 20_000, combined / 23.7])
+    # Nothing is scheduled: the survivor inherits the reinvested 20,000, which earns 5% before the next deposit.
+    assert result["reinvested_rmd"][0] == _money([0, 20_000, combined / 23.7])
+    assert result["post_tax_assets"][0] == _money([0, 20_000, 21_000 + combined / 23.7])
+    assert result["net_profit"][0] == _money([0, 0, 0])
 
 
 # Group 9: Roth contributions and conversions.
@@ -553,7 +564,8 @@ def test_conversion_follows_growth_and_leaves_mandatory_distributions_funded(run
     assert result["pre_tax_assets"][0, 1] == _money(0)
     assert result["taxable_rmd_husband"][0, 1] == _money(max(distributed - qcd, 0))
     assert result["magi"][0, 1] == _money(converted + max(distributed - qcd, 0))
-    _assert_spending(result, max(distributed - qcd, 0))
+    assert result["post_tax_assets"][0, 1] == _money(max(distributed - qcd, 0))
+    _assert_spending(result, 0)
 
 
 def test_conversion_changes_wealth_only_by_its_tax(run_retired):

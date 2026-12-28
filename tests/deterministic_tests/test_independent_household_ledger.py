@@ -2,7 +2,7 @@
 
 Seeded households combine wages, benefits, contributions, RMDs, QCDs, conversions, Medicare, IRMAA, taxes, fees, homes,
 rebalancing, retirement, deaths and exhaustion over eight years of independent returns. Every account and annual flow is
-compared in every year. The defect tests at the end state the approved result and fail until production is corrected.
+compared in every year. The tests at the end protect the 4.7.0 corrections of accounts emptied to rounding residue.
 """
 
 import json
@@ -27,11 +27,10 @@ REPORTED = {
     "post": ("post_tax_assets",), "pre": ("pre_tax_assets",), "roth": ("roth_assets",), "hsa": ("hsa_assets",),
     "stock": ("post_tax_equity", "pre_tax_equity", "roth_equity", "hsa_equity"), "house": ("real_estate",), "tax": ("taxes",),
     "magi": ("magi",), "medicare": ("medicare_cost", "irmaa"), "gap": ("funding_gap",), "qcd": ("qcd_husband", "qcd_wife"),
-    "rmd": ("rmd_husband", "rmd_wife"), "converted": ("roth_conversions",), "contributed": ("roth_ira_contributions",)}
+    "rmd": ("rmd_husband", "rmd_wife"), "converted": ("roth_conversions",), "contributed": ("roth_ira_contributions",),
+    "schedule": ("scheduled_withdrawal",), "reinvested": ("reinvested_rmd",)}
 SEED_COUNT = 600
 BATCH = 50
-# These households deposit into an account that an earlier withdrawal emptied, which exposes the residue defect below.
-RESIDUE_SEEDS = (420, 501, 504)
 RETIRED = dict(age=66, retire_age=60)
 MIXED_RETURNS = make_market_period_selection(equities=5, bonds=3, cash=2)
 
@@ -60,12 +59,18 @@ def _household(seed):
             qcd=sometimes(.3, 1e3, 1.5e5), conversion=sometimes(.3, 1e3, 2e5), roth_contribution=sometimes(.3, 1e3, 2e4),
             house=sometimes(.2, 1e4, 5e5), accounts=accounts))
     returns = [[rng.uniform(-.5, .4), rng.uniform(-.15, .15), rng.uniform(0, .06)] for _ in range(8)]
-    return dict(
+    case = dict(
         people=people, years=8, start_year=2026, returns=returns, inflation=rng.choice([0, .025, .06]), house_return=0.0,
         dividend_yield=rng.choice([0, .015, .04]), fee=rng.choice([0, .002, .01]), rmd=rng.random() < .8, irmaa=rng.random() < .6,
         taxes=rng.random() < .8, prior_magi=[sometimes(.8, 1e4, 6e5), sometimes(.8, 1e4, 6e5)], always_expenses=rng.random() < .4,
         expenses=round(10 ** rng.uniform(3.5, 5.5), 2), withdrawal=round(10 ** rng.uniform(3.5, 5.3), 2),
         withdrawal_percent=rng.choice([None, .04, .1]), allocation=rng.choice([None, None, (.7, .2, .1)]))
+    # A quarter of the households schedule nothing and a quarter one tenth, so that distributions often exceed the schedule.
+    if seed % 4 == 0:
+        case.update(withdrawal=0.0, withdrawal_percent=None)
+    elif seed % 4 == 1:
+        case.update(withdrawal=case["withdrawal"] / 10, withdrawal_percent=None)
+    return case
 
 
 def _run(portfolios, people, expenses, **settings):
@@ -103,6 +108,8 @@ def _run_production(case, monkeypatch):
     settings = dict(retirement_withdraw_mode="Fixed Dollar Amount + Inflation", retirement_withdraw_dollars=case["withdrawal"])
     if case["withdrawal_percent"] is not None:
         settings = dict(retirement_withdraw_mode="Percentage + Inflation", retirement_withdraw_pct=100 * case["withdrawal_percent"])
+    if case["withdrawal"] == 0:
+        settings = dict(retirement_withdraw_mode="Off")
     if case["allocation"]:
         stock, bonds, cash = case["allocation"]
         settings.update(sim_initial_allocation_mode="custom", custom_stock=stock, custom_bonds=bonds, custom_cash=cash,
@@ -143,12 +150,11 @@ def _assert_matches_ledger(seed, monkeypatch):
 @pytest.mark.parametrize("first", range(0, SEED_COUNT, BATCH))
 def test_every_account_and_flow_matches_the_independent_ledger(first, monkeypatch):
     for seed in range(first, first + BATCH):
-        if seed not in RESIDUE_SEEDS:
-            _assert_matches_ledger(seed, monkeypatch)
+        _assert_matches_ledger(seed, monkeypatch)
 
 
 def test_random_households_exercise_every_financial_feature():
-    seen = {name: 0 for name in ("tax", "medicare", "gap", "house", "qcd", "rmd", "converted", "contributed")}
+    seen = {name: 0 for name in ("tax", "medicare", "gap", "house", "qcd", "rmd", "converted", "contributed", "schedule", "reinvested")}
     modes = set()
     transitions = 0
     for seed in range(SEED_COUNT):
@@ -214,7 +220,7 @@ def test_deterministic_historical_and_monte_carlo_paths_agree_on_the_same_return
     assert compared > 100
 
 
-# Defect E2E-1: an exhausted couple keeps rounding residue in Withdrawal Mode and is not counted as depleted.
+# E2E-1: an exhausted couple kept rounding residue in Withdrawal Mode and was not counted as depleted.
 
 @pytest.mark.parametrize("years", [5, 12], ids=["exhausted-in-the-final-year", "exhausted-before-the-final-year"])
 def test_exhausted_couple_is_depleted_in_the_year_its_withdrawal_goes_unfunded(years):
@@ -227,7 +233,7 @@ def test_exhausted_couple_is_depleted_in_the_year_its_withdrawal_goes_unfunded(y
     assert statistics["earliest_depletion_year"] == 2031
 
 
-# Defect E2E-2: residue left by a QCD or RMD that empties an account decides how the next deposit is invested.
+# E2E-2: residue left by a QCD or RMD that emptied an account decided how the next deposit was invested.
 
 @pytest.fixture
 def drained_ira():
@@ -258,8 +264,3 @@ def test_conversion_after_a_drained_ira_does_not_create_wealth(drained_ira):
     result = drained_ira((1_000, 7_000, 4_000), conversion=10_000)
     assert result["roth_conversions"][0, 1] == pytest.approx(10_000)
     assert result["total_assets"][0, 1] == pytest.approx(20_000)
-
-
-@pytest.mark.parametrize("seed", RESIDUE_SEEDS)
-def test_deposits_after_an_emptied_account_match_the_independent_ledger(seed, monkeypatch):
-    _assert_matches_ledger(seed, monkeypatch)

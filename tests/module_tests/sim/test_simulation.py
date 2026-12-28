@@ -97,6 +97,8 @@ def _core_for_extracts() -> dict:
         "expense_amt": np.array([[50.0, 51.0, 52.0, 53.0]]),
         "cash_flow_shortfall": np.array([[0.0, 0.0, 0.0, 0.0]]),
         "funding_gap": np.array([[0.0, 1.0, 2.0, 3.0]]),
+        "scheduled_withdrawal": np.array([[0.0, 41.0, 42.0, 43.0]]),
+        "reinvested_rmd": np.array([[0.0, 11.0, 12.0, 13.0]]),
         "qcd_husband": np.zeros((1, 4)),
         "qcd_rmd_offset_husband": np.zeros((1, 4)),
         "taxable_rmd_husband": np.array([[0.0, 0.0, 0.0, 0.0]]),
@@ -222,6 +224,8 @@ def test_extract_summary_single_run_builds_expected_keys():
     np.testing.assert_allclose(summary["expenses"], core["expense_amt"][0])
     np.testing.assert_allclose(summary["net_cash_flow"], core["net_profit"][0])
     np.testing.assert_allclose(summary["funding_gap"], core["funding_gap"][0])
+    np.testing.assert_allclose(summary["scheduled_withdrawal"], core["scheduled_withdrawal"][0])
+    np.testing.assert_allclose(summary["reinvested_rmd"], core["reinvested_rmd"][0])
     np.testing.assert_allclose(summary["wages"], core["breakdown_by_class"]["work"][0])
     np.testing.assert_allclose(summary["rmd"], core["breakdown_by_class"]["rmd"][0])
     np.testing.assert_allclose(

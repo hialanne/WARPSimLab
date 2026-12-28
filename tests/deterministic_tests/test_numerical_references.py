@@ -34,6 +34,11 @@ only then moves household cash, in Expense Mode and Withdrawal Mode. It changes 
 ten cases compare with outputs re-captured under all of the pins above (investment_timing_redesign), including the
 universal age-73 RMD rule. The outputs they replace stay unchanged, and
 test_investment_timing_preserves_everything_the_previous_references_fixed_before_growth verifies the change against them.
+
+4.7.0 also reports scheduled_withdrawal and reinvested_rmd and returns excess RMD cash to taxable accounts in Withdrawal
+Mode. The references predate both fields, so _extend_with_rmd_reinvestment_fields derives them from approved outputs and
+frozen inputs and proves that no reference household has a reinvestable excess. The comparison itself stays strict: any
+other missing or added field fails, and every previously protected result must still match.
 """
 
 import copy
@@ -324,6 +329,39 @@ def _extend_with_full_inclusion_fields(expected):
     expected["federal_agi"] = expected["magi"].copy()
 
 
+def _extend_with_rmd_reinvestment_fields(name, expected):
+    """Derive both fields without production output. Expense Mode reports zero. In Withdrawal Mode, the gross schedule of
+    these funded households is the approved household withdrawal plus the taxable RMD, or the configured fixed amount."""
+    assert not expected.keys() & {"scheduled_withdrawal", "reinvested_rmd"}, f"{name}: fields already captured"
+    inputs = read_json(DATA / "inputs" / f"{name}.json")
+    config = inputs.get("sim_config", inputs.get("resolved_config"))
+    scheduled = np.zeros_like(expected["taxes"])
+    retired = np.zeros(scheduled.shape, dtype=bool)
+    if not config["always_use_expense_mode"]:
+        # Every case budgets expenses, which only Expense Mode reports.
+        retired = (expected["expense_amt"] == 0) & (expected["husband_alive"] | expected["wife_alive"])
+        retired[:, 0] = False
+    distributed = expected["taxable_rmd_husband"] + expected["taxable_rmd_wife"]
+    mode = config["retirement_withdraw_mode"]
+    if np.any(retired) and mode != "Off":
+        if mode == "Fixed Dollar Amount":
+            scheduled[retired] = config["retirement_withdraw_dollars"]
+        else:
+            assert mode == "Percentage + Inflation", f"{name}: unsupported strategy {mode}"
+            first = int(np.argmax(np.any(retired, axis=0)))
+            growth = 1.0
+            if config["inflation_mode"] != "real":
+                growth += _effective_market_inputs(config)["constant_inflation"]
+            opening_schedule = expected["breakdown_by_class"]["withdrawal"][:, first] + distributed[:, first]
+            for year in range(first, scheduled.shape[1]):
+                scheduled[:, year] = np.where(retired[:, year], opening_schedule * growth ** (year - first), 0.0)
+    # The approved outputs counted a distribution above the schedule as spending. None had such cash after its obligations.
+    excess = np.where(retired, np.maximum(distributed - scheduled, 0.0), 0.0)
+    assert not np.any(np.minimum(excess, np.maximum(expected["net_profit"], 0.0)) > ATOL), f"{name}: reinvestable RMD"
+    expected["scheduled_withdrawal"] = scheduled
+    expected["reinvested_rmd"] = np.zeros_like(scheduled)
+
+
 def _reference_before_investment_timing(name, entry):
     """Load the outputs approved before the investment timing redesign, with the documented schema projections."""
     if name in MARKET_ASSUMPTIONS_CASES:
@@ -339,6 +377,7 @@ def _reference_before_investment_timing(name, entry):
             expected["qcd_rmd_offset_" + owner] = np.zeros_like(expected["rmd_" + owner])
             expected["taxable_rmd_" + owner] = expected["rmd_" + owner].copy()
     _extend_with_full_inclusion_fields(expected)
+    _extend_with_rmd_reinvestment_fields(name, expected)
     if name.startswith("s5_"):
         expected["total_assets"] = expected["total_assets"] - expected["real_estate"]
         expected["real_estate"] = np.zeros_like(expected["real_estate"])
@@ -354,6 +393,7 @@ def _load_recaptured_reference(directory, name, entry):
         np.testing.assert_array_equal(expected["taxable_rmd_" + owner], expected["rmd_" + owner], strict=True)
     np.testing.assert_array_equal(expected["taxable_social_security"], expected["breakdown_by_class"]["ss"], strict=True)
     np.testing.assert_array_equal(expected["federal_agi"], expected["magi"], strict=True)
+    _extend_with_rmd_reinvestment_fields(name, expected)
     if name.startswith("s5_"):
         assert not np.any(expected["real_estate"]), f"{name}: Historical Windows exclude real estate"
     return expected
@@ -513,6 +553,20 @@ def test_cf01_funds_only_the_taxes_the_approved_s3_expenses_reference_left_unpai
         if mechanism != "final_tax_delta_uncovered":
             assert current_checks[mechanism] == active, f"{name}: {mechanism}"
             assert approved_checks[mechanism] == active, f"{name}: {mechanism}"
+
+
+@pytest.mark.parametrize("change", ["missing", "added", "renamed"])
+def test_reference_comparison_rejects_any_other_schema_change(change, manifest):
+    name = "s3_withdrawals"
+    entry = manifest["cases"][name]
+    expected = _expected_reference(name, entry)
+    actual = copy.deepcopy(expected)
+    if change != "added":
+        del actual["reinvested_rmd"]
+    if change != "missing":
+        actual["unapproved_result"] = np.zeros_like(expected["taxes"])
+    with pytest.raises(AssertionError, match="missing=.*added="):
+        compare_core(actual, expected, case=name, start_year=entry["start_year"])
 
 
 def test_every_case_with_investment_returns_uses_the_investment_timing_references():

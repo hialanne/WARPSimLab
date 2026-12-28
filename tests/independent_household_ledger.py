@@ -183,7 +183,7 @@ def simulate(case):
             houses[index] *= 1 + case["house_return"]
 
         charity = 0.0
-        distributions = 0.0
+        received = []
         reserved = []
         for index, person in enumerate(people):
             balance = total(accounts[index]["pre"])
@@ -196,7 +196,8 @@ def simulate(case):
                 scale(accounts[index]["pre"], 1 - (gift + taxable) / balance)
             reserved.append(max(0.0, required[index] - gift - taxable))
             charity += gift
-            distributions += taxable
+            received.append(taxable)
+        distributions = sum(received)
 
         # External income, employee deferrals and employer deposits.
         wages = [0.0] * len(people)
@@ -276,7 +277,9 @@ def simulate(case):
             return traditional + min(max(0.0, amount - available["post"] - available["pre"] - available["roth"]), available["hsa"])
 
         spending = 0.0
+        schedule = 0.0
         scheduled = 0.0
+        reinvested = 0.0
         if expense_mode:
             survivor = 1.0
             if couple and not all(alive):
@@ -288,7 +291,8 @@ def simulate(case):
                 base_draw = case["withdrawal"]
                 if case["withdrawal_percent"] is not None:
                     base_draw = opening * case["withdrawal_percent"] / (1 + case["inflation"]) ** (year - 1)
-            scheduled = max(0.0, base_draw * inflation - distributions - charity)
+            schedule = base_draw * inflation
+            scheduled = max(0.0, schedule - distributions - charity)
             obligations = medicare
 
         # Smallest withdrawal that pays obligations, tax and the contribution, and never less than the schedule.
@@ -337,6 +341,9 @@ def simulate(case):
             gap = max(unpaid, missing - contribution, 0.0)
             surplus = 0.0
             spending = external + amount - funded - medicare - taxes(taxable_part(amount))[0]
+            # Charity uses up the schedule first. Distributed cash beyond the rest is saved, unless obligations need it.
+            reinvested = min(max(0.0, spending), max(0.0, distributions - max(0.0, schedule - charity)))
+            spending -= reinvested
 
         tax, agi = taxes(taxable_part(amount))
         magi_history[year] = agi
@@ -345,6 +352,9 @@ def simulate(case):
             for index in range(len(people)):
                 if alive[index]:
                     deposit(accounts[index]["post"], surplus / sum(alive), (0, 0, 1))
+        if reinvested > 0:
+            for index in range(len(people)):
+                deposit(accounts[index]["post"], reinvested * received[index] / distributions, (0, 0, 1))
         for index in range(len(people)):
             if contribution > 0:
                 deposit(accounts[index]["roth"], funded * wanted[index] / contribution, (1 / 3, 1 / 3, 1 / 3))
@@ -354,6 +364,6 @@ def simulate(case):
         record = {b: sum(total(owner[b]) for owner in accounts) for b in BUCKETS}
         record.update(stock=sum(owner[b]["stock"] for owner in accounts for b in BUCKETS), house=sum(houses), tax=tax, magi=agi,
                       medicare=medicare, gap=gap, spending=spending, qcd=charity, rmd=sum(required), converted=converted,
-                      contributed=funded, expense_mode=expense_mode)
+                      contributed=funded, schedule=schedule, reinvested=reinvested, expense_mode=expense_mode)
         records.append(record)
     return records

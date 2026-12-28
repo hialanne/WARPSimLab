@@ -228,6 +228,8 @@ def build_synthetic_core(total_assets):
         "hsa_assets": zeros.copy(),
         "cash_flow_shortfall": zeros.copy(),
         "funding_gap": zeros.copy(),
+        "scheduled_withdrawal": zeros.copy(),
+        "reinvested_rmd": zeros.copy(),
         "qcd_husband": zeros.copy(),
         "qcd_wife": zeros.copy(),
         "qcd_rmd_offset_husband": zeros.copy(),
@@ -479,6 +481,7 @@ def install_minimal_core_engine_mocks(run_sim_core_module, monkeypatch):
             "hsa": 0.0,
             "rmd": 0.0,
             "total": 0.0,
+            "scheduled": 0.0,
             "by_person": {
                 "husband": 0.0,
                 "wife": 0.0,
