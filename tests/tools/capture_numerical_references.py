@@ -14,9 +14,8 @@ from time import perf_counter
 
 import numpy as np
 
-from tests.legacy_financial_data import (
-    legacy_2026_financial_data, legacy_full_social_security_inclusion, legacy_percentage_inflation_withdrawal_base,
-    legacy_schema1_state_tax, legacy_survivor_couple_deposits,
+from tests.deterministic_tests.test_numerical_references import (
+    APPROVED_REFERENCE_RMD_START_AGE, UNIVERSAL_73_REFERENCE_CASES, run_approved_reference_case,
 )
 from tests.numerical_reference_helpers import ATOL, RTOL, describe_tree
 from tests.numerical_reference_scenarios import CASES, DATA, activation_checks, run_case
@@ -35,9 +34,8 @@ def main():
     parser.add_argument("--case", action="append", choices=CASES, dest="selected_cases",
                         help="Capture only this case (repeatable) into a new output directory")
     parser.add_argument("--approved-financial-data", action="store_true",
-                        help="Pin the legacy 2026 financial data, full federal Social Security inclusion, the "
-                             "pre-CF-02 withdrawal base and the pre-SURV-01 survivor deposits, as the complete-core "
-                             "comparison does (current_results in "
+                        help="Pin every historical rule the complete-core comparison pins, including the universal "
+                             "age-73 RMD start where it applies (run_approved_reference_case in "
                              "test_numerical_references.py)")
     args = parser.parse_args()
     directory = args.output.resolve()
@@ -51,9 +49,7 @@ def main():
     for name in dict.fromkeys(selected):
         tick = perf_counter()
         if args.approved_financial_data:
-            with legacy_2026_financial_data(), legacy_full_social_security_inclusion(), legacy_percentage_inflation_withdrawal_base(), \
-                    legacy_survivor_couple_deposits(), legacy_schema1_state_tax():
-                core, inputs = run_case(name)
+            core, inputs = run_approved_reference_case(name)
         else:
             core, inputs = run_case(name)
         checks = activation_checks(name, core)
@@ -79,12 +75,16 @@ def main():
         np.savez_compressed(directory / "outputs" / f"{name}.npz", **arrays)
         write_json(directory / "inputs" / f"{name}.json", inputs)
         config = inputs.get("sim_config", inputs.get("resolved_config"))
+        pinned_rmd_start_age = None
+        if args.approved_financial_data and name in UNIVERSAL_73_REFERENCE_CASES:
+            pinned_rmd_start_age = APPROVED_REFERENCE_RMD_START_AGE
         manifest["cases"][name] = dict(
             schema=schema, activation=checks, start_year=config["start_year"],
             requested_years=config["years_to_simulate"],
             boundary=inputs.get("boundary", "pipeline"),
             path_count=core["total_assets"].shape[0],
             retained_year_count=core["total_assets"].shape[1],
+            pinned_rmd_start_age=pinned_rmd_start_age,
             capture_seconds=seconds,
         )
         print(f"{name}: {len(arrays)} arrays, {seconds:.3f}s, "
