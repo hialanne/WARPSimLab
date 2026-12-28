@@ -367,6 +367,8 @@ class YearResult:
     expense_amt: float = 0.0
     uncovered_expense: float = 0.0
     funding_gap: float = 0.0
+    scheduled_withdrawal: float = 0.0
+    reinvested_rmd: float = 0.0
     cash_flow_shortfall: float = 0.0
 
     rmd_h: float = 0.0

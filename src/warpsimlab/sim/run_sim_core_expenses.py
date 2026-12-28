@@ -795,6 +795,8 @@ def simulate_expense_year(
     year_result.expense_amt = expense_amt
     year_result.uncovered_expense = uncovered_expense
     year_result.funding_gap = funding_gap
+    year_result.scheduled_withdrawal = 0.0
+    year_result.reinvested_rmd = 0.0
     year_result.cash_flow_shortfall = cash_flow_shortfall
 
     year_result.rmd_h = rmd_h

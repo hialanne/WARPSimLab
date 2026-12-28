@@ -405,6 +405,8 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
         "expense_amt": np.zeros((effective_num_sims, years_to_simulate + 1)),
         "uncovered_expense": np.zeros((effective_num_sims, years_to_simulate + 1)),
         "funding_gap": np.zeros((effective_num_sims, years_to_simulate + 1)),
+        "scheduled_withdrawal": np.zeros((effective_num_sims, years_to_simulate + 1)),
+        "reinvested_rmd": np.zeros((effective_num_sims, years_to_simulate + 1)),
         "cash_flow_shortfall": np.zeros((effective_num_sims, years_to_simulate + 1)),
         "ira_401k": np.zeros((effective_num_sims, years_to_simulate + 1)),
         "rmd_husband": np.zeros((effective_num_sims, years_to_simulate + 1)),
@@ -933,6 +935,8 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
             results["expense_amt"][s,year] = expense_amt
             results["uncovered_expense"][s, year] = uncovered_expense
             results["funding_gap"][s, year] = funding_gap
+            results["scheduled_withdrawal"][s, year] = year_result.scheduled_withdrawal
+            results["reinvested_rmd"][s, year] = year_result.reinvested_rmd
             results["cash_flow_shortfall"][s, year] = cash_flow_shortfall
             results["ira_401k"][s, year] = ira_401k
             results["employee_401k_contributions"][s, year] = employee_401k_total
@@ -1120,7 +1124,7 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
         results["rmd_husband"] = results["rmd_husband"] / discount_factors
         results["rmd_wife"] = results["rmd_wife"] / discount_factors
         for key in ("qcd_husband", "qcd_wife", "qcd_rmd_offset_husband", "qcd_rmd_offset_wife",
-                    "taxable_rmd_husband", "taxable_rmd_wife"):
+                    "taxable_rmd_husband", "taxable_rmd_wife", "scheduled_withdrawal", "reinvested_rmd"):
             results[key] = results[key] / discount_factors
 
         results["fund_expenses"]        = results["fund_expenses"]      / discount_factors

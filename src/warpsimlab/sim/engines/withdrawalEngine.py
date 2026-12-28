@@ -83,8 +83,15 @@ def calculate_qcd(sim_portfolio, owner, age, alive, required_rmd, year, sim_conf
 
 def withdraw_rmds(sim_portfolio, rmd):
     total_pre = sim_portfolio.eq_pre + sim_portfolio.bd_pre + sim_portfolio.cs_pre
-    if total_pre <= 0:
-        return 0
+    if total_pre <= 0.0:
+        return 0.0
+
+    # Fully liquidate the account without leaving floating-point residue.
+    if total_pre - rmd < 1e-6:
+        sim_portfolio.eq_pre = 0.0
+        sim_portfolio.bd_pre = 0.0
+        sim_portfolio.cs_pre = 0.0
+        return total_pre
 
     sim_portfolio.eq_pre -= rmd * (sim_portfolio.eq_pre / total_pre)
     sim_portfolio.bd_pre -= rmd * (sim_portfolio.bd_pre / total_pre)
@@ -142,13 +149,12 @@ def _withdraw_cash_by_order(h_port, w_port, amount, sim_config, state_draw=None)
             if household_total <= 0.0:
                 continue
 
-            if remaining <= household_total:
-                use_amount = remaining
+            if remaining >= household_total:
+                h_use = h_total
+                w_use = w_total
             else:
-                use_amount = household_total
-
-            h_use = use_amount * h_total / household_total
-            w_use = use_amount - h_use
+                h_use = remaining * h_total / household_total
+                w_use = remaining - h_use
 
             withdrawals = (
                 (h_port, h_use, h_total, "husband"),
@@ -350,7 +356,7 @@ def calculate_retirement_withdrawal(h_port, w_port, husband, wife, year, sim_con
     mandatory_total = taxable_rmd_h + taxable_rmd_w + qcd_total
 
     if mode == "Off":
-        withdrawal_amount = rmd_total
+        withdrawal_amount = 0.0
     elif mode == "Percentage":
         withdrawal_amount = base
     elif mode == "Percentage + Inflation":
@@ -377,6 +383,7 @@ def calculate_retirement_withdrawal(h_port, w_port, husband, wife, year, sim_con
 
     return {
         "total": taxable_rmd_h + taxable_rmd_w + withdrawal["total"],
+        "scheduled": withdrawal_amount,
         "rmd": taxable_rmd_h + taxable_rmd_w,
         "qcd": qcd_total,
         "pre_tax": withdrawal["pre_tax"],
