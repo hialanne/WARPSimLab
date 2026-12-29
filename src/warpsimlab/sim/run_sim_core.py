@@ -395,6 +395,7 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
         "taxable_ordinary_income": np.zeros((effective_num_sims, years_to_simulate + 1)),
         "taxable_social_security": np.zeros((effective_num_sims, years_to_simulate + 1)),
         "federal_agi": np.zeros((effective_num_sims, years_to_simulate + 1)),
+        "taxable_special_income": np.zeros((effective_num_sims, years_to_simulate + 1)),
         "federal_bracket_lower_threshold": np.full((effective_num_sims, years_to_simulate + 1), -1.0),
         "federal_bracket_upper_threshold": np.full((effective_num_sims, years_to_simulate + 1), -1.0),
         "pre_tax_withdrawals": np.zeros((effective_num_sims, years_to_simulate + 1)),
@@ -428,6 +429,9 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
         "roth_assets": np.zeros((effective_num_sims, years_to_simulate + 1)),
         "hsa_assets": np.zeros((effective_num_sims, years_to_simulate + 1)),
         "fund_expenses": np.zeros((effective_num_sims, years_to_simulate + 1)),
+        "investment_gains": np.zeros((effective_num_sims, years_to_simulate + 1)),
+        "portfolio_deposits": np.zeros((effective_num_sims, years_to_simulate + 1)),
+        "portfolio_withdrawals": np.zeros((effective_num_sims, years_to_simulate + 1)),
         "breakdown_by_class": {
             k: np.zeros((effective_num_sims, years_to_simulate + 1))
             for k in [
@@ -732,6 +736,19 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
                 "re": market_path["re"][year],
             }
 
+            # Measure investment gains on opening financial assets before fees and transactions.
+            if not balances_only:
+                equities = h_port.total_value_equity
+                bonds = h_port.total_value_bonds
+                cash = h_port.total_value_cash
+                if second_person_enabled:
+                    equities += w_port.total_value_equity
+                    bonds += w_port.total_value_bonds
+                    cash += w_port.total_value_cash
+
+                gains = equities * year_returns["eq"] + bonds * year_returns["bd"] + cash * year_returns["cs"]
+                results["investment_gains"][s, year] = gains
+
             if use_expenses:
                 simulate_expense_year(
                     h_port, w_port, husband, wife, expenses, sim_data, year, year_cache, curr_h_age, curr_w_age,
@@ -930,6 +947,7 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
             results["taxable_ordinary_income"][s,year] = taxable_ordinary_income
             results["taxable_social_security"][s,year] = taxable_social_security
             results["federal_agi"][s,year] = federal_agi
+            results["taxable_special_income"][s, year] = income["taxable_special_income"]
             results["federal_bracket_lower_threshold"][s,year] = federal_bracket_lower_threshold
             results["federal_bracket_upper_threshold"][s,year] = federal_bracket_upper_threshold
             results["expense_amt"][s,year] = expense_amt
@@ -973,7 +991,10 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
             results["qcd_rmd_offset_wife"][s, year] = qcd_rmd_offset_w
             results["taxable_rmd_husband"][s, year] = taxable_rmd_h
             results["taxable_rmd_wife"][s, year] = taxable_rmd_w
-            results["fund_expenses"][s, year] = fund_expenses            
+            results["fund_expenses"][s, year] = fund_expenses        
+            deposits = ira_401k + hsa_total_contributions + funded_roth_contributions["total"]
+            results["portfolio_deposits"][s, year] = deposits + year_result.savings_deposits
+            results["portfolio_withdrawals"][s, year] = year_result.portfolio_withdrawals            
             results["bond_interest"][s, year] = bond_interest
             results["cash_interest"][s, year] = cash_interest
             results["qualified_equity_distributions"][s, year] = qualified_equity_distributions
@@ -1088,6 +1109,7 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
         results["taxable_ordinary_income"] = results["taxable_ordinary_income"] / discount_factors
         results["taxable_social_security"] = results["taxable_social_security"] / discount_factors
         results["federal_agi"] = results["federal_agi"] / discount_factors
+        results["taxable_special_income"] /= discount_factors
         valid_lower = results["federal_bracket_lower_threshold"] >= 0.0
         valid_upper = results["federal_bracket_upper_threshold"] >= 0.0
         results["federal_bracket_lower_threshold"][valid_lower] /= discount_factors[valid_lower]
@@ -1128,6 +1150,8 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
             results[key] = results[key] / discount_factors
 
         results["fund_expenses"]        = results["fund_expenses"]      / discount_factors
+        for key in ("investment_gains", "portfolio_deposits", "portfolio_withdrawals"):
+            results[key] /= discount_factors
         results["bond_interest"]        = results["bond_interest"]      / discount_factors
         results["cash_interest"]        = results["cash_interest"]      / discount_factors
         results["qualified_equity_distributions"]  = results["qualified_equity_distributions"] / discount_factors

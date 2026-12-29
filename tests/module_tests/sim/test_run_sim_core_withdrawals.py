@@ -127,6 +127,8 @@ def _patch_common(monkeypatch, mod):
         lambda *a, **k: {
             "total": 30.0,
             "scheduled": 30.0,
+            "qcd": 0.0,
+            "real_estate": 0.0,
             "rmd": 0.0,
             "pre_tax": 20.0,
             "post_tax": 10.0,
@@ -224,6 +226,7 @@ def test_withdrawal_year_reserves_rmd_before_roth_conversion(mod, monkeypatch):
         return {
             "total": 30.0,
             "scheduled": 30.0,
+            "real_estate": 0.0,
             "rmd": 30.0,
             "qcd": 0.0,
             "pre_tax": 0.0,
@@ -297,6 +300,7 @@ def test_withdrawal_year_reports_spendable_strategy_cash_not_gross_distribution(
         lambda *a, **k: {
             "total": 80.0,
             "scheduled": 60.0,
+            "real_estate": 0.0,
             "rmd": 10.0,
             "qcd": 0.0,
             "pre_tax": 0.0,
@@ -353,6 +357,8 @@ def test_withdrawal_year_reports_spendable_strategy_cash_not_gross_distribution(
     assert result.income["by_class"]["withdrawal"] == pytest.approx(50.0)
     assert result.income["by_class"]["tax_funding_withdrawal"] == pytest.approx(0.0)
     assert result.income["total"] == pytest.approx(60.0)
+    # The gross 80.0 leaves the portfolio, including the 20.0 redirected to the Roth contribution.
+    assert (result.portfolio_withdrawals, result.savings_deposits) == (80.0, 0.0)
 
 
 def test_withdrawal_year_redirects_roth_contribution_cash_to_taxes_first(mod, monkeypatch):
@@ -370,6 +376,8 @@ def test_withdrawal_year_redirects_roth_contribution_cash_to_taxes_first(mod, mo
         lambda *a, **k: {
             "total": 20.0,
             "scheduled": 0.0,
+            "qcd": 0.0,
+            "real_estate": 0.0,
             "rmd": 0.0,
             "pre_tax": 0.0,
             "post_tax": 20.0,
@@ -480,7 +488,8 @@ def _patch_closure(monkeypatch, mod, *, balances, by_person=None):
     no_contribution_cash = {"household": 0.0, "husband": 0.0, "wife": 0.0}
     monkeypatch.setattr(mod.rothEngine, "separate_retirement_contribution_funding", lambda **k: no_contribution_cash)
     monkeypatch.setattr(mod.withdrawalEngine, "calculate_retirement_withdrawal", lambda *a, **k: {
-        "total": 0.0, "scheduled": 0.0, "rmd": 0.0, "pre_tax": 0.0, "post_tax": 0.0, "roth": 0.0, "hsa": 0.0, "uncovered": 0.0,
+        "total": 0.0, "scheduled": 0.0, "rmd": 0.0, "qcd": 0.0, "pre_tax": 0.0, "post_tax": 0.0, "roth": 0.0, "hsa": 0.0,
+        "real_estate": 0.0, "uncovered": 0.0,
         "by_person": {"husband": 0.0, "wife": 0.0}, "rmd_by_person": {"husband": 0.0, "wife": 0.0}})
     monkeypatch.setattr(mod.taxEngine, "calculate_total_income_tax_split", tax_split)
     monkeypatch.setattr(mod.withdrawalEngine, "_withdraw_cash_by_order", withdraw_by_order)

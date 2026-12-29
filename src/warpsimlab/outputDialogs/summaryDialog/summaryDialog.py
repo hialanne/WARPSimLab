@@ -16,6 +16,7 @@ from src.warpsimlab.gui.gui_settings import (
 from .summaryPortfolio import build_portfolio_tab
 from .summaryIncome import build_income_tab
 from .summaryCashFlow import build_cash_flow_tab
+from .summaryTaxes import build_taxes_tab
 from .summaryOverview import build_summary_tab
 
 
@@ -29,6 +30,7 @@ class SummaryDialog(ScalableClientMixin, tk.Toplevel):
         self.husband = husband
         self.wife = wife
         self.sim_config = sim_config
+        self._set_display_years()
 
         parent = root
         parent.update_idletasks()
@@ -61,6 +63,8 @@ class SummaryDialog(ScalableClientMixin, tk.Toplevel):
 
         self._title_font = self._button_font.copy()
         self._title_font.configure(size=base_size + 5, weight="bold")
+        self._title_detail_font = self._title_font.copy()
+        self._title_detail_font.configure(weight="normal")
         self._tab_font = self._button_font.copy()
         self._tab_font.configure(size=base_size + 2)
         self._tab_bold_font = self._tab_font.copy()
@@ -76,6 +80,7 @@ class SummaryDialog(ScalableClientMixin, tk.Toplevel):
 
         self._initialize_scaling(self)
         self._register_scalable_font(self._title_font)
+        self._register_scalable_font(self._title_detail_font)
         self._register_scalable_font(self._tab_font)
         self._register_scalable_font(self._tab_bold_font)
         self._register_scalable_font(self._report_header_font)
@@ -89,7 +94,14 @@ class SummaryDialog(ScalableClientMixin, tk.Toplevel):
         else:
             value_basis = "Nominal"
 
-        self.display_title = f"{title} ({value_basis})"
+        if self.sim_config.always_use_expense_mode:
+            spending_mode = "Expense Mode"
+        else:
+            spending_mode = "Withdrawal Mode"
+
+        self.summary_title = title
+        self.title_detail = f"({value_basis} - {spending_mode})"
+        self.display_title = f"{self.summary_title} {self.title_detail}"
 
         self.title(self.display_title)
         self._build_ui()
@@ -202,9 +214,11 @@ class SummaryDialog(ScalableClientMixin, tk.Toplevel):
         container = ttk.Frame(self, padding=20)
         container.pack(fill="both", expand=True)
 
-        ttk.Label(
-            container, text=self.display_title, font=self._title_font, anchor="center", justify="center"
-        ).grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 15))
+        title_frame = ttk.Frame(container)
+        title_frame.grid(row=0, column=0, columnspan=2, pady=(0, 15))
+
+        ttk.Label(title_frame, text=self.summary_title, font=self._title_font).pack(side="left")
+        ttk.Label(title_frame, text=self.title_detail, font=self._title_detail_font).pack(side="left", padx=(5, 0))
 
         notebook = ttk.Notebook(container, style="Summary.TNotebook")
         notebook.grid(row=1, column=0, columnspan=2, sticky="nsew")
@@ -216,6 +230,7 @@ class SummaryDialog(ScalableClientMixin, tk.Toplevel):
         build_portfolio_tab(self, notebook)
         build_income_tab(self, notebook)
         build_cash_flow_tab(self, notebook)
+        build_taxes_tab(self, notebook)
         build_summary_tab(self, notebook)
 
         notebook.bind(
@@ -229,48 +244,54 @@ class SummaryDialog(ScalableClientMixin, tk.Toplevel):
         )
 
 
-    def _get_display_indices(self):
-        r = self.results
+    def _set_display_years(self):
+        self.last_operating_index = len(self.results["year"]) - 1
+        if self.results["terminal_year"] >= 0 and self.last_operating_index > 0:
+            self.last_operating_index -= 1
 
-        year_start_index = 1
-        year_end_index = len(r["year"]) - 1
-
-        if r.get("terminal_year", -1) >= 0 and year_end_index > 1:
-            year_end_index -= 1
-
+        retirement = self.husband.retire_age - self.husband.age
         if self.sim_config.second_person_enabled:
-            last_retirement_index = max(
-                self.husband.retire_age - self.husband.age,
-                self.wife.retire_age - self.wife.age
-            )
-        else:
-            last_retirement_index = self.husband.retire_age - self.husband.age
+            spouse_retirement = self.wife.retire_age - self.wife.age
+            if spouse_retirement > retirement:
+                retirement = spouse_retirement
 
-        last_retirement_index = min(max(last_retirement_index, 1), year_end_index)
-        before_retirement_index = max(last_retirement_index - 1, 1)
-        after_retirement_index = min(last_retirement_index + 1, year_end_index)
+        self.retirement_index = retirement
+        self.compare_retirement = 1 < retirement < self.last_operating_index
 
-        return [year_start_index, before_retirement_index, after_retirement_index, year_end_index]
+
+    def _get_display_indices(self):
+        last = self.last_operating_index
+        if self.compare_retirement:
+            retirement = self.retirement_index
+            return [1, retirement - 1, retirement + 1, last]
+
+        if last <= 4:
+            return list(range(1, last + 1))
+
+        return [1, round(last / 3), round(2 * last / 3), last]
 
 
     def _add_year_headers(self, tab, column_indices, header_font):
-        r = self.results
+        column_headers = [""]
+        for column, index in enumerate(column_indices, start=1):
+            if column == 1:
+                label = "Start\nSimulation"
+            elif column == len(column_indices):
+                label = "End\nSimulation"
+                if self.results["terminal_year"] >= 0:
+                    label = "Last\nOperating Year"
+            elif not self.compare_retirement:
+                label = f"Simulation\nYear {index}"
+            elif column == 2:
+                label = "Year Before\nRetirement"
+            else:
+                label = "Year After\nRetirement"
 
-        start_year = int(r["year"][column_indices[0]])
-        before_year = int(r["year"][column_indices[1]])
-        after_year = int(r["year"][column_indices[2]])
-        end_year = int(r["year"][column_indices[3]])
-        end_label = "End\nSimulation"
-        if r.get("terminal_year", -1) >= 0:
-            end_label = "Last\nOperating Year"
+            year = int(self.results["year"][index])
+            column_headers.append(f"{label}\n({year})")
 
-        column_headers = [
-            "",
-            f"Start\nSimulation\n({start_year})",
-            f"Year Before\nRetirement\n({before_year})",
-            f"Year After\nRetirement\n({after_year})",
-            f"{end_label}\n({end_year})"
-        ]
+        if not column_indices:
+            column_headers.append("No Operating Years")
 
         for col, header in enumerate(column_headers):
             ttk.Label(tab, text=header, font=header_font, anchor="center").grid(

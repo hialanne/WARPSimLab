@@ -439,6 +439,9 @@ def simulate_expense_year(
         + net_cash_result["real_estate_used"]
     )
 
+    # Record gross financial transactions before tax funding adjustments.
+    portfolio_withdrawals = taxable_rmd_h + taxable_rmd_w + qcd_h + qcd_w + qualified_hsa_withdrawal
+    portfolio_withdrawals += cash_flow_shortfall - net_cash_result["real_estate_used"]
     emergency_pre_tax_used = net_cash_result["pre_tax_used"]
     wd_roth = net_cash_result["roth_used"]
     taxable_hsa_withdrawal = net_cash_result["hsa_used"]
@@ -556,6 +559,7 @@ def simulate_expense_year(
                                   + closure_result["hsa_used"]
                                   + closure_result["real_estate_used"])
 
+            portfolio_withdrawals += additional_funding - closure_result["real_estate_used"]
             emergency_pre_tax_used += closure_result["pre_tax_used"]
             wd_roth += closure_result["roth_used"]
             taxable_hsa_withdrawal += closure_result["hsa_used"]
@@ -830,6 +834,10 @@ def simulate_expense_year(
     year_result.qualified_equity_distributions = qualified_equity_distributions
 
     year_result.fund_expenses = fund_expenses
+    year_result.portfolio_withdrawals = portfolio_withdrawals
+    year_result.savings_deposits = excess_cash
+    if net_cash > 0.0:
+        year_result.savings_deposits += net_cash
 
     year_result.final_tax_delta = final_tax_delta
     year_result.final_tax_delta_deducted = final_tax_delta_deducted

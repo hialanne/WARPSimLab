@@ -1,148 +1,70 @@
 from __future__ import annotations
 
-import tkinter as tk
-from tkinter import ttk
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
 from src.warpsimlab.outputDialogs.summaryDialog.summaryIncome import build_income_tab
+from tests.summary_dialog_helpers import RecordingWidget, build_tab, dollars, grid_rows, grid_texts, headers, make_dialog, notes
 
 
 @pytest.fixture
-def tk_root():
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("Tk not available")
-
-    root.withdraw()
-    yield root
-    root.destroy()
-
-
-def _make_results():
+def results():
     def values(*items):
         return np.array(items, dtype=float)
 
     return {
-        "year": np.array([2025, 2026, 2027, 2028]),
-        "wages": values(80000, 70000, 0, 0),
-        "employee_401k_contributions": values(10000, 9000, 0, 0),
-        "hsa_employee_contributions": values(2000, 1800, 0, 0),
-        "rmd": values(0, 0, 0, 5000),
-        "qcd_husband": values(0, 0, 0, 0),
-        "qcd_wife": values(0, 0, 0, 0),
-        "social_security": values(0, 0, 30000, 30000),
-        "pensions": values(0, 0, 12000, 12000),
-        "annuities": values(0, 0, 6000, 6000),
-        "special_income": values(1000, 2000, 3000, 4000),
-        "bond_interest": values(1000, 1100, 1200, 1300),
-        "cash_interest": values(500, 600, 700, 800),
-        "qualified_equity_distributions": values(750, 800, 850, 900),
-        "withdrawal": values(0, 0, 10000, 12000),
-        "emergency_pre_tax_used": values(0, 0, 0, 2000),
-        "gross_income": values(95250, 85300, 63750, 74000),
+        "year": np.array([2025, 2026, 2027, 2028, 2029]),
+        "terminal_year": -1,
+        "wages": values(0, 80000, 70000, 0, 0),
+        "employee_401k_contributions": values(0, 10000, 9000, 0, 0),
+        "hsa_employee_contributions": values(0, 2000, 1800, 0, 0),
+        "social_security": values(0, 0, 0, 30000, 30000),
+        "pensions": values(0, 0, 0, 12000, 12000),
+        "annuities": values(0, 0, 0, 6000, 6000),
+        "special_income": values(0, 1000, 2000, 3000, 4000),
     }
 
 
-def _make_dialog():
-    dialog = SimpleNamespace(
-        results=_make_results(),
-        _report_header_font=("Arial", 14, "bold"),
-        _report_body_font=("Courier New", 12),
-        _report_body_bold_font=("Courier New", 12, "bold"),
-    )
-
-    dialog._get_display_indices = lambda: [0, 1, 2, 3]
-
-    def add_year_headers(tab, column_indices, header_font):
-        for col in range(5):
-            ttk.Label(tab, text=f"Header {col}", font=header_font).grid(row=0, column=col)
-
-    dialog._add_year_headers = add_year_headers
-
-    return dialog
+@pytest.fixture
+def income_tab(monkeypatch, results):
+    # Retired throughout, so four operating years are all displayed.
+    person = SimpleNamespace(age=70, retire_age=60)
+    return build_tab(monkeypatch, build_income_tab, make_dialog(results, person, person, SimpleNamespace(second_person_enabled=False)))
 
 
-def _widget_texts(widget):
-    texts = []
-
-    for child in widget.winfo_children():
-        if "text" in child.keys():
-            texts.append(str(child.cget("text")))
-
-        texts.extend(_widget_texts(child))
-
-    return texts
+def test_income_tab_is_added_to_the_notebook(monkeypatch, results):
+    person = SimpleNamespace(age=70, retire_age=60)
+    notebook = RecordingWidget()
+    dialog = make_dialog(results, person, person, SimpleNamespace(second_person_enabled=False))
+    tab = build_tab(monkeypatch, lambda dialog, _: build_income_tab(dialog, notebook), dialog)
+    assert notebook.tabs == {"Income": tab}
 
 
-def test_income_tab_builds(tk_root):
-    notebook = ttk.Notebook(tk_root)
-    dialog = _make_dialog()
-
-    tab = build_income_tab(dialog, notebook)
-
-    assert tab.winfo_exists()
-    assert notebook.tab(notebook.tabs()[0], "text") == "Income"
-
-
-def test_gross_wages_adds_employee_contributions_back(tk_root):
-    notebook = ttk.Notebook(tk_root)
-    dialog = _make_dialog()
-
-    tab = build_income_tab(dialog, notebook)
-    texts = _widget_texts(tab)
-
-    gross_wages_index = texts.index("Gross Wages")
-    gross_wages_values = texts[gross_wages_index + 1:gross_wages_index + 5]
-
-    assert gross_wages_values == ["$92,000", "$80,800", "$0", "$0"]
-
-
-def test_pensions_and_annuities_are_combined(tk_root):
-    notebook = ttk.Notebook(tk_root)
-    dialog = _make_dialog()
-
-    tab = build_income_tab(dialog, notebook)
-    texts = _widget_texts(tab)
-
-    row_index = texts.index("Pensions and Annuities")
-    row_values = texts[row_index + 1:row_index + 5]
-
-    assert row_values == ["$0", "$0", "$18,000", "$18,000"]
-
-
-def test_income_tab_contains_all_major_income_rows(tk_root):
-    notebook = ttk.Notebook(tk_root)
-    dialog = _make_dialog()
-
-    tab = build_income_tab(dialog, notebook)
-    texts = _widget_texts(tab)
-
-    expected_labels = {
-        "Gross Wages",
-        "Taxable RMD",
-        "Social Security",
-        "Pensions and Annuities",
-        "Special Income",
-        "Bond Interest",
-        "Cash Interest",
-        "Qualified Equity Distributions",
-        "Portfolio Withdrawals",
-        "Emergency Pre-Tax Withdrawal",
-        "Gross Income",
+def test_income_tab_shows_only_external_household_income(income_tab):
+    # The fixture holds no RMD, withdrawal or investment income results, so using one would fail.
+    assert headers(income_tab) == ["Start Simulation (2026)", "Simulation Year 2 (2027)", "Simulation Year 3 (2028)", "End Simulation (2029)"]
+    assert grid_texts(income_tab) == {
+        "Gross Wages": ["$92,000", "$80,800", "$0", "$0"],
+        "Social Security": ["$0", "$0", "$30,000", "$30,000"],
+        "Pensions and Annuities": ["$0", "$0", "$18,000", "$18,000"],
+        "Special Income": ["$1,000", "$2,000", "$3,000", "$4,000"],
+        "Total Income": ["$93,000", "$82,800", "$51,000", "$52,000"],
     }
 
-    assert expected_labels.issubset(set(texts))
+
+def test_income_rows_add_to_the_emphasized_total(income_tab):
+    rows = grid_rows(income_tab)
+    for column in range(4):
+        amounts = [dollars(cells[column].options["text"]) for label, cells in rows.items() if label != "Total Income"]
+        assert sum(amounts) == dollars(rows["Total Income"][column].options["text"])
+    assert {cell.options["font"] for cell in rows["Total Income"]} == {"bold"}
+    assert {cell.options["font"] for cell in rows["Gross Wages"]} == {"body"}
 
 
-def test_income_note_is_present(tk_root):
-    notebook = ttk.Notebook(tk_root)
-    dialog = _make_dialog()
-
-    tab = build_income_tab(dialog, notebook)
-    texts = _widget_texts(tab)
-
-    assert any("Gross Income includes all modeled income" in text for text in texts)
+def test_income_note_explains_what_is_excluded(income_tab):
+    assert notes(income_tab).splitlines() == [
+        "Total Income includes income from outside your investment portfolio, before taxes.",
+        "Withdrawals, including RMDs, transfer money from your portfolio to your household.",
+        "Reinvested interest and equity distributions remain in the portfolio."]

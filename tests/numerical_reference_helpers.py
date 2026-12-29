@@ -57,8 +57,19 @@ def load_reference(directory, name, entry):
     return result
 
 
-def compare_core(actual, expected, *, case, start_year, historical_windows=None):
-    """Compare every leaf, with exact structure and explicit finite float bounds."""
+def compare_core(actual, expected, *, case, start_year, historical_windows=None, additions=()):
+    """Compare every leaf, with exact structure and explicit finite float bounds.
+
+    additions names approved result arrays that postdate the reference. Each must be absent from the reference and a
+    complete, finite path-and-year array in the actual result. Every other missing or added key still fails.
+    """
+    for key in additions:
+        assert key in actual and key not in expected, f"{case}.{key}: approved addition must exist only in the actual result"
+        assert actual[key].shape == expected["total_assets"].shape, f"{case}.{key}: shape {actual[key].shape}"
+        assert actual[key].dtype == np.float64 and np.all(np.isfinite(actual[key])), f"{case}.{key}: not finite float64"
+    if additions:
+        actual = {key: value for key, value in actual.items() if key not in additions}
+
     def compare(a, e, field):
         label = f"{case}.{field}".rstrip(".")
         assert type(a) is type(e), f"{label}: type {type(a).__name__} != {type(e).__name__}"

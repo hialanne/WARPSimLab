@@ -39,6 +39,10 @@ test_investment_timing_preserves_everything_the_previous_references_fixed_before
 Mode. The references predate both fields, so _extend_with_rmd_reinvestment_fields derives them from approved outputs and
 frozen inputs and proves that no reference household has a reinvestable excess. The comparison itself stays strict: any
 other missing or added field fails, and every previously protected result must still match.
+
+The Simulation Summary redesign adds the four arrays in SUMMARY_REPORTING_FIELDS without changing any other result. The
+references are compared with exactly those four arrays named as additions. Their values are verified separately against
+the frozen balances and flows in test_summary_reporting_fields_reconcile_the_frozen_balances.
 """
 
 import copy
@@ -195,6 +199,10 @@ def _without_default_person_sex(inputs):
     for owner in ("husband", "wife"):
         assert stripped[owner].pop("sex") is None, owner
     return stripped
+
+
+# Result arrays added for the redesigned Simulation Summary. Every reference predates them.
+SUMMARY_REPORTING_FIELDS = ("investment_gains", "portfolio_deposits", "portfolio_withdrawals", "taxable_special_income")
 
 
 @pytest.fixture(scope="module")
@@ -503,7 +511,7 @@ def test_complete_core_matches_accepted_reference(name, manifest, current_result
 
     assert actual["total_assets"].shape == (entry["path_count"], entry["retained_year_count"])
     compare_core(actual, expected, case=name, start_year=entry["start_year"],
-                 historical_windows=expected["historical_window_start_year"])
+                 historical_windows=expected["historical_window_start_year"], additions=SUMMARY_REPORTING_FIELDS)
 
 
 def test_cf01_funds_only_the_taxes_the_approved_s3_expenses_reference_left_unpaid(manifest, current_results):
@@ -516,7 +524,8 @@ def test_cf01_funds_only_the_taxes_the_approved_s3_expenses_reference_left_unpai
     assert _without_legacy_allocation_defaults(inputs) == _without_legacy_allocation_defaults(frozen_inputs)
 
     # The starting state is unchanged.
-    compare_core(_year_columns_before(actual, 1), _year_columns_before(expected, 1), case=name, start_year=entry["start_year"])
+    compare_core(_year_columns_before(actual, 1), _year_columns_before(expected, 1), case=name, start_year=entry["start_year"],
+                 additions=SUMMARY_REPORTING_FIELDS)
     np.testing.assert_array_equal(actual["expense_amt"], expected["expense_amt"], strict=True)
 
     # The approved outputs left emergency-withdrawal taxes unpaid in years 1 and 2 while enough assets remained.
@@ -555,18 +564,87 @@ def test_cf01_funds_only_the_taxes_the_approved_s3_expenses_reference_left_unpai
             assert approved_checks[mechanism] == active, f"{name}: {mechanism}"
 
 
-@pytest.mark.parametrize("change", ["missing", "added", "renamed"])
-def test_reference_comparison_rejects_any_other_schema_change(change, manifest):
+@pytest.mark.parametrize("change,message", [
+    ("missing", "missing=.*added="), ("added", "missing=.*added="), ("renamed", "missing=.*added="),
+    ("addition missing", "investment_gains"), ("addition misshapen", "investment_gains: shape"),
+    ("addition not finite", "investment_gains: not finite"), ("protected value", "s3_withdrawals.taxes: 1 mismatches")])
+def test_reference_comparison_rejects_any_other_change(change, message, manifest):
     name = "s3_withdrawals"
     entry = manifest["cases"][name]
     expected = _expected_reference(name, entry)
     actual = copy.deepcopy(expected)
-    if change != "added":
+    for field in SUMMARY_REPORTING_FIELDS:
+        actual[field] = np.zeros_like(expected["taxes"])
+    compare_core(actual, expected, case=name, start_year=entry["start_year"], additions=SUMMARY_REPORTING_FIELDS)
+    if change in ("missing", "renamed"):
         del actual["reinvested_rmd"]
-    if change != "missing":
+    if change in ("added", "renamed"):
         actual["unapproved_result"] = np.zeros_like(expected["taxes"])
-    with pytest.raises(AssertionError, match="missing=.*added="):
-        compare_core(actual, expected, case=name, start_year=entry["start_year"])
+    if change == "addition missing":
+        del actual["investment_gains"]
+    if change == "addition misshapen":
+        actual["investment_gains"] = actual["investment_gains"][:, 1:]
+    if change == "addition not finite":
+        actual["investment_gains"][0, 1] = np.nan
+    if change == "protected value":
+        actual["taxes"][0, 1] += 1e-6
+    with pytest.raises(AssertionError, match=message):
+        compare_core(actual, expected, case=name, start_year=entry["start_year"], additions=SUMMARY_REPORTING_FIELDS)
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_summary_reporting_fields_reconcile_the_frozen_balances(name, manifest, current_results, approved_rule_results):
+    """Derive all four arrays from approved balances and flows. Investment gains are what the other flows leave unexplained."""
+    if name in UNIVERSAL_73_REFERENCE_CASES:
+        actual, inputs = approved_rule_results(name)
+    else:
+        actual, inputs = current_results(name)
+
+    def frozen(case):
+        if case in TAX_FUNDING_CLOSURE_CASES:
+            entry = read_json(TAX_FUNDING_CLOSURE_DATA / "manifest.json")["cases"][case]
+            return _load_recaptured_reference(TAX_FUNDING_CLOSURE_DATA, case, entry)
+        return _expected_reference(case, manifest["cases"][case])
+
+    def financial_assets(core):
+        return core["pre_tax_assets"] + core["post_tax_assets"] + core["roth_assets"] + core["hsa_assets"]
+
+    reference = frozen(name)
+    flows = reference["breakdown_by_class"]
+    config = inputs.get("sim_config", inputs.get("resolved_config"))
+    assert all(stream["taxable"] for stream in config["special_income_streams"])
+    np.testing.assert_allclose(actual["taxable_special_income"], flows["special_income"], rtol=RTOL, atol=ATOL)
+
+    # The nominal twin of a real-dollar case supplies the frozen price level of every path and year.
+    price_level = np.ones_like(reference["taxes"])
+    if name.endswith("_real"):
+        price_level = financial_assets(frozen(name.replace("_real", "_nominal"))) / financial_assets(reference)
+        assert np.all(price_level[:, -1] > 1.05)
+
+    roth = reference["roth_ira_contributions"] + reference["roth_workplace_contributions"]
+    charity = reference["qcd_husband"] + reference["qcd_wife"]
+    withdrawals = charity + flows["rmd"] + reference["hsa_qualified_withdrawals"] + reference["cash_flow_shortfall"]
+    surplus = np.maximum(reference["net_profit"] + reference["hsa_qualified_withdrawals"], 0.0)
+    retired = np.zeros(withdrawals.shape, dtype=bool)
+    if not config["always_use_expense_mode"]:
+        # Every case budgets expenses, which only Expense Mode reports.
+        retired = reference["expense_amt"] == 0
+    withdrawals = np.where(retired, charity + flows["rmd"] + flows["withdrawal"] + roth + flows["tax_funding_withdrawal"], withdrawals)
+    surplus[retired] = 0.0
+    deposits = reference["ira_401k"] + reference["hsa_total_contributions"] + roth + surplus
+
+    # Tax funding within its one-dollar tolerance is withdrawn and redeposited, which approved outputs report net.
+    redeposited = actual["portfolio_deposits"] - deposits
+    assert np.all(redeposited > -1e-6) and np.all(redeposited < 1.0 + 1e-6)
+    np.testing.assert_allclose(actual["portfolio_withdrawals"], withdrawals + redeposited, rtol=0, atol=1e-6)
+    balances = financial_assets(reference)
+    change = balances[:, 1:] - balances[:, :-1] * price_level[:, :-1] / price_level[:, 1:]
+    gains = change + reference["fund_expenses"][:, 1:] - deposits[:, 1:] + withdrawals[:, 1:]
+    # Untrimmed results are empty after the terminal year.
+    end = int(reference["effective_end_index"][0])
+    np.testing.assert_allclose(actual["investment_gains"][:, 1:end + 1], gains[:, :end], rtol=0, atol=1e-5)
+    for field in SUMMARY_REPORTING_FIELDS:
+        assert np.all(actual[field][:, 0] == 0), field
 
 
 def test_every_case_with_investment_returns_uses_the_investment_timing_references():
@@ -607,7 +685,7 @@ def test_investment_timing_preserves_everything_the_previous_references_fixed_be
     previous = _reference_before_investment_timing(name, entry)
     # The opening state is unchanged, in every field.
     compare_core(_year_columns_before(actual, 1), _year_columns_before(previous, 1), case=name, start_year=entry["start_year"],
-                 historical_windows=previous["historical_window_start_year"])
+                 historical_windows=previous["historical_window_start_year"], additions=SUMMARY_REPORTING_FIELDS)
     for field in TIMING_INDEPENDENT_FIELDS:
         np.testing.assert_allclose(_field(actual, field), _field(previous, field), rtol=RTOL, atol=ATOL, err_msg=f"{name}.{field}")
     # Interest, dividends, required distributions and the taxes on them still follow from the same opening balances.
@@ -653,7 +731,8 @@ def test_cohort_rule_changes_only_the_spouse_rmd_years_of_pinned_references(name
 
     # Every result before the first affected year still matches the approved outputs at the reference tolerances.
     compare_core(_year_columns_before(actual, approved_first), _year_columns_before(expected, approved_first),
-                 case=name, start_year=start_year, historical_windows=expected["historical_window_start_year"])
+                 case=name, start_year=start_year, historical_windows=expected["historical_window_start_year"],
+                 additions=SUMMARY_REPORTING_FIELDS)
     # You remain in the age-73 cohort: the first affected year's required distribution for You is unchanged.
     np.testing.assert_allclose(actual["rmd_husband"][:, approved_first], expected["rmd_husband"][:, approved_first],
                                rtol=RTOL, atol=ATOL)

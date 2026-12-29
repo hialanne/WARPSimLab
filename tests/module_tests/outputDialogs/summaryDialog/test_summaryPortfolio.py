@@ -8,131 +8,133 @@ import numpy as np
 import pytest
 
 from src.warpsimlab.outputDialogs.summaryDialog.summaryPortfolio import build_portfolio_tab
-
-
-@pytest.fixture
-def tk_root():
-    try:
-        root = tk.Tk()
-    except tk.TclError:
-        pytest.skip("Tk not available")
-
-    root.withdraw()
-    yield root
-    root.destroy()
+from tests.summary_dialog_helpers import build_tab, make_dialog, notes, portfolio_sections
 
 
 def _make_results(include_roth_hsa=True):
+    def values(*items):
+        return np.array(items, dtype=float)
+
     results = {
         "year": np.array([2025, 2026, 2027, 2028, 2029, 2030]),
-        "pre_tax_assets": np.array([100000, 90000, 80000, 70000, 60000, 50000], dtype=float),
-        "post_tax_assets": np.array([50000, 48000, 46000, 44000, 42000, 40000], dtype=float),
-        "real_estate": np.array([200000, 205000, 210000, 215000, 220000, 225000], dtype=float),
-        "total_assets": np.array([365000, 360500, 356000, 351500, 347000, 342500], dtype=float),
+        "terminal_year": -1,
+        "pre_tax_assets": values(100000, 90000, 80000, 70000, 60000, 50000),
+        "post_tax_assets": values(50000, 48000, 46000, 44000, 42000, 40000),
+        "real_estate": values(200000, 205000, 210000, 215000, 220000, 225000),
+        "total_assets": values(365000, 360500, 356000, 351500, 347000, 342500),
+        "investment_gains": values(0, 7100, 7200, -7300, 7400, 7500),
+        "fund_expenses": values(0, 110, 120, 130, 140, 150),
+        "portfolio_deposits": values(0, 2100, 2200, 2300, 2400, 2500),
+        "portfolio_withdrawals": values(0, 18590, 18780, 6370, 19160, 19350),
     }
 
     if include_roth_hsa:
-        results["roth_assets"] = np.array([10000, 12000, 14000, 16000, 18000, 20000], dtype=float)
-        results["hsa_assets"] = np.array([5000, 5500, 6000, 6500, 7000, 7500], dtype=float)
+        results["roth_assets"] = values(10000, 12000, 14000, 16000, 18000, 20000)
+        results["hsa_assets"] = values(5000, 5500, 6000, 6500, 7000, 7500)
 
     return results
 
 
-def _make_dialog(include_roth_hsa=True, second_person_enabled=True):
-    return SimpleNamespace(
-        results=_make_results(include_roth_hsa),
-        husband=SimpleNamespace(age=60, retire_age=62),
-        wife=SimpleNamespace(age=59, retire_age=63),
-        sim_config=SimpleNamespace(second_person_enabled=second_person_enabled),
-        _report_header_font=("Arial", 14, "bold"),
-        _report_body_font=("Courier New", 12),
-        _report_body_bold_font=("Courier New", 12, "bold"),
-    )
+def _make_dialog(include_roth_hsa=True, second_person_enabled=True, retire_age=62, inflation_mode="nominal", **overrides):
+    config = SimpleNamespace(second_person_enabled=second_person_enabled, inflation_mode=inflation_mode)
+    results = dict(_make_results(include_roth_hsa), **overrides)
+    return make_dialog(results, SimpleNamespace(age=60, retire_age=retire_age), SimpleNamespace(age=59, retire_age=63), config)
 
 
-def _widget_texts(widget):
-    texts = []
+@pytest.fixture
+def portfolio(monkeypatch):
+    def build(**options):
+        return build_tab(monkeypatch, build_portfolio_tab, _make_dialog(**options))
 
-    for child in widget.winfo_children():
-        if "text" in child.keys():
-            texts.append(str(child.cget("text")))
-
-        texts.extend(_widget_texts(child))
-
-    return texts
+    return build
 
 
-def test_portfolio_tab_builds(tk_root):
-    notebook = ttk.Notebook(tk_root)
-    dialog = _make_dialog()
-
-    tab = build_portfolio_tab(dialog, notebook)
-
-    assert tab.winfo_exists()
-    assert len(notebook.tabs()) == 1
-    assert notebook.tab(notebook.tabs()[0], "text") == "Portfolio"
+def _years(tab):
+    return [(section.title, section.balance_year, section.activity_year) for section in portfolio_sections(tab)]
 
 
-def test_portfolio_tab_uses_later_retirement_for_couple(tk_root):
-    notebook = ttk.Notebook(tk_root)
-    dialog = _make_dialog()
-
-    tab = build_portfolio_tab(dialog, notebook)
-    texts = _widget_texts(tab)
-
-    assert "Start of Simulation" in texts
-    assert "Retirement" in texts
-    assert "End of Simulation" in texts
-
-    # Husband retires in 2 years; wife retires in 4 years.
-    assert "Portfolio Value in 2029" in texts
-
-
-def test_portfolio_total_includes_roth_and_hsa(tk_root):
-    notebook = ttk.Notebook(tk_root)
-    dialog = _make_dialog()
-
-    tab = build_portfolio_tab(dialog, notebook)
-    texts = _widget_texts(tab)
-
-    total_lines = [text for text in texts if text.startswith("Total Portfolio:")]
-
-    assert len(total_lines) == 3
-    assert "$165,000" in total_lines[0]
+def test_portfolio_tab_builds_with_tk():
+    try:
+        root = tk.Tk()
+    except tk.TclError:
+        pytest.skip("Tk not available")
+    try:
+        root.withdraw()
+        notebook = ttk.Notebook(root)
+        dialog = _make_dialog()
+        fonts = dict(_report_header_font=("Arial", 14, "bold"), _report_body_font=("Courier New", 12), _report_body_bold_font=("Courier New", 12, "bold"))
+        tab = build_portfolio_tab(SimpleNamespace(**dict(vars(dialog), **fonts)), notebook)
+        assert tab.winfo_exists()
+        assert notebook.tab(notebook.tabs()[0], "text") == "Portfolio"
+    finally:
+        root.destroy()
 
 
-def test_portfolio_missing_roth_and_hsa_default_to_zero(tk_root):
-    notebook = ttk.Notebook(tk_root)
-    dialog = _make_dialog(include_roth_hsa=False)
+def test_balances_and_activity_come_from_their_own_years(portfolio):
+    # You retire in 2 years and the Spouse in 4, which is a meaningful comparison before the last year, 5.
+    tab = portfolio()
+    assert _years(tab) == [("Start of Simulation", 2025, 2026), ("Retirement", 2029, 2029), ("End of Simulation", 2030, 2030)]
+    start, retirement, end = portfolio_sections(tab)
+    assert start.rows == {
+        "Tax-Deferred Assets": "$100,000", "Taxable Assets": "$50,000", "Roth Assets": "$10,000", "HSA Assets": "$5,000",
+        "Total Portfolio": "$165,000", "Real Estate": "$200,000", "Total Assets": "$365,000",
+        "Gains/Losses": "$7,100", "Fund Expenses": "$110", "Deposits": "$2,100", "Withdrawals": "$18,590"}
+    assert retirement.rows == {
+        "Tax-Deferred Assets": "$60,000", "Taxable Assets": "$42,000", "Roth Assets": "$18,000", "HSA Assets": "$7,000",
+        "Total Portfolio": "$127,000", "Real Estate": "$220,000", "Total Assets": "$347,000",
+        "Gains/Losses": "$7,400", "Fund Expenses": "$140", "Deposits": "$2,400", "Withdrawals": "$19,160"}
+    assert end.rows["Total Portfolio"] == "$117,500" and end.rows["Gains/Losses"] == "$7,500"
 
-    tab = build_portfolio_tab(dialog, notebook)
-    texts = _widget_texts(tab)
 
-    roth_lines = [text for text in texts if text.startswith("Roth Assets:")]
-    hsa_lines = [text for text in texts if text.startswith("HSA Assets:")]
-    total_lines = [text for text in texts if text.startswith("Total Portfolio:")]
-
-    assert "$0" in roth_lines[0]
-    assert "$0" in hsa_lines[0]
-    assert "$150,000" in total_lines[0]
+def test_single_person_retirement_ignores_the_unused_spouse(portfolio):
+    assert _years(portfolio(second_person_enabled=False))[1] == ("Retirement", 2027, 2027)
 
 
-def test_single_person_retirement_uses_husband_retirement(tk_root):
-    notebook = ttk.Notebook(tk_root)
-    dialog = _make_dialog(second_person_enabled=False)
+@pytest.mark.parametrize("retire_age", [50, 61, 65, 90])
+def test_middle_column_is_mid_simulation_without_a_retirement_to_compare(portfolio, retire_age):
+    tab = portfolio(second_person_enabled=False, retire_age=retire_age)
+    assert _years(tab)[1] == ("Mid-Simulation", 2028, 2028)
+    assert portfolio_sections(tab)[1].rows["Gains/Losses"] == "$-7,300"
+    assert "Retirement year" not in notes(tab)
 
-    tab = build_portfolio_tab(dialog, notebook)
-    texts = _widget_texts(tab)
 
-    assert "Portfolio Value in 2027" in texts
+def test_final_snapshot_after_death_is_not_another_year_of_activity(portfolio):
+    tab = portfolio(second_person_enabled=False, retire_age=50, terminal_year=2030)
+    assert _years(tab) == [("Start of Simulation", 2025, 2026), ("Mid-Simulation", 2027, 2027), ("End of Simulation", 2030, 2029)]
+    end = portfolio_sections(tab)[2].rows
+    assert (end["Tax-Deferred Assets"], end["Gains/Losses"], end["Withdrawals"]) == ("$50,000", "$7,400", "$19,160")
+
+
+def test_no_operating_years_has_balances_but_no_activity(portfolio):
+    results = {name: values[:1] for name, values in _make_results().items() if name != "terminal_year"}
+    tab = portfolio(**results, terminal_year=2025)
+    assert _years(tab) == [("Start of Simulation", 2025, None), ("Mid-Simulation", 2025, None), ("End of Simulation", 2025, None)]
+    for section in portfolio_sections(tab):
+        assert section.rows["Total Portfolio"] == "$165,000"
+        assert [section.rows[label] for label in ("Gains/Losses", "Fund Expenses", "Deposits", "Withdrawals")] == ["-"] * 4
+
+
+def test_missing_roth_and_hsa_default_to_zero(portfolio):
+    start = portfolio_sections(portfolio(include_roth_hsa=False))[0].rows
+    assert (start["Roth Assets"], start["HSA Assets"], start["Total Portfolio"]) == ("$0", "$0", "$150,000")
+
+
+def test_only_depleted_totals_are_red(portfolio):
+    empty = {name: np.array([1000.0] * 5 + [0.0]) for name in ("pre_tax_assets", "post_tax_assets", "roth_assets", "hsa_assets", "total_assets")}
+    tab = portfolio(**empty)
+    red = [[widget.options["text"].partition(":")[0] for widget in frame.children if widget.options.get("foreground") == "red"]
+           for frame in tab.children[:3]]
+    assert red == [[], [], ["Total Portfolio", "Total Assets"]]
+
+
+@pytest.mark.parametrize("mode, basis", [("real", "purchasing power of the simulation's starting year"), ("nominal", "without inflation adjustment")])
+def test_note_states_the_value_basis(portfolio, mode, basis):
+    assert basis in notes(portfolio(inflation_mode=mode))
 
 
 @pytest.mark.parametrize("second_person_enabled", [True, False])
-def test_portfolio_tab_note_uses_you_and_spouse_wording(tk_root, second_person_enabled):
-    notebook = ttk.Notebook(tk_root)
-    tab = build_portfolio_tab(_make_dialog(second_person_enabled=second_person_enabled), notebook)
-    combined = "\n".join(_widget_texts(tab))
-
-    assert "Retirement year is the later of your or your spouse's retirement year, if applicable." in combined
-    assert "husband" not in combined.lower()
-    assert "wife" not in combined.lower()
+def test_portfolio_tab_note_uses_you_and_spouse_wording(portfolio, second_person_enabled):
+    text = notes(portfolio(second_person_enabled=second_person_enabled))
+    assert "Retirement year is the later of your or your spouse's retirement year, if applicable." in text
+    assert "husband" not in text.lower()
+    assert "wife" not in text.lower()

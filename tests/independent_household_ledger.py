@@ -55,7 +55,7 @@ def progressive(brackets, income, factor):
 
 
 def federal_tax(ordinary, dividends, benefits, single, seniors, factor):
-    """Return income tax and AGI. Ordinary income excludes Social Security benefits."""
+    """Return the parts of a federal return. Ordinary income excludes Social Security benefits."""
     base, adjusted, status = 32_000, 44_000, "Other"
     if single:
         base, adjusted, status = 25_000, 34_000, "Single"
@@ -68,9 +68,12 @@ def federal_tax(ordinary, dividends, benefits, single, seniors, factor):
     taxable = max(0.0, income + dividends - deduction)
     ordinary_part = max(0.0, income - deduction)
     rates = FEDERAL["qualified_dividends_ltcg"][status]["brackets"]
-    tax = progressive(rules["brackets"], ordinary_part, factor)
-    tax += progressive(rates, taxable, factor) - progressive(rates, ordinary_part, factor)
-    return tax, income + dividends
+    ordinary_tax = progressive(rules["brackets"], ordinary_part, factor)
+    dividend_tax = progressive(rates, taxable, factor) - progressive(rates, ordinary_part, factor)
+    rate = 0.0
+    if ordinary_part > 0:
+        rate = next(rate for upper, rate in rules["brackets"] if upper is None or ordinary_part <= upper * factor)
+    return dict(ordinary_tax=ordinary_tax, dividend_tax=dividend_tax, agi=income + dividends, taxed_benefits=taxable_benefits, rate=rate)
 
 
 def payroll_tax(wages, single, factor):
@@ -175,10 +178,13 @@ def simulate(case):
         held = {asset: sum(owner["post"][asset] for owner in accounts) for asset in ASSETS}
         dividends = held["stock"] * min(case["dividend_yield"], 1 + returns["stock"])
         interest = held["bond"] * max(0.0, returns["bond"]) + held["cash"] * max(0.0, returns["cash"])
+        gains = 0.0
         for owner in accounts:
             for bucket in BUCKETS:
                 for asset in ASSETS:
+                    gains += owner[bucket][asset] * returns[asset]
                     owner[bucket][asset] *= (1 + returns[asset]) * (1 - case["fee"])
+        fees = (opening + gains) * case["fee"]
         for index in range(len(houses)):
             houses[index] *= 1 + case["house_return"]
 
@@ -204,6 +210,10 @@ def simulate(case):
         ordinary = distributions
         benefits = 0.0
         untaxed = 0.0
+        pensions = 0.0
+        deferrals = 0.0
+        saved_health = 0.0
+        matches = 0.0
         payroll_wages = []
         for index, person in enumerate(people):
             if not alive[index]:
@@ -221,16 +231,20 @@ def simulate(case):
                     match = person["match"] * inflation
                 deposit(accounts[index]["pre"], deferral + match, (1 / 3, 1 / 3, 1 / 3))
                 deposit(accounts[index]["hsa"], health, (1 / 3, 1 / 3, 1 / 3))
+                deferrals += deferral
+                saved_health += health
+                matches += match
             payroll_wages.append(wages[index] - health)
             ordinary += wages[index] - deferral - health
             if ages[index] >= person["pension_age"]:
-                ordinary += person["pension"]
+                pensions += person["pension"]
             untaxed += person["untaxed"] * inflation
             if ages[index] >= person["benefit_age"]:
                 benefit = person["benefit"]
                 if couple and not all(alive):
                     benefit = max(p["benefit"] for p in people)
                 benefits += benefit * inflation
+        ordinary += pensions
         external = ordinary + benefits + untaxed
 
         converted = 0.0
@@ -264,10 +278,10 @@ def simulate(case):
             payroll = payroll_tax(payroll_wages, single, anchor)
 
         def taxes(taxable_draw):
-            tax, agi = federal_tax(ordinary + interest + converted + taxable_draw, dividends, benefits, single, seniors, anchor)
+            federal = federal_tax(ordinary + interest + converted + taxable_draw, dividends, benefits, single, seniors, anchor)
             if not case["taxes"]:
-                tax = 0.0
-            return tax + payroll, agi
+                federal.update(ordinary_tax=0.0, dividend_tax=0.0, rate=None)
+            return federal["ordinary_tax"] + federal["dividend_tax"] + payroll, federal
 
         available = {b: sum(total(owner[b]) for owner in accounts) for b in BUCKETS}
         everything = sum(available.values()) + sum(houses)
@@ -277,6 +291,7 @@ def simulate(case):
             return traditional + min(max(0.0, amount - available["post"] - available["pre"] - available["roth"]), available["hsa"])
 
         spending = 0.0
+        tax_draw = 0.0
         schedule = 0.0
         scheduled = 0.0
         reinvested = 0.0
@@ -321,7 +336,7 @@ def simulate(case):
                 funded = min(contribution, funded)
             else:
                 unpaid = 0.0
-            surplus = external + amount - obligations - taxes(taxable_part(amount))[0] - funded
+            surplus = max(0.0, external + amount - obligations - taxes(taxable_part(amount))[0] - funded)
             gap = unpaid
         else:
             first = min(everything, max(scheduled, medicare - external) + contribution)
@@ -337,6 +352,7 @@ def simulate(case):
                     if abs(target - amount) < 1e-10:
                         break
                     amount = target
+            tax_draw = amount - first
             unpaid = max(0.0, medicare + taxes(taxable_part(amount))[0] - external - amount)
             gap = max(unpaid, missing - contribution, 0.0)
             surplus = 0.0
@@ -345,9 +361,10 @@ def simulate(case):
             reinvested = min(max(0.0, spending), max(0.0, distributions - max(0.0, schedule - charity)))
             spending -= reinvested
 
-        tax, agi = taxes(taxable_part(amount))
+        tax, federal = taxes(taxable_part(amount))
+        agi = federal["agi"]
         magi_history[year] = agi
-        draw(accounts, houses, amount)
+        taken = draw(accounts, houses, amount)
         if surplus > 1e-9:
             for index in range(len(people)):
                 if alive[index]:
@@ -365,5 +382,12 @@ def simulate(case):
         record.update(stock=sum(owner[b]["stock"] for owner in accounts for b in BUCKETS), house=sum(houses), tax=tax, magi=agi,
                       medicare=medicare, gap=gap, spending=spending, qcd=charity, rmd=sum(required), converted=converted,
                       contributed=funded, schedule=schedule, reinvested=reinvested, expense_mode=expense_mode)
+        # Portfolio activity excludes home sales. Conversions and transfers to a survivor stay inside the portfolio.
+        record.update(gains=gains, fees=fees, deposits=deferrals + matches + saved_health + funded + surplus + reinvested,
+                      withdrawn=charity + distributions + amount - taken["house"])
+        # The parts of the federal return, and household cash flows.
+        record.update(federal, wages=sum(wages) - deferrals - saved_health, pensions=pensions, distributed=distributions, interest=interest,
+                      dividends=dividends, traditional_draw=taken["pre"], health_draw=taken["hsa"], payroll=payroll, benefits=benefits,
+                      untaxed=untaxed, deferrals=deferrals, saved_health=saved_health, drawn=amount, tax_draw=tax_draw, surplus=surplus)
         records.append(record)
     return records

@@ -2,7 +2,8 @@
 
 Seeded households combine wages, benefits, contributions, RMDs, QCDs, conversions, Medicare, IRMAA, taxes, fees, homes,
 rebalancing, retirement, deaths and exhaustion over eight years of independent returns. Every account and annual flow is
-compared in every year. The tests at the end protect the 4.7.0 corrections of accounts emptied to rounding residue.
+compared in every year, and the dollars shown by all five Simulation Summary tabs in every displayed year. The tests at the end
+protect the 4.7.0 corrections of accounts emptied to rounding residue.
 """
 
 import json
@@ -19,6 +20,7 @@ from src.warpsimlab.utils.io_utils import get_data_file_path
 from tests.architectural_helpers import (
     install_market_path_generator, make_market_period_selection, make_person, make_portfolio, make_simulation)
 from tests.independent_household_ledger import ASSETS, BUCKETS, simulate
+from tests.summary_dialog_helpers import dollars, read_summary_tabs
 
 
 HOLDINGS = {"post": ("equity_post", "bond_post", "cash_post"), "pre": ("equity_pre", "bond_pre", "cash_pre"),
@@ -28,7 +30,12 @@ REPORTED = {
     "stock": ("post_tax_equity", "pre_tax_equity", "roth_equity", "hsa_equity"), "house": ("real_estate",), "tax": ("taxes",),
     "magi": ("magi",), "medicare": ("medicare_cost", "irmaa"), "gap": ("funding_gap",), "qcd": ("qcd_husband", "qcd_wife"),
     "rmd": ("rmd_husband", "rmd_wife"), "converted": ("roth_conversions",), "contributed": ("roth_ira_contributions",),
-    "schedule": ("scheduled_withdrawal",), "reinvested": ("reinvested_rmd",)}
+    "schedule": ("scheduled_withdrawal",), "reinvested": ("reinvested_rmd",), "gains": ("investment_gains",), "fees": ("fund_expenses",),
+    "deposits": ("portfolio_deposits",), "withdrawn": ("portfolio_withdrawals",), "taxed_benefits": ("taxable_social_security",),
+    "agi": ("federal_agi",), "ordinary_tax": ("federal_ordinary_tax",), "dividend_tax": ("federal_qualified_dividend_tax",),
+    "payroll": ("payroll_tax",), "traditional_draw": ("pre_tax_withdrawals",), "health_draw": ("hsa_taxable_withdrawals",),
+    "distributed": ("taxable_rmd_husband", "taxable_rmd_wife"), "interest": ("bond_interest", "cash_interest"),
+    "dividends": ("qualified_equity_distributions",)}
 SEED_COUNT = 600
 BATCH = 50
 RETIRED = dict(age=66, retire_age=60)
@@ -73,16 +80,20 @@ def _household(seed):
     return case
 
 
-def _run(portfolios, people, expenses, **settings):
+def _inputs(portfolios, people, expenses, **settings):
     budget = DynamicExpenses()
     budget.add_expense(2026, expenses)
     config = make_simulation(second_person_enabled=len(people) == 2, **settings)
     portfolios = [make_portfolio(**values) for values in portfolios] + [make_portfolio()]
     people = [make_person(**values) for values in people] + [make_person()]
-    return run_pipeline(*portfolios[:2], *people[:2], budget, config, build_plot_data=False)["core"]
+    return *portfolios[:2], *people[:2], budget, config
 
 
-def _run_production(case, monkeypatch):
+def _run(portfolios, people, expenses, **settings):
+    return run_pipeline(*_inputs(portfolios, people, expenses, **settings), build_plot_data=False)["core"]
+
+
+def _production_inputs(case, monkeypatch):
     portfolios = []
     people = []
     flows = []
@@ -123,7 +134,7 @@ def _run_production(case, monkeypatch):
     install_market_path_generator(monkeypatch, market)
     # Solve taxes more tightly than the production one-dollar tolerance so that cents can be compared.
     monkeypatch.setattr(taxFundingEngine, "TAX_FUNDING_TOLERANCE", 1e-7)
-    return _run(
+    return _inputs(
         portfolios, people, case["expenses"], start_year=case["start_year"], years_to_simulate=case["years"],
         market_period_selection=make_market_period_selection(inflation=100 * case["inflation"]), fund_expense=case["fee"],
         use_fund_expenses=case["fee"] > 0, include_rmd=case["rmd"], calculate_income_taxes=case["taxes"],
@@ -136,7 +147,7 @@ def _run_production(case, monkeypatch):
 def _assert_matches_ledger(seed, monkeypatch):
     case = _household(seed)
     expected = simulate(case)
-    result = _run_production(case, monkeypatch)
+    result = run_pipeline(*_production_inputs(case, monkeypatch), build_plot_data=False)["core"]
     for year, record in enumerate(expected, 1):
         for name, fields in REPORTED.items():
             actual = sum(result[field][0, year] for field in fields)
@@ -153,8 +164,107 @@ def test_every_account_and_flow_matches_the_independent_ledger(first, monkeypatc
         _assert_matches_ledger(seed, monkeypatch)
 
 
+def _expected_tabs(record):
+    """Rows of the Income, Cash Flow and Taxes tabs, derived from one ledger year without production results."""
+    cash_income = record["wages"] + record["pensions"] + record["benefits"] + record["untaxed"]
+    contributions = record["deferrals"] + record["saved_health"]
+    net = cash_income + record["distributed"] - record["tax"] - record["contributed"] - record["medicare"] - record["spending"]
+    income = {"Gross Wages": record["wages"] + contributions, "Social Security": record["benefits"], "Pensions and Annuities": record["pensions"],
+              "Special Income": record["untaxed"], "Total Income": cash_income + contributions}
+    taxes = {"Taxable Wages": record["wages"], "Taxable Social Security": record["taxed_benefits"], "Pensions and Annuities": record["pensions"],
+             "Taxable RMDs": record["distributed"], "Other Tax-Deferred Withdrawals": record["traditional_draw"],
+             "Roth Conversions": record["converted"], "Interest Income": record["interest"],
+             "Qualified Equity Distributions": record["dividends"], "Other Taxable Income": record["health_draw"], "Federal AGI": record["agi"],
+             "Federal Ordinary Income Tax": record["ordinary_tax"], "Federal Qualified Distribution Tax": record["dividend_tax"],
+             "State Income Tax": 0, "Payroll Taxes": record["payroll"], "Total Taxes": record["tax"]}
+    cash = {"Total Income": income["Total Income"], "Cash RMDs": record["distributed"], "Taxes": record["tax"], "Funding Gap": record["gap"]}
+    expense_rows = {
+        "Employee 401(k) / IRA Contributions": record["deferrals"], "Employee HSA Contributions": record["saved_health"],
+        "Net Household Income": cash_income + record["distributed"] - record["tax"], "Roth IRA Contributions": record["contributed"],
+        "Workplace Roth Contributions": 0, "Household Expenses": record["spending"], "Net Cash Flow": net, "Qualified HSA Withdrawals": 0,
+        "Additional Portfolio Funding": record["drawn"], "Returned to Savings": record["surplus"]}
+    withdrawal_rows = {
+        "Qualified Charitable Distributions": record["qcd"], "Employee 401(k) / IRA and HSA": contributions, "Roth Contributions": record["contributed"],
+        "Medicare and IRMAA": record["medicare"]}
+    if record["expense_mode"]:
+        withdrawal_rows.update({
+            "Scheduled Withdrawal": None, "Other Portfolio Withdrawals": None, "Extra Withdrawals for Taxes": None,
+            "Household Expenses": record["spending"], "Net Cash Flow Before Retirement": net, "Portfolio Funding Including HSA": record["drawn"],
+            "Returned to Savings": record["surplus"], "Available for Spending": None})
+    else:
+        withdrawal_rows.update({
+            "Scheduled Withdrawal": record["schedule"], "Other Portfolio Withdrawals": record["drawn"] - record["tax_draw"],
+            "Extra Withdrawals for Taxes": record["tax_draw"], "Household Expenses": None, "Net Cash Flow Before Retirement": None,
+            "Portfolio Funding Including HSA": None, "Returned to Savings": record["reinvested"], "Reinvested RMDs": record["reinvested"],
+            "Available for Spending": max(0.0, record["spending"])})
+    return income, dict(cash, **expense_rows), dict(cash, **withdrawal_rows), taxes
+
+
+@pytest.mark.parametrize("first", range(0, 200, BATCH))
+def test_every_displayed_summary_dollar_matches_the_independent_ledger(first, monkeypatch):
+    compared = 0
+    for seed in range(first, first + BATCH):
+        case = _household(seed)
+        records = simulate(case)
+        if not records:
+            continue
+        inputs = _production_inputs(case, monkeypatch)
+        results = run_pipeline(*inputs, build_plot_data=False)["summary_results"]
+        tabs = read_summary_tabs(monkeypatch, results, *inputs[2:4], inputs[-1])
+
+        def check(rows, column, expected, where):
+            nonlocal compared
+            for label, value in expected.items():
+                actual = rows[label][column]
+                if value is None:
+                    assert actual == "-", f"seed {seed}, {where}, {label}"
+                    continue
+                # Half a dollar of display rounding and the two cents allowed between the simulators.
+                assert dollars(actual) == pytest.approx(value, rel=0, abs=.52), f"seed {seed}, {where}, {label}"
+                compared += 1
+
+        for column, header in enumerate(tabs.years):
+            record = records[header - case["start_year"] - 1]
+            income, expense_rows, withdrawal_rows, taxes = _expected_tabs(record)
+            check(tabs.income, column, income, header)
+            check(tabs.taxes, column, taxes, header)
+            rate = "N/A"
+            if record["rate"] is not None:
+                rate = f"{100 * record['rate']:.0f}%"
+            assert tabs.taxes["Federal Marginal Tax Rate"][column] == rate, f"seed {seed}, {header}"
+            if case["always_expenses"]:
+                check(tabs.cash, column, expense_rows, header)
+                assert dollars(tabs.cash["Medicare"][column]) + dollars(tabs.cash["IRMAA"][column]) == pytest.approx(record["medicare"], abs=1.02)
+            else:
+                # The pre-retirement rows appear only when a displayed year is before retirement.
+                expected = {label: value for label, value in withdrawal_rows.items() if label in tabs.cash}
+                working = any(records[year - case["start_year"] - 1]["expense_mode"] for year in tabs.years)
+                assert ("Returned to Savings" in expected, "Household Expenses" in expected, "Reinvested RMDs" in expected) == (
+                    working, working, not working)
+                assert set(tabs.cash) == set(expected)
+                check(tabs.cash, column, expected, header)
+
+        for section in tabs.portfolio:
+            balance = records[min(section.balance_year - case["start_year"], len(records)) - 1]
+            if section.balance_year > case["start_year"]:
+                balances = {"Tax-Deferred Assets": balance["pre"], "Taxable Assets": balance["post"], "Roth Assets": balance["roth"],
+                            "HSA Assets": balance["hsa"], "Total Portfolio": sum(balance[bucket] for bucket in BUCKETS), "Real Estate": balance["house"]}
+                check({label: [section.rows[label]] for label in balances}, 0, balances, section.title)
+            activity = records[section.activity_year - case["start_year"] - 1]
+            flows = {"Gains/Losses": activity["gains"], "Fund Expenses": activity["fees"], "Deposits": activity["deposits"],
+                     "Withdrawals": activity["withdrawn"]}
+            check({label: [section.rows[label]] for label in flows}, 0, flows, section.title)
+
+        lifetime = {"Taxes": "tax", "Medicare and IRMAA": "medicare", "Fund Expenses": "fees", "Funding Gap": "gap"}
+        check({label: [tabs.summary[label]] for label in lifetime}, 0,
+              {label: sum(record[name] for record in records) for label, name in lifetime.items()}, "lifetime")
+    assert compared > 40 * BATCH
+
+
 def test_random_households_exercise_every_financial_feature():
-    seen = {name: 0 for name in ("tax", "medicare", "gap", "house", "qcd", "rmd", "converted", "contributed", "schedule", "reinvested")}
+    seen = {name: 0 for name in ("tax", "medicare", "gap", "house", "qcd", "rmd", "converted", "contributed", "schedule", "reinvested", "gains",
+                                 "fees", "deposits", "withdrawn", "taxed_benefits", "dividend_tax", "payroll", "traditional_draw", "health_draw",
+                                 "tax_draw", "surplus")}
     modes = set()
     transitions = 0
     for seed in range(SEED_COUNT):
@@ -166,6 +276,8 @@ def test_random_households_exercise_every_financial_feature():
             seen[name] += any(record[name] > 1 for record in records)
     assert modes == {True, False}
     assert transitions >= 50
+    # Extra withdrawals for taxes are rare here and also have hand-calculated cases.
+    assert seen.pop("tax_draw") >= 10
     assert min(seen.values()) >= 50, seen
 
 

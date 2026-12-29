@@ -402,6 +402,8 @@ class YearResult:
     qualified_equity_distributions: float = 0.0
 
     fund_expenses: float = 0.0
+    savings_deposits: float = 0.0
+    portfolio_withdrawals: float = 0.0
 
     final_tax_delta: float = 0.0
     final_tax_delta_deducted: float = 0.0

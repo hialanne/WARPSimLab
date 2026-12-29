@@ -230,6 +230,10 @@ def build_synthetic_core(total_assets):
         "funding_gap": zeros.copy(),
         "scheduled_withdrawal": zeros.copy(),
         "reinvested_rmd": zeros.copy(),
+        "taxable_special_income": zeros.copy(),
+        "investment_gains": zeros.copy(),
+        "portfolio_deposits": zeros.copy(),
+        "portfolio_withdrawals": zeros.copy(),
         "qcd_husband": zeros.copy(),
         "qcd_wife": zeros.copy(),
         "qcd_rmd_offset_husband": zeros.copy(),
@@ -401,6 +405,10 @@ class FakePortfolio:
         )
 
     @property
+    def total_value_equity(self):
+        return self.eq_pre + self.eq_post + self.eq_roth + self.hsa_eq
+
+    @property
     def total_value_cash(self):
         return self.cs_pre + self.cs_post + self.cs_roth + self.hsa_cs
 
@@ -482,6 +490,8 @@ def install_minimal_core_engine_mocks(run_sim_core_module, monkeypatch):
             "rmd": 0.0,
             "total": 0.0,
             "scheduled": 0.0,
+            "qcd": 0.0,
+            "real_estate": 0.0,
             "by_person": {
                 "husband": 0.0,
                 "wife": 0.0,

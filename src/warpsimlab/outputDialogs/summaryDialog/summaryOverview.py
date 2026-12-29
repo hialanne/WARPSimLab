@@ -19,14 +19,13 @@ def build_summary_tab(dialog, notebook):
     def fmt_pct(value):
         if value is None:
             return "N/A"
-        return f"{value:.0f}%"
+        return f"{value:.1f}%"
 
 
     def funding_gap_color(value):
-        if value > 0:
+        if round(value) > 0:
             return "red"
         return None
-
 
     summary_tab = ttk.Frame(notebook, padding=15)
     notebook.add(summary_tab, text="Summary")
@@ -71,30 +70,29 @@ def build_summary_tab(dialog, notebook):
     ttk.Separator(totals_frame, orient="horizontal").pack(fill="x", pady=4)
     ttk.Label(totals_frame, text="", font=body_font).pack(pady=6)
 
-    add_total_label("Taxes Paid (sum):         ", np.sum(r["taxes"]))
-    add_total_label("Household Expenses (sum): ", np.sum(r["expenses"]))
-    add_total_label(
-        "Lifetime Funding Gap:     ",
-        np.sum(r["funding_gap"]),
-        color_fn=funding_gap_color,
-        bold=True
-    )
+    ttk.Label(totals_frame, text="Lifetime Financial Activity", font=header_font).pack(anchor="w", pady=(0, 8))
+
+    add_total_label("Taxes:                    ", np.sum(r["taxes"]))
+    add_total_label("Medicare and IRMAA:       ", np.sum(r["medicare_cost"]) + np.sum(r["irmaa"]))
+    add_total_label("Fund Expenses:            ", np.sum(r["fund_expenses"]))
+
+    lifetime_gap = np.sum(r["funding_gap"])
+    add_total_label("Funding Gap:              ", lifetime_gap, color_fn=funding_gap_color, bold=True)
+
+    if round(lifetime_gap) > 0:
+        for idx, gap in enumerate(r["funding_gap"]):
+            if round(gap) > 0:
+                first_year = int(r["year"][idx])
+                text = f"First Funding Gap Year:   {first_year}"
+                ttk.Label(totals_frame, text=text, font=body_font_bold, foreground="red").pack(anchor="w", pady=2)
+                break
 
     ttk.Separator(totals_frame, orient="horizontal").pack(fill="x", pady=4)
     ttk.Label(totals_frame, text="", font=body_font).pack(pady=6)
 
-    ttk.Label(
-        totals_frame,
-        text=(
-            f"{fmt_pct(r.get('simulated_shortfall_rate'))} of modeled scenarios resulted\n"
-            "    in the portfolio falling to $0."
-        ),
-        font=body_font,
-        justify="left"
-    ).pack(anchor="w", pady=2)
-
-    ttk.Label(totals_frame, text="", font=body_font).pack(pady=4)
-    add_total_label("Fund Expenses (sum):      ", np.sum(r["fund_expenses"]))
+    ttk.Label(totals_frame, text="Monte Carlo Risk", font=header_font).pack(anchor="w", pady=(0, 8))
+    depletion = fmt_pct(r.get("simulated_shortfall_rate"))
+    ttk.Label(totals_frame, text=f"Portfolio Depletion:      {depletion}", font=body_font).pack(anchor="w", pady=2)
 
     inputs_frame = ttk.Frame(summary_tab, padding=10)
     inputs_frame.grid(row=0, column=1, sticky="nsew")
@@ -152,7 +150,16 @@ def build_summary_tab(dialog, notebook):
         add_empty_space("    ")
 
     ttk.Separator(inputs_frame, orient="horizontal").pack(fill="x", pady=4)
-    ttk.Label(inputs_frame, text="", font=body_font).pack(pady=6)
+    if not dialog.sim_config.always_use_expense_mode:
+        strategy = dialog.sim_config.retirement_withdraw_mode
+        add_input_label("Withdrawal Strategy:     ", strategy)
+
+        if strategy in ("Percentage", "Percentage + Inflation"):
+            add_input_label("Initial Withdrawal Rate: ", f"{dialog.sim_config.retirement_withdraw_pct:.2f}%")
+        elif strategy in ("Fixed Dollar Amount", "Fixed Dollar Amount + Inflation"):
+            add_input_label("Fixed Withdrawal Amount: ", fmt(dialog.sim_config.retirement_withdraw_dollars))
+
+        ttk.Separator(inputs_frame, orient="horizontal").pack(fill="x", pady=4)
 
     statistics = dialog.sim_config.market_period_selection["statistics"]
     inflation = statistics["inflation"]["geometric_mean"] + dialog.sim_config.inflation_delta * 100.0
@@ -167,9 +174,9 @@ def build_summary_tab(dialog, notebook):
     add_input_label("Fund Expense Rate:               ", f"{dialog.sim_config.fund_expense * 100:.2f}%")
 
     summary_text = (
-        "Values shown are outputs of the simulation based on the user's inputs and assumptions.\n"
-        "All amounts are displayed in real (inflation-adjusted) or nominal terms as selected.\n"
-        "Totals represent the sum of the item across the simulation period.\n\n"
+        "Lifetime totals cover the modeled years. A funding gap means available assets could not fully cover\n"
+        "expenses, scheduled withdrawals or mandatory costs.\n"
+        "Portfolio depletion is the percentage of Monte Carlo runs in which the financial portfolio fell to $0."
     )
 
     ttk.Label(summary_tab, text=summary_text, font=body_font, justify="left").grid(

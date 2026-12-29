@@ -312,6 +312,8 @@ def simulate_withdrawal_year(
 
     expense_amt = 0
     wd_pre_tax = wd["pre_tax"]
+    portfolio_withdrawals = wd["total"] - wd["real_estate"] + wd["qcd"]
+    excess_cash = 0.0
     wd_roth = wd.get("roth", 0.0)
     wd_hsa = wd.get("hsa", 0.0)
     taxable_hsa_withdrawal = wd_hsa
@@ -499,6 +501,7 @@ def simulate_withdrawal_year(
                 h_port, w_port, tax_funding.withdrawal, sim_config, actual_draw)
 
             additional_funding = closure_result["total"]
+            portfolio_withdrawals += additional_funding - closure_result["real_estate"]
             husband_funding = closure_result["by_person"]["husband"]
             wife_funding = closure_result["by_person"]["wife"]
 
@@ -810,6 +813,8 @@ def simulate_withdrawal_year(
     year_result.qualified_equity_distributions = qualified_equity_distributions
 
     year_result.fund_expenses = fund_expenses
+    year_result.portfolio_withdrawals = portfolio_withdrawals
+    year_result.savings_deposits = reinvested_rmd + excess_cash
 
     year_result.final_tax_delta = final_tax_delta
     year_result.final_tax_delta_deducted = final_tax_delta_deducted

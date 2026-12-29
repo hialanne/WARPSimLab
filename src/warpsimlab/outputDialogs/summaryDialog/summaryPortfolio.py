@@ -17,15 +17,6 @@ def build_portfolio_tab(dialog, notebook):
     def fmt(value):
         return f"${value:,.0f}"
 
-    if dialog.sim_config.second_person_enabled:
-        last_retirement_index = max(
-            dialog.husband.retire_age - dialog.husband.age,
-            dialog.wife.retire_age - dialog.wife.age
-        )
-    else:
-        last_retirement_index = dialog.husband.retire_age - dialog.husband.age
-
-    last_retirement_index = min(max(last_retirement_index, 0), len(r["year"]) - 1)
 
     p_left = ttk.Frame(portfolio_tab, padding=10)
     p_left.grid(row=1, column=0, sticky="nsew")
@@ -40,7 +31,7 @@ def build_portfolio_tab(dialog, notebook):
     portfolio_tab.columnconfigure(1, weight=1)
     portfolio_tab.columnconfigure(2, weight=1)
 
-    def add_portfolio_section(frame, year_idx, title=None):
+    def add_portfolio_section(frame, year_idx, activity_idx, title):
         if title:
             ttk.Label(frame, text=title, font=header_font).pack(anchor="w", pady=(0, 8))
 
@@ -104,24 +95,53 @@ def build_portfolio_tab(dialog, notebook):
         ttk.Label(frame, **label_args).pack(anchor="w", pady=1)
         ttk.Separator(frame, orient="horizontal").pack(fill="x", pady=4)
 
-    add_portfolio_section(p_left, 0, "Start of Simulation")
+        ttk.Label(frame, text="", font=body_font).pack(anchor="w")
+        heading = "Annual Portfolio Activity"
+        if activity_idx > 0:
+            heading += f" ({int(r['year'][activity_idx])})"
+        ttk.Label(frame, text=heading, font=header_font).pack(anchor="w")
+        ttk.Label(frame, text="", font=body_font).pack(anchor="w")
 
-    if 0 <= last_retirement_index < len(r["year"]):
-        add_portfolio_section(p_middle, last_retirement_index, "Retirement")
+        activity = (
+            ("Gains/Losses:", "investment_gains"),
+            ("Fund Expenses:", "fund_expenses"),
+            ("Deposits:", "portfolio_deposits"),
+            ("Withdrawals:", "portfolio_withdrawals"),
+        )
 
-    add_portfolio_section(p_right, -1, "End of Simulation")
+        for label, key in activity:
+            amount = "-"
+            if activity_idx > 0:
+                amount = fmt(r[key][activity_idx])
+            ttk.Label(frame, text=f"{label:<21}{amount}", font=body_font).pack(anchor="w", pady=1)
 
-    summary_frame = ttk.Frame(portfolio_tab)
-    summary_frame.grid(row=2, column=0, columnspan=3, sticky="ew", pady=(40, 0))
+    last = dialog.last_operating_index
+    if dialog.compare_retirement:
+        middle = dialog.retirement_index
+        middle_title = "Retirement"
+    else:
+        middle = (last + 1) // 2
+        middle_title = "Mid-Simulation"
 
-    summary_text = (
-        "There are four tabs: Portfolio, Income, Cash Flow, and Summary.\n\n"
-        "If enabled, the portfolio sustained fund expenses throughout the full simulation period.\n"
-        "Assets are shown in real (inflation-adjusted) or nominal terms,\n"
-        "depending on the simulation settings.\n"
-        "Retirement year is the later of your or your spouse's retirement year, if applicable."
+    first = 0
+    if last > 0:
+        first = 1
+
+    add_portfolio_section(p_left, 0, first, "Start of Simulation")
+    add_portfolio_section(p_middle, middle, middle, middle_title)
+    add_portfolio_section(p_right, len(r["year"]) - 1, last, "End of Simulation")
+
+    if dialog.sim_config.inflation_mode == "real":
+        summary_text = "All amounts are adjusted for inflation and shown in the purchasing power of the simulation's starting year."
+    else:
+        summary_text = "All dollar amounts are shown in the dollars of the year displayed, without inflation adjustment."
+
+    if dialog.compare_retirement:
+        summary_text += "\nRetirement year is the later of your or your spouse's retirement year, if applicable."
+
+    ttk.Label(portfolio_tab, text=summary_text, font=body_font, justify="left").grid(
+        row=2, column=0, columnspan=3, sticky="w", pady=(15, 0)
     )
 
-    ttk.Label(summary_frame, text=summary_text, font=body_font, justify="left").pack(anchor="w")
-
     return portfolio_tab
+
