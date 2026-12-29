@@ -2,7 +2,7 @@
 
 import numpy as np
 from tkinter import ttk
-
+from src.warpsimlab.gui.gui_utils import WITHDRAWAL_MODE_LABELS
 
 def build_summary_tab(dialog, notebook):
     header_font = dialog._report_header_font
@@ -152,7 +152,7 @@ def build_summary_tab(dialog, notebook):
     ttk.Separator(inputs_frame, orient="horizontal").pack(fill="x", pady=4)
     if not dialog.sim_config.always_use_expense_mode:
         strategy = dialog.sim_config.retirement_withdraw_mode
-        add_input_label("Withdrawal Strategy:     ", strategy)
+        add_input_label("Withdrawal Strategy:     ", WITHDRAWAL_MODE_LABELS[strategy])
 
         if strategy in ("Percentage", "Percentage + Inflation"):
             add_input_label("Initial Withdrawal Rate: ", f"{dialog.sim_config.retirement_withdraw_pct:.2f}%")

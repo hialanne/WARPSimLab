@@ -87,9 +87,9 @@ class TaxesEditFrame(ScalableFrameMixin, ttk.Frame):
         self._row = 1
 
         self._add_section_header("Federal Taxes")
-        self._add_text("Federal income taxes are approximated.")
-        self._add_text("Social Security taxation is based on provisional income.")
-        self._add_text("Up to 85% of Social Security benefits may be taxable.")
+        self._add_text("Federal income taxes are approximated. Early withdrawal penalties are not modeled.")
+        self._add_text("Up to 85% of Social Security benefits may be taxable based on provisional income.")
+        self._add_text("The temporary federal senior deduction is not modeled.")
 
         self._add_calculate_income_taxes()
         self._add_filing_status()

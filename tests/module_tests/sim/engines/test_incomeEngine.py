@@ -81,6 +81,7 @@ def test_income_breakdown_inflation_applies_to_work_ss_and_configured_pension():
     path_context = PathContext()
     run_context = RunContext()
     husband = make_person(
+        age=68,
         income=100.0,
         retire_age=75,
         ss_age=67,

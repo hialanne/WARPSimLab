@@ -8,6 +8,12 @@ from tkinter import ttk
 import pytest
 
 
+# Internal identifier and display label, in menu order.
+WITHDRAWAL_STRATEGIES = [
+    ("Off", "Off"), ("Percentage", "Initial Percentage"), ("Percentage + Inflation", "Initial Percentage + Inflation"),
+    ("Fixed Dollar Amount", "Fixed Dollar Amount"), ("Fixed Dollar Amount + Inflation", "Fixed Dollar Amount + Inflation")]
+
+
 @pytest.fixture
 def tk_root():
     """
@@ -143,17 +149,11 @@ def test_withdrawal_mode_menu_has_expected_options(mod_no_tooltip, tk_root):
     frame.pack()
 
     values = _menu_values(frame.ret_mode_menu)
-    assert values == (
-        "Off",
-        "Percentage",
-        "Percentage + Inflation",
-        "Fixed Dollar Amount",
-        "Fixed Dollar Amount + Inflation",
-    )
+    assert values == tuple(label for _, label in WITHDRAWAL_STRATEGIES)
 
-    # Default if missing: "Percentage + Inflation"
+    # The default keeps its internal identifier and shows its display label.
     assert frame.controls["retirement_withdraw_mode"] == "Percentage + Inflation"
-    assert frame.ret_mode_var.get() == "Percentage + Inflation"
+    assert frame.ret_mode_var.get() == "Initial Percentage + Inflation"
 
 
 def test_controls_disabled_when_using_expenses_enabled_when_using_retirement(mod_no_tooltip, tk_root):
@@ -372,9 +372,62 @@ def test_mode_change_updates_controls_retirement_withdraw_mode(mod_no_tooltip, t
     assert _state(frame.pct_entry) == "disabled"
     assert _state(frame.dollars_entry) == "disabled"
 
-    # Set to "Percentage" should enable entries (still depends on use_mode; but on_mode_change
+    # Set to "Initial Percentage" should enable entries (still depends on use_mode; but on_mode_change
     # directly toggles entries based on Off vs not Off)
-    frame.ret_mode_var.set("Percentage")
+    frame.ret_mode_var.set("Initial Percentage")
     assert frame.controls["retirement_withdraw_mode"] == "Percentage"
     assert _state(frame.pct_entry) == "normal"
     assert _state(frame.dollars_entry) == "normal"
+
+
+def _withdrawal_frame(mod, tk_root, mode):
+    controls = {"use_mode": "retirement", "retirement_withdraw_mode": mode, "retirement_withdraw_pct": 4.25,
+                "retirement_withdraw_dollars": 40000.0}
+    return mod.WithdrawalsEditFrame(tk_root, control_vars={"_controls_dict": controls})
+
+
+def test_withdrawal_strategy_identifiers_are_the_ones_the_simulation_accepts():
+    from src.warpsimlab.gui.gui_utils import WITHDRAWAL_MODE_LABELS
+    from src.warpsimlab.sim.validation.simulationValidation import RETIREMENT_WITHDRAW_MODES
+
+    assert list(WITHDRAWAL_MODE_LABELS.items()) == WITHDRAWAL_STRATEGIES
+    assert set(WITHDRAWAL_MODE_LABELS) == RETIREMENT_WITHDRAW_MODES
+
+
+@pytest.mark.parametrize("mode, label", WITHDRAWAL_STRATEGIES)
+def test_saved_withdrawal_strategy_opens_with_its_display_label(mod_no_tooltip, tk_root, mode, label):
+    frame = _withdrawal_frame(mod_no_tooltip, tk_root, mode)
+    assert frame.ret_mode_var.get() == label
+    assert frame.ret_mode_menu.cget("text") == label
+    assert frame.controls["retirement_withdraw_mode"] == mode
+    assert (frame.pct_var.get(), frame.dollars_var.get()) == ("4.25", "40,000")
+
+
+@pytest.mark.parametrize("start", [mode for mode, _ in WITHDRAWAL_STRATEGIES])
+def test_choosing_a_displayed_strategy_stores_its_internal_identifier(mod_no_tooltip, tk_root, start):
+    """Reach every strategy from every other one through the real menu, leaving the entered amounts alone."""
+    for index, (mode, label) in enumerate(WITHDRAWAL_STRATEGIES):
+        frame = _withdrawal_frame(mod_no_tooltip, tk_root, start)
+        frame.ret_mode_menu["menu"].invoke(index)
+        assert frame.controls == {"use_mode": "retirement", "retirement_withdraw_mode": mode, "retirement_withdraw_pct": 4.25,
+                                  "retirement_withdraw_dollars": 40000.0}
+        assert frame.ret_mode_var.get() == label
+        state = "normal"
+        if mode == "Off":
+            state = "disabled"
+        # Every transition is a real menu command, so choosing the current strategy again also sets the entry states.
+        assert (_state(frame.pct_entry), _state(frame.dollars_entry)) == (state, state)
+        reopened = mod_no_tooltip.WithdrawalsEditFrame(tk_root, control_vars={"_controls_dict": frame.controls})
+        assert reopened.ret_mode_var.get() == label
+
+
+def test_consecutive_strategy_changes_keep_the_entries_usable(mod_no_tooltip, tk_root):
+    frame = _withdrawal_frame(mod_no_tooltip, tk_root, "Percentage + Inflation")
+    menu = frame.ret_mode_menu["menu"]
+    for index in (0, 1, 3, 0, 4, 2):
+        menu.invoke(index)
+        assert frame.controls["retirement_withdraw_mode"] == WITHDRAWAL_STRATEGIES[index][0]
+        assert (_state(frame.pct_entry) == "disabled") == (_state(frame.dollars_entry) == "disabled") == (index == 0)
+    frame._validate_retirement_field("3.5", "retirement_withdraw_pct")
+    frame._validate_retirement_field("55,000", "retirement_withdraw_dollars")
+    assert (frame.controls["retirement_withdraw_pct"], frame.controls["retirement_withdraw_dollars"]) == (3.5, 55000.0)

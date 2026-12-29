@@ -2,13 +2,14 @@
 
 Investments are bought inside the simulation, so their cost is known under any basis method. Tests whose docstring starts
 with an FA identifier demonstrate an omission reported in codex_reports/financial_model_completeness_audit_20261229.md
-and fail until production recognizes that event. The remaining tests protect behavior that is already correct.
+and fail until production recognizes that event. The remaining tests protect behavior that is already correct, including the
+approved simplification that early withdrawals owe no additional tax (formerly FA-03).
 """
 
 import numpy as np
 import pytest
 
-from tests.architectural_helpers import install_market_path_generator
+from tests.architectural_helpers import assert_tree_equal, install_market_path_generator
 
 
 PURCHASE = 1_000_000
@@ -101,17 +102,47 @@ def test_high_investment_income_owes_net_investment_income_tax(run_market, coupl
     assert core["taxes"][0, 1] == pytest.approx(ordinary_tax + investment_tax)
 
 
-@pytest.mark.parametrize("age,additional_rate", [(50, 0.10), (60, 0.0)])
-def test_early_traditional_withdrawal_owes_the_additional_tax(run_market, age, additional_rate):
-    """FA-03: 26 U.S.C. 72(t) adds 10% before age 59 1/2. Age 50 precedes the age 55 separation exception."""
-    core = run_market([(0, 0, 0)], husband=dict(age=age - 1), h_assets=dict(cash_pre=1_000_000),
-                      expenses=[dict(start_year=2027, cost=50_000)])
-    drawn = core["pre_tax_withdrawals"][0, 1]
-    # 2027 single brackets: 10% of the first 12,800 above the 16,600 deduction, then 12% up to a draw of 68,625.
-    assert drawn < 68_625
-    income_tax = 1_280 + 0.12 * (drawn - 16_600 - 12_800)
-    assert drawn == pytest.approx(50_000 + core["taxes"][0, 1], abs=1.0)
-    assert core["taxes"][0, 1] == pytest.approx(income_tax + additional_rate * drawn, abs=1.0)
+@pytest.fixture
+def run_traditional_withdrawal(run_market):
+    """Pay for 2027 from a $1,000,000 traditional account at the stated age, with no other age-dependent rule involved."""
+    def run(age, expense_mode):
+        settings = dict(expenses=[dict(start_year=2027, cost=50_000)])
+        if not expense_mode:
+            settings = dict(always_use_expense_mode=False, retirement_withdraw_mode="Fixed Dollar Amount", retirement_withdraw_dollars=50_000)
+        return run_market([(0, 0, 0)], husband=dict(age=age - 1, retire_age=40), h_assets=dict(cash_pre=1_000_000), **settings)
+
+    return run
+
+
+# 2027 single return: 16,600 deduction, 10% of the next 12,800, then 12%.
+@pytest.mark.parametrize("expense_mode,drawn,tax", [
+    # The withdrawal W pays 50,000 and its own tax: W = 50,000 + 1,280 + .12 (W - 29,400).
+    (True, 47_752 / .88, 47_752 / .88 - 50_000),
+    # The scheduled 50,000 includes its tax.
+    (False, 50_000, 1_280 + .12 * 20_600)], ids=["expense", "withdrawal"])
+@pytest.mark.parametrize("age", [50, 60])
+def test_traditional_withdrawal_owes_only_ordinary_income_tax_at_any_age(run_traditional_withdrawal, age, expense_mode, drawn, tax):
+    """Approved simplification: the 10% additional tax of 26 U.S.C. 72(t) before age 59 1/2 is not modeled."""
+    core = run_traditional_withdrawal(age, expense_mode)
+    withdrawn = core["pre_tax_withdrawals"][0, 1]
+    if not expense_mode:
+        withdrawn = core["breakdown_by_class"]["withdrawal"][0, 1]
+    assert withdrawn == pytest.approx(drawn, abs=1.0)
+    assert core["federal_agi"][0, 1] == pytest.approx(drawn, abs=1.0)
+    assert core["taxes"][0, 1] == core["federal_ordinary_tax"][0, 1] == pytest.approx(tax, abs=1.0)
+    assert core["pre_tax_assets"][0, 1] == pytest.approx(1_000_000 - drawn, abs=1.0)
+    # The withdrawal closes: it pays exactly the tax it creates and the household's spending.
+    spent = 50_000
+    if not expense_mode:
+        spent = core["net_profit"][0, 1]
+        assert spent == pytest.approx(50_000 - tax)
+    assert withdrawn == pytest.approx(spent + core["taxes"][0, 1], abs=1e-6)
+    assert core["funding_gap"][0, 1] == 0
+
+
+@pytest.mark.parametrize("expense_mode", [True, False], ids=["expense", "withdrawal"])
+def test_ages_50_and_60_have_identical_traditional_withdrawals(run_traditional_withdrawal, expense_mode):
+    assert_tree_equal(run_traditional_withdrawal(50, expense_mode), run_traditional_withdrawal(60, expense_mode))
 
 
 def test_return_of_principal_is_not_income(run_purchase):

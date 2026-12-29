@@ -26,3 +26,12 @@ def test_tutorial_steps_have_callable_navigation_and_live_mode_gate(builder):
     # Builders must return fresh mutable step dictionaries.
     again = builder(gui)
     assert all(a is not b for a, b in zip(steps, again))
+
+
+def test_basic_tutorial_describes_all_five_simulation_summary_tabs():
+    from src.warpsimlab.gui.gui_init import PortfolioSimulatorGUI
+    steps = [step for step in mod.build_basic_tutorial_steps(Mock(spec=PortfolioSimulatorGUI)) if "Five Tabs" in step["title"]]
+    assert len(steps) == 1
+    assert "The Simulation Summary window has five tabs." in steps[0]["text"]
+    described = [line.partition(" shows ")[0] for line in steps[0]["text"].splitlines() if " shows " in line]
+    assert described == ["Portfolio", "Income", "Cash Flow", "Taxes", "Summary"]

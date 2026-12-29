@@ -69,15 +69,22 @@ def _person_columns(editor):
     return {label: bound.get(column, []) for column, label in headers.items()}
 
 
-def _assert_age_and_rmd_estimation_note(texts):
-    """The age definition and the birth-year estimation limitation share one note label."""
+AGE_AND_RMD_NOTE = ("Age is measured at the start of the simulation. RMD starting age (73 or 75) uses an estimated birth year "
+                    "and may be incorrect near the 1959/1960 birth year boundary.")
+SURVIVOR_NOTE = ("After a spouse dies, manually entered expenses are reduced to 75%. "
+                 "Scheduled retirement withdrawals are unchanged.")
+
+
+def _assert_explanation(texts, survivor):
+    """One label explains ages and estimated RMD ages, and the survivor expense reduction only when it can occur."""
     notes = []
     for text in texts:
-        if text.startswith("Age represents the individual's age at the start of the simulation."):
+        if "RMD starting age" in text or "75%" in text:
             notes.append(" ".join(text.split()))
-    assert len(notes) == 1
-    assert "RMD starting age (73 or 75) is determined by estimating birth year from age and simulation start year." in notes[0]
-    assert "near the 1959/1960 birth year boundary" in notes[0]
+    expected = AGE_AND_RMD_NOTE
+    if survivor:
+        expected = f"{AGE_AND_RMD_NOTE} {SURVIVOR_NOTE}"
+    assert notes == [expected]
 
 
 def test_age_longevity_couple_labels_use_include_spouse_and_person_columns(tk_root):
@@ -86,7 +93,7 @@ def test_age_longevity_couple_labels_use_include_spouse_and_person_columns(tk_ro
     assert "Include Spouse" in texts
     assert "Age:" in texts and "Sex:" in texts
     assert texts.count("You") == 1 and texts.count("Spouse") == 1
-    _assert_age_and_rmd_estimation_note(texts)
+    _assert_explanation(texts, survivor=False)
     _assert_no_old_labels(texts)
     # The age entry and sex selector under each header are bound to that person's own variables.
     columns = _person_columns(editor)
@@ -117,7 +124,36 @@ def test_age_longevity_single_person_shows_only_your_column(tk_root):
     assert "You" in texts
     assert "Spouse" not in texts
     assert list(_person_columns(editor)) == ["You"]
-    _assert_age_and_rmd_estimation_note(texts)
+    _assert_explanation(texts, survivor=False)
+
+
+@pytest.mark.parametrize("couple", [False, True])
+@pytest.mark.parametrize("mode", ["fixed_years", "average", "longer_life", "custom_death_age"])
+def test_survivor_expense_disclosure_requires_a_spouse_and_a_mortality_horizon(tk_root, monkeypatch, mode, couple):
+    tooltips = []
+    monkeypatch.setattr(gui_ageLongevity, "Tooltip", lambda widget, text, **kwargs: tooltips.append(text))
+    editor = _age_editor(tk_root, couple=couple, mode=mode)
+    survivor = couple and mode != "fixed_years"
+    _assert_explanation(_texts(editor), survivor)
+    # Each spouse's death age entry carries the same disclosure.
+    disclosed = [text for text in tooltips if "reduced to 75%" in text]
+    assert len(disclosed) == 2 * survivor
+    for text in disclosed:
+        assert "including medical expenses" in text and "Scheduled retirement withdrawals are unchanged." in text
+
+
+def test_survivor_expense_disclosure_follows_horizon_and_spouse_changes(tk_root):
+    editor = _age_editor(tk_root, couple=True)
+    # The application rebuilds this screen when the spouse setting changes.
+    editor.refresh_callback = editor._rebuild_fields
+    for mode, survivor in (("average", True), ("fixed_years", False), ("custom_death_age", True), ("longer_life", True)):
+        editor.longevity_mode_var.set(mode)
+        tk_root.update_idletasks()
+        _assert_explanation(_texts(editor), survivor)
+    editor.second_person_var.set(False)
+    _assert_explanation(_texts(editor), survivor=False)
+    editor.second_person_var.set(True)
+    _assert_explanation(_texts(editor), survivor=True)
 
 
 def test_include_spouse_checkbox_updates_internal_control_and_rebuilds(tk_root):

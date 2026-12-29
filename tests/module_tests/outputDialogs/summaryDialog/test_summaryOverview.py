@@ -230,13 +230,16 @@ def test_depletion_risk_and_the_funding_gap_are_independent(overview, gap, rate)
     assert "Portfolio depletion is the percentage of Monte Carlo runs" in notes(tab)
 
 
-@pytest.mark.parametrize("mode, label, value", [
-    ("Off", None, None), ("Percentage", "Initial Withdrawal Rate", "4.25%"), ("Percentage + Inflation", "Initial Withdrawal Rate", "4.25%"),
-    ("Fixed Dollar Amount", "Fixed Withdrawal Amount", "$40,000"), ("Fixed Dollar Amount + Inflation", "Fixed Withdrawal Amount", "$40,000")])
-def test_withdrawal_strategy_is_listed_only_in_withdrawal_mode(overview, mode, label, value):
+@pytest.mark.parametrize("mode, displayed, label, value", [
+    ("Off", "Off", None, None),
+    ("Percentage", "Initial Percentage", "Initial Withdrawal Rate", "4.25%"),
+    ("Percentage + Inflation", "Initial Percentage + Inflation", "Initial Withdrawal Rate", "4.25%"),
+    ("Fixed Dollar Amount", "Fixed Dollar Amount", "Fixed Withdrawal Amount", "$40,000"),
+    ("Fixed Dollar Amount + Inflation", "Fixed Dollar Amount + Inflation", "Fixed Withdrawal Amount", "$40,000")])
+def test_withdrawal_strategy_is_listed_only_in_withdrawal_mode(overview, mode, displayed, label, value):
     settings = dict(retirement_withdraw_mode=mode, retirement_withdraw_pct=4.25, retirement_withdraw_dollars=40_000)
     inputs = lines(overview(withdrawal=settings).children[1])
-    assert inputs["Withdrawal Strategy"] == mode
+    assert inputs["Withdrawal Strategy"] == displayed
     listed = {name: inputs[name] for name in ("Initial Withdrawal Rate", "Fixed Withdrawal Amount") if name in inputs}
     expected = {}
     if label is not None:

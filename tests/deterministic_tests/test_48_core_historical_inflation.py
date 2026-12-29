@@ -286,18 +286,17 @@ def test_historical_inflation_applies_partial_pension_adjustment(
         ],
     )
 
-    # Year 1:
-    # 20,000 x (1 + 10% x 50%) = 21,000
+    # Year 1 is the first payment, so its 10% inflation does not apply.
     #
     # Year 2:
-    # 21,000 x (1 + 20% x 50%) = 23,100
+    # 20,000 x (1 + 20% x 50%) = 22,000
     assert (
         results["breakdown_by_class"]["pension"][0]
         == pytest.approx(
             [
                 0.0,
-                21_000.0,
-                23_100.0,
+                20_000.0,
+                22_000.0,
             ]
         )
     )
@@ -305,8 +304,8 @@ def test_historical_inflation_applies_partial_pension_adjustment(
     assert results["post_tax_assets"][0] == pytest.approx(
         [
             0.0,
-            21_000.0,
-            44_100.0,
+            20_000.0,
+            42_000.0,
         ]
     )
 

@@ -237,7 +237,9 @@ def simulate(case):
             payroll_wages.append(wages[index] - health)
             ordinary += wages[index] - deferral - health
             if ages[index] >= person["pension_age"]:
-                pensions += person["pension"]
+                # The first payment, or the current one of an existing pension, is the entered amount. Later years adjust it.
+                adjustments = min(year, ages[index] - person["pension_age"])
+                pensions += person["pension"] * (1 + case["inflation"] * person["pension_cola"]) ** adjustments
             untaxed += person["untaxed"] * inflation
             if ages[index] >= person["benefit_age"]:
                 benefit = person["benefit"]

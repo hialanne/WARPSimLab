@@ -133,9 +133,49 @@ class HistoricalEditFrame(ScalableFrameMixin, ttk.Frame):
         adjustments = self.data.market_period_selection["adjustments"]
 
         for row, (series, label) in enumerate(series_labels, start=2):
-            ttk.Label(self.left_frame, text=label, font=self._body_font).grid(
-                row=row, column=0, sticky="w", pady=3
-            )
+            series_label = ttk.Label(self.left_frame, text=label, font=self._body_font)
+            series_label.grid(row=row, column=0, sticky="w", pady=3)
+
+            if series == "equities":
+                Tooltip(
+                    series_label,
+                    "Stocks are represented by broad US stock market returns, including "
+                    "price appreciation or depreciation and reinvested dividends.",
+                    font=self._tooltip_font
+                )
+            elif series == "bonds":
+                Tooltip(
+                    series_label,
+                    "Bonds are represented by a 10-year US Treasury proxy. Total returns include "
+                    "interest income and changes in market value. Other types of bonds may "
+                    "perform differently.",
+                    font=self._tooltip_font
+                )
+            elif series == "cash":
+                Tooltip(
+                    series_label,
+                    "Cash is represented by historical short-term interest rates. Monte Carlo "
+                    "simulations use a normal distribution that can produce negative nominal "
+                    "cash returns.",
+                    font=self._tooltip_font
+                )
+            elif series == "real_estate":
+                Tooltip(
+                    series_label,
+                    "Real estate is represented by historical US residential property price "
+                    "appreciation. Rental income, maintenance, financing and transaction "
+                    "costs are excluded.",
+                    font=self._tooltip_font
+                )
+            elif series == "inflation":
+                Tooltip(
+                    series_label,
+                    "Inflation is represented by historical changes in the US Consumer Price "
+                    "Index (CPI-U).\n\n"
+                    "Deterministic and Monte Carlo simulations use a constant inflation rate. "
+                    "Historical Windows uses the inflation rate for each historical year.",
+                    font=self._tooltip_font
+                )
 
             for column, field in enumerate(fields, start=1):
                 value_label = ttk.Label(
@@ -199,11 +239,12 @@ class HistoricalEditFrame(ScalableFrameMixin, ttk.Frame):
 
     def _build_methodology_notes(self):
         text = (
-            "Deterministic: Compound returns and inflation.\n"
-            "Monte Carlo: Average annual returns, volatility and correlations.\n"
-            "Historical Windows: Actual historical returns and inflation.\n\n"
-            "Real estate is modeled only in deterministic projections.\n"
-            "Adjustments create hypothetical market conditions."
+            "Deterministic: Compound returns and constant inflation.\n"
+            "Monte Carlo: Variable investment returns and constant inflation.\n"
+            "Historical Windows: Historical annual returns and inflation.\n\n"
+            "Market proxies: Broad US equities (stocks), 10-year US Treasuries (bonds) and short-term interest rates (cash).\n"
+            "Real estate appreciation is modeled only in deterministic projections.\n"
+            "Adjustments are in percentage points (pp). For example, -2.00 changes a 10% annual return to 8%."
         )
 
         ttk.Label(

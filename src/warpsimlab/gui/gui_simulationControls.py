@@ -511,10 +511,10 @@ class SimulationControlsEditFrame(ScalableFrameMixin, ttk.Frame):
 
         Tooltip(
             mc_mode_path_rb,
-            (
-                "Generate percentile bands from Monte Carlo simulations using "
-                "the configured return assumptions."
-            ),
+            "Generate simulated investment returns using historical averages, volatility "
+            "and optional correlations.\n\n"
+            "Inflation remains constant throughout each simulation. Normally distributed "
+            "investment returns can produce negative nominal cash returns.",
             font=self._tooltip_font
         )
 

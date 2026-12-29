@@ -3,6 +3,16 @@
 import tkinter as tk
 
 
+
+WITHDRAWAL_MODE_LABELS = {
+    "Off": "Off",
+    "Percentage": "Initial Percentage",
+    "Percentage + Inflation": "Initial Percentage + Inflation",
+    "Fixed Dollar Amount": "Fixed Dollar Amount",
+    "Fixed Dollar Amount + Inflation": "Fixed Dollar Amount + Inflation",
+}
+
+
 def noop():
     return
 

@@ -79,15 +79,16 @@ def build_basic_tutorial_steps(gui):
             "screen_callback": gui.edit_tutorial_blank,
         },
         {
-            "title": "Simulation Summary -> Four Tabs",
+            "title": "Simulation Summary -> Five Tabs",
             "section_title": "What to review",
             "text": (
-                "The Simulation Summary window has four tabs. Select Portfolio to review "
-                "assets at selected points in the simulation. Select Income to review "
-                "wages, Social Security, pensions, and other income. Select Cash Flow to "
-                "review taxes, expenses, and net cash flow. Select Summary to review "
-                "overall results and simulation assumptions.\n\n"
-                "Review the four tabs, close the window, and return here.  Select Next."
+                "The Simulation Summary window has five tabs.\n\n"
+                "Portfolio shows assets and annual investment activity.\n"
+                "Income shows wages, Social Security, pensions and other income.\n"
+                "Cash Flow shows household income, expenses and funding.\n"
+                "Taxes shows taxable income and calculated taxes.\n"
+                "Summary shows overall results and simulation assumptions.\n\n"
+                "Review the five tabs, close the window and return here. Select Next."
             ),
             "screen_callback": gui.edit_tutorial_blank,
         },
@@ -309,9 +310,11 @@ def build_advanced_building_tutorial_steps(gui):
                 "WARPSimLab supports two approaches to retirement spending:\n\n"
                 "Manually Entered Expenses: Continue using the expenses "
                 "entered under Household -> Expenses throughout retirement.\n\n"
-                "Automatically Calculated Withdrawals: Determine retirement "
-                "spending using percentage-based or fixed-dollar portfolio "
-                "withdrawals, with optional inflation adjustments.\n\n"
+                "Automatically Calculated Withdrawals: Establish an annual retirement "
+                "withdrawal using either an initial percentage of your portfolio or "
+                "a fixed dollar amount. Both offer optional inflation adjustments.\n\n"
+                "The initial percentage is applied once at retirement. Subsequent "
+                "portfolio gains and losses do not change the scheduled withdrawal.\n\n"
                 "Review the available withdrawal methods and the order "
                 "in which money is withdrawn from the different accounts."
             ),

@@ -116,8 +116,10 @@ class RealEstateEditFrame(ScalableFrameMixin, ttk.Frame):
         vcmd_h = self.register(self._validate_real_estate_on_focusout), "%P", "husband"
 
         tooltip_text = (
-            "Current net real estate value after subtracting mortgages "
-            "and other property loans"
+            "Current net real estate value after subtracting mortgages and other property loans.\n\n"
+            "Real estate may be liquidated incrementally to meet household financial obligations "
+            "after other available investments are exhausted.\n\n"
+            "Selling costs, capital gains taxes and replacement housing costs are not modeled."
         )
 
         entry_h = ttk.Entry(

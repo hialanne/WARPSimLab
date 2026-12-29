@@ -284,7 +284,7 @@ def _build_simulation_snapshot(sim_config, results):
         "Payroll Taxes Enabled": getattr(sim_config, "calculate_payroll_taxes", None),
         "State Taxes Enabled": getattr(sim_config, "calculate_state_taxes", None),
         "State of Residence": getattr(sim_config, "state_of_residence", None),
-        "Withdrawal Strategy": getattr(sim_config, "retirement_withdraw_mode", None),
+        "Withdrawal Strategy": _friendly_label(getattr(sim_config, "retirement_withdraw_mode", None)),
         "Rebalance Strategy": getattr(sim_config, "sim_initial_allocation_mode", None),
         "Fund Expenses Enabled": getattr(sim_config, "use_fund_expenses", None),
     }
@@ -296,6 +296,8 @@ def _friendly_label(value):
         "historical_windows": "Historical Windows",
         "rolling_overlapping_all": "Rolling Overlapping Windows",
         "maintain-current-allocation": "Maintain Current Allocation",
+        "Percentage": "Initial Percentage",
+        "Percentage + Inflation": "Initial Percentage + Inflation",
         "none": "None",
         "None": "None",
         "Off": "Off",
@@ -512,7 +514,7 @@ def _build_withdrawal_assumptions(sim_config):
     assumptions = {"Withdrawal Method": _friendly_label(mode)}
 
     if "percent" in normalized_mode or "percentage" in normalized_mode:
-        assumptions["Annual Withdrawal Rate"] = getattr(sim_config, "retirement_withdraw_pct", None)
+        assumptions["Initial Withdrawal Rate"] = getattr(sim_config, "retirement_withdraw_pct", None)
 
     if "dollar" in normalized_mode:
         assumptions["Fixed Annual Withdrawal"] = getattr(sim_config, "retirement_withdraw_dollars", None)

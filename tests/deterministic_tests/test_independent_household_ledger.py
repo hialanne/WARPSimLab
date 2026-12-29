@@ -72,6 +72,12 @@ def _household(seed):
         taxes=rng.random() < .8, prior_magi=[sometimes(.8, 1e4, 6e5), sometimes(.8, 1e4, 6e5)], always_expenses=rng.random() < .4,
         expenses=round(10 ** rng.uniform(3.5, 5.5), 2), withdrawal=round(10 ** rng.uniform(3.5, 5.3), 2),
         withdrawal_percent=rng.choice([None, .04, .1]), allocation=rng.choice([None, None, (.7, .2, .1)]))
+    # Separate draws keep every other part of the established households. Half of the pensions begin during the simulation.
+    adjustments = random.Random(f"pension adjustment {seed}")
+    for person in people:
+        person["pension_cola"] = adjustments.choice([0, .5, 1])
+        if adjustments.random() < .5:
+            person["pension_age"] = person["age"] + adjustments.randint(1, 7)
     # A quarter of the households schedule nothing and a quarter one tenth, so that distributions often exceed the schedule.
     if seed % 4 == 0:
         case.update(withdrawal=0.0, withdrawal_percent=None)
@@ -107,7 +113,8 @@ def _production_inputs(case, monkeypatch):
         portfolios.append(assets)
         people.append(dict(
             age=person["age"], retire_age=person["retire_age"], income=person["wage"], ss=person["benefit"], ss_age=person["benefit_age"],
-            pension=person["pension"], pension_age=person["pension_age"], annual_401k_contribution=person["deferral"],
+            pension=person["pension"], pension_age=person["pension_age"],
+            pension_inflation_adjustment_pct=100 * person["pension_cola"], annual_401k_contribution=person["deferral"],
             annual_employer_match=person["match"], annual_hsa_contribution=person["hsa"], medicare_annual_cost=person["medicare"],
             modeled_death_age=person["death_age"]))
         window = dict(owner=owner, name="", start_age=0, end_age=120, enabled=True)
@@ -267,8 +274,15 @@ def test_random_households_exercise_every_financial_feature():
                                  "tax_draw", "surplus")}
     modes = set()
     transitions = 0
+    pensions = {"existing": 0, "future": 0}
     for seed in range(SEED_COUNT):
-        records = simulate(_household(seed))
+        case = _household(seed)
+        records = simulate(case)
+        for person in case["people"]:
+            wait = person["pension_age"] - person["age"]
+            if person["pension"] and person["pension_cola"] and case["inflation"]:
+                pensions["existing"] += wait <= 0
+                pensions["future"] += 0 < wait < 8
         used = {record["expense_mode"] for record in records}
         modes |= used
         transitions += len(used) == 2
@@ -276,13 +290,14 @@ def test_random_households_exercise_every_financial_feature():
             seen[name] += any(record[name] > 1 for record in records)
     assert modes == {True, False}
     assert transitions >= 50
+    assert min(pensions.values()) >= 50, pensions
     # Extra withdrawals for taxes are rare here and also have hand-calculated cases.
     assert seen.pop("tax_draw") >= 10
     assert min(seen.values()) >= 50, seen
 
 
 def test_independent_ledger_reproduces_the_hand_calculated_example():
-    person = dict(age=62, retire_age=60, death_age=None, wage=0, deferral=0, match=0, hsa=0, pension=0, pension_age=99, untaxed=0,
+    person = dict(age=62, retire_age=60, death_age=None, wage=0, deferral=0, match=0, hsa=0, pension=0, pension_age=99, pension_cola=0, untaxed=0,
                   benefit=0, benefit_age=99, medicare=0, qcd=0, conversion=0, roth_contribution=0, house=0)
     case = dict(_household(0), people=[person], years=1, returns=[[.05, .05, .05]], inflation=0, fee=0, taxes=False, irmaa=False,
                 withdrawal=40_000, withdrawal_percent=None, expenses=40_000, allocation=None)
@@ -309,7 +324,8 @@ def test_deterministic_historical_and_monte_carlo_paths_agree_on_the_same_return
         path.write_text(json.dumps(dataset), encoding="utf-8")
         files[setting] = str(path)
     assets = dict(equity_pre=600_000, bond_post=200_000, cash_roth=90_000)
-    people = [dict(age=70, retire_age=60, ss=30_000, ss_age=67, medicare_annual_cost=5_000), dict(age=66, retire_age=68, income=70_000)]
+    people = [dict(age=70, retire_age=60, ss=30_000, ss_age=67, medicare_annual_cost=5_000, pension=20_000, pension_age=73,
+                   pension_inflation_adjustment_pct=50.0), dict(age=66, retire_age=68, income=70_000)]
     flows = [dict(owner="husband", type="roth_conversion", name="", amount=25_000, start_age=0, end_age=120, enabled=True,
                   inflation_adjustment_pct=100.0)]
     results = []
