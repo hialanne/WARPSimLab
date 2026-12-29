@@ -78,11 +78,11 @@ def build_cash_flow_tab(dialog, notebook):
 
         add_row("Net Cash Flow", r["net_cash_flow"], bold=True)
         add_row("Qualified HSA Withdrawals", r["hsa_qualified_withdrawals"])
-        add_row("Additional Portfolio Funding", r["cash_flow_shortfall"])
+        add_row("Additional Asset Funding", r["cash_flow_shortfall"])
         add_row("Returned to Savings", returned_to_savings)
 
         note_text = (
-            "Negative Net Cash Flow shows how much the household needs from savings or investments.\n"
+            "Negative Net Cash Flow shows how much the household needs from savings, investments or real estate.\n"
             "The Funding Gap shows how much remains unpaid after using available assets."
         )
     else:
@@ -133,7 +133,7 @@ def build_cash_flow_tab(dialog, notebook):
 
         add_row("Total Income", total_income, bold=True)
         add_row("Cash RMDs", r["rmd"])
-        add_row("Other Portfolio Withdrawals", other_withdrawals)
+        add_row("Other Withdrawals and Asset Sales", other_withdrawals)
         add_row("Extra Withdrawals for Taxes", tax_funding)
         add_row("Employee 401(k) / IRA and HSA", employee_contributions)
         add_row("Roth Contributions", roth_contributions)
@@ -144,14 +144,14 @@ def build_cash_flow_tab(dialog, notebook):
         if has_expense_years:
             add_row("Household Expenses", expenses)
             add_row("Net Cash Flow Before Retirement", expense_cash_flow, bold=True)
-            add_row("Portfolio Funding Including HSA", expense_funding)
+            add_row("Asset Funding Including HSA", expense_funding)
             add_row("Returned to Savings", returned_to_savings)
         else:
             add_row("Reinvested RMDs", returned_to_savings)
         add_row("Available for Spending", spending, bold=True)
 
         note_text = (
-            "Before retirement, expenses determine portfolio funding. A dash means the row does not apply.\n"
+            "Before retirement, expenses determine asset funding. A dash means the row does not apply.\n"
             "In retirement, QCDs count toward the schedule. Excess RMD cash returns to savings."
         )
 

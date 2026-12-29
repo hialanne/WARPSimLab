@@ -182,20 +182,20 @@ def _expected_tabs(record):
         "Employee 401(k) / IRA Contributions": record["deferrals"], "Employee HSA Contributions": record["saved_health"],
         "Net Household Income": cash_income + record["distributed"] - record["tax"], "Roth IRA Contributions": record["contributed"],
         "Workplace Roth Contributions": 0, "Household Expenses": record["spending"], "Net Cash Flow": net, "Qualified HSA Withdrawals": 0,
-        "Additional Portfolio Funding": record["drawn"], "Returned to Savings": record["surplus"]}
+        "Additional Asset Funding": record["drawn"], "Returned to Savings": record["surplus"]}
     withdrawal_rows = {
         "Qualified Charitable Distributions": record["qcd"], "Employee 401(k) / IRA and HSA": contributions, "Roth Contributions": record["contributed"],
         "Medicare and IRMAA": record["medicare"]}
     if record["expense_mode"]:
         withdrawal_rows.update({
-            "Scheduled Withdrawal": None, "Other Portfolio Withdrawals": None, "Extra Withdrawals for Taxes": None,
-            "Household Expenses": record["spending"], "Net Cash Flow Before Retirement": net, "Portfolio Funding Including HSA": record["drawn"],
+            "Scheduled Withdrawal": None, "Other Withdrawals and Asset Sales": None, "Extra Withdrawals for Taxes": None,
+            "Household Expenses": record["spending"], "Net Cash Flow Before Retirement": net, "Asset Funding Including HSA": record["drawn"],
             "Returned to Savings": record["surplus"], "Available for Spending": None})
     else:
         withdrawal_rows.update({
-            "Scheduled Withdrawal": record["schedule"], "Other Portfolio Withdrawals": record["drawn"] - record["tax_draw"],
+            "Scheduled Withdrawal": record["schedule"], "Other Withdrawals and Asset Sales": record["drawn"] - record["tax_draw"],
             "Extra Withdrawals for Taxes": record["tax_draw"], "Household Expenses": None, "Net Cash Flow Before Retirement": None,
-            "Portfolio Funding Including HSA": None, "Returned to Savings": record["reinvested"], "Reinvested RMDs": record["reinvested"],
+            "Asset Funding Including HSA": None, "Returned to Savings": record["reinvested"], "Reinvested RMDs": record["reinvested"],
             "Available for Spending": max(0.0, record["spending"])})
     return income, dict(cash, **expense_rows), dict(cash, **withdrawal_rows), taxes
 

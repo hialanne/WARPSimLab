@@ -13,7 +13,7 @@ def build_summary_tab(dialog, notebook):
 
 
     def fmt(value):
-        return f"${value:,.0f}"
+        return f"${round(value):,}"
 
 
     def fmt_pct(value):

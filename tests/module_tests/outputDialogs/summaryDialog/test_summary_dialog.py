@@ -90,6 +90,8 @@ def _make_results():
         "funding_gap": values(0, 0, 0, 0),
         "cash_flow_shortfall": values(0, 0, 0, 0),
         "terminal_year": -1,
+        "husband_alive": np.ones(4, dtype=bool),
+        "wife_alive": np.ones(4, dtype=bool),
         "investment_gains": values(0, -12000, 9000, 8000),
         "portfolio_deposits": values(0, 32250, 4000, 7750),
         "portfolio_withdrawals": values(0, 0, 11000, 6000),
@@ -167,14 +169,19 @@ START, END = "Start Simulation", "End Simulation"
 BEFORE, AFTER, LAST = "Year Before Retirement", "Year After Retirement", "Last Operating Year"
 
 
-def _year_headings(monkeypatch, years, you, spouse=None, died=False):
-    """Headings of a simulation starting in 2025. people are (age, retirement age) pairs."""
+def _make_year_dialog(years, you, spouse=None, died=False, deaths=(999, 999)):
+    """A simulation starting in 2025. people are (age, retirement age) pairs and deaths are their first years not alive."""
     terminal_year = -1
     if died:
         terminal_year = 2025 + years
-    results = dict(year=np.arange(2025, 2026 + years), terminal_year=terminal_year)
+    index = np.arange(years + 1)
+    results = dict(year=2025 + index, terminal_year=terminal_year, husband_alive=index < deaths[0], wife_alive=index < deaths[1])
     people = [SimpleNamespace(age=age, retire_age=retire_age) for age, retire_age in (you, spouse or (30, 99))]
-    dialog = make_dialog(results, *people, SimpleNamespace(second_person_enabled=spouse is not None))
+    return make_dialog(results, *people, SimpleNamespace(second_person_enabled=spouse is not None))
+
+
+def _year_headings(monkeypatch, years, you, spouse=None, died=False, deaths=(999, 999)):
+    dialog = _make_year_dialog(years, you, spouse, died, deaths)
 
     def build(dialog, notebook):
         tab = mod.ttk.Frame(notebook)
@@ -198,6 +205,16 @@ def _year_headings(monkeypatch, years, you, spouse=None, died=False):
     (10, (60, 69), None, True, [(START, 2026), ("Simulation Year 3", 2028), ("Simulation Year 6", 2031), (LAST, 2034)]),
     (30, (30, 65), None, False, [(START, 2026), ("Simulation Year 10", 2035), ("Simulation Year 20", 2045), (END, 2055)]),
     (12, (60, 62), (30, 65), False, [(START, 2026), ("Simulation Year 4", 2029), ("Simulation Year 8", 2033), (END, 2037)]),
+    # The first and last retirements with distinct years on both sides, and their neighbors.
+    (10, (60, 62), None, False, [(START, 2026), ("Simulation Year 3", 2028), ("Simulation Year 7", 2032), (END, 2035)]),
+    (10, (60, 63), None, False, [(START, 2026), (BEFORE, 2027), (AFTER, 2029), (END, 2035)]),
+    (10, (60, 68), None, False, [(START, 2026), (BEFORE, 2032), (AFTER, 2034), (END, 2035)]),
+    (10, (60, 67), None, True, [(START, 2026), (BEFORE, 2031), (AFTER, 2033), (LAST, 2034)]),
+    (10, (60, 68), None, True, [(START, 2026), ("Simulation Year 3", 2028), ("Simulation Year 6", 2031), (LAST, 2034)]),
+    (5, (60, 62), None, False, [(START, 2026), ("Simulation Year 2", 2027), ("Simulation Year 3", 2028), (END, 2030)]),
+    (5, (60, 63), None, False, [(START, 2026), (BEFORE, 2027), (AFTER, 2029), (END, 2030)]),
+    (5, (60, 64), None, False, [(START, 2026), ("Simulation Year 2", 2027), ("Simulation Year 3", 2028), (END, 2030)]),
+    (4, (60, 62), None, False, [(START, 2026), ("Simulation Year 2", 2027), ("Simulation Year 3", 2028), (END, 2029)]),
     # Short simulations show every operating year. The year of death is not one of them.
     (1, (70, 60), None, False, [(START, 2026)]),
     (2, (70, 60), None, False, [(START, 2026), (END, 2027)]),
@@ -207,6 +224,41 @@ def _year_headings(monkeypatch, years, you, spouse=None, died=False):
 ])
 def test_displayed_years_and_headings(monkeypatch, years, you, spouse, died, expected):
     assert _year_headings(monkeypatch, years, you, spouse, died) == [f"{label} ({year})" for label, year in expected]
+
+
+@pytest.mark.parametrize("swap", [False, True], ids=["spouse-dies", "you-die"])
+@pytest.mark.parametrize("survivor, deceased, death, retirement", [
+    # The deceased person planned to retire after the survivor, and died before or after the survivor's retirement.
+    ((60, 65), (58, 70), 3, 5), ((60, 65), (58, 70), 8, 8),
+    # The survivor was already retired, so the death of the last worker begins household retirement.
+    ((70, 60), (50, 70), 6, 6),
+    # The deceased person had already retired, before or after the survivor.
+    ((60, 65), (60, 63), 10, 5), ((60, 63), (60, 65), 10, 5),
+    # The survivor retires after both the death and the deceased person's planned retirement.
+    ((60, 70), (60, 65), 3, 10),
+])
+def test_only_surviving_members_determine_retirement(monkeypatch, survivor, deceased, death, retirement, swap):
+    people, deaths = (survivor, deceased), (999, death)
+    if swap:
+        people, deaths = (deceased, survivor), (death, 999)
+    start = 2025 + retirement
+    expected = [(START, 2026), (BEFORE, start - 1), (AFTER, start + 1), (END, 2040)]
+    assert _year_headings(monkeypatch, 15, *people, deaths=deaths) == [f"{label} ({year})" for label, year in expected]
+
+
+@pytest.mark.parametrize("died", [False, True])
+def test_displayed_years_never_repeat(died):
+    # A death in the first year leaves no operating years and is tested below.
+    for years in range(1 + died, 41):
+        last = years - died
+        for wait in range(-1, years + 3):
+            dialog = _make_year_dialog(years, (60, 60 + wait), died=died)
+            indices = dialog._get_display_indices()
+            assert indices == sorted(set(indices)), (years, wait)
+            assert len(indices) == min(4, last), (years, wait)
+            assert (indices[0], indices[-1]) == (1, last), (years, wait)
+            # Retirement is compared whenever its neighbors differ from both ends.
+            assert dialog.compare_retirement == (1 < wait - 1 and wait + 1 < last), (years, wait)
 
 
 def test_death_in_the_first_year_leaves_no_operating_years(monkeypatch):

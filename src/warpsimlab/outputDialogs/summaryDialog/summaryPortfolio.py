@@ -15,7 +15,7 @@ def build_portfolio_tab(dialog, notebook):
     r = dialog.results
 
     def fmt(value):
-        return f"${value:,.0f}"
+        return f"${round(value):,}"
 
 
     p_left = ttk.Frame(portfolio_tab, padding=10)
@@ -137,7 +137,7 @@ def build_portfolio_tab(dialog, notebook):
         summary_text = "All dollar amounts are shown in the dollars of the year displayed, without inflation adjustment."
 
     if dialog.compare_retirement:
-        summary_text += "\nRetirement year is the later of your or your spouse's retirement year, if applicable."
+        summary_text += "\nRetirement begins when all surviving household members have retired."
 
     ttk.Label(portfolio_tab, text=summary_text, font=body_font, justify="left").grid(
         row=2, column=0, columnspan=3, sticky="w", pady=(15, 0)

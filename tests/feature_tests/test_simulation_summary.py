@@ -92,13 +92,13 @@ def _assert_tabs_agree(summary):
             uses = contributions + cash["Taxes"] + cash["Roth IRA Contributions"] + cash["Workplace Roth Contributions"]
             uses += cash["Medicare"] + cash["IRMAA"] + cash["Household Expenses"]
             assert sources - uses == _shown(cash["Net Cash Flow"], 5.5)
-            funding = cash["Qualified HSA Withdrawals"] + cash["Additional Portfolio Funding"] + cash["Funding Gap"]
+            funding = cash["Qualified HSA Withdrawals"] + cash["Additional Asset Funding"] + cash["Funding Gap"]
             assert cash["Net Cash Flow"] + funding == _shown(cash["Returned to Savings"], 2.5)
         else:
             contributions = cash["Employee 401(k) / IRA and HSA"]
             uses = contributions + cash["Roth Contributions"] + cash["Taxes"] + cash["Medicare and IRMAA"]
             if "Available for Spending" in cash:
-                sources += cash["Other Portfolio Withdrawals"] + cash["Extra Withdrawals for Taxes"]
+                sources += cash["Other Withdrawals and Asset Sales"] + cash["Extra Withdrawals for Taxes"]
                 returned = cash.get("Returned to Savings", cash.get("Reinvested RMDs"))
                 # A gap can come from the schedule as well as from mandatory costs, so it is excluded where cash remains.
                 if cash["Available for Spending"] > 0:
@@ -108,7 +108,7 @@ def _assert_tabs_agree(summary):
             else:
                 net = cash["Net Cash Flow Before Retirement"]
                 assert sources - uses - cash["Household Expenses"] == _shown(net, 5)
-                assert net + cash["Portfolio Funding Including HSA"] + cash["Funding Gap"] == _shown(cash["Returned to Savings"], 2.5)
+                assert net + cash["Asset Funding Including HSA"] + cash["Funding Gap"] == _shown(cash["Returned to Savings"], 2.5)
         assert income["Gross Wages"] - contributions == _shown(taxes["Taxable Wages"], 1.5)
 
 
@@ -197,7 +197,7 @@ def test_conversion_is_taxable_but_is_neither_income_nor_portfolio_activity(run_
     assert summary.taxes["Federal Marginal Tax Rate"] == ["12%"]
     assert _amounts(summary.income)["Total Income"] == 0
     cash = _amounts(summary.cash)
-    assert (cash["Total Income"], cash["Net Cash Flow"], cash["Additional Portfolio Funding"], cash["Funding Gap"]) == (0, -tax, tax, 0)
+    assert (cash["Total Income"], cash["Net Cash Flow"], cash["Additional Asset Funding"], cash["Funding Gap"]) == (0, -tax, tax, 0)
     assert (summary.portfolio[0].rows["Deposits"], summary.portfolio[0].rows["Withdrawals"]) == ("$0", f"${tax:,.0f}")
     end = summary.portfolio[2].rows
     assert (end["Tax-Deferred Assets"], end["Taxable Assets"], end["Roth Assets"]) == ("$150,000", "$96,248", "$50,000")
@@ -220,7 +220,7 @@ def test_only_nonqualified_hsa_withdrawals_are_taxable(run_summary, health, othe
     assert taxes["Other Taxable Income"] == taxes["Federal AGI"] == _shown(7_000 + taxable, 1.5)
     assert taxes["Total Taxes"] == _shown(tax, 1.5)
     cash = _amounts(summary.cash)
-    assert (cash["Qualified HSA Withdrawals"], cash["Additional Portfolio Funding"]) == (health, _shown(taxable, 1.5))
+    assert (cash["Qualified HSA Withdrawals"], cash["Additional Asset Funding"]) == (health, _shown(taxable, 1.5))
     assert dollars(summary.portfolio[0].rows["Withdrawals"]) == _shown(health + taxable, 1.5)
     _assert_tabs_agree(summary)
     _assert_reconciled(summary.results)
@@ -265,7 +265,7 @@ def test_extra_withdrawals_fund_a_conversions_taxes(run_summary):
     assert taxes["Other Tax-Deferred Withdrawals"] == _shown(drawn, 1.5)
     assert taxes["Federal AGI"] == _shown(100_000 + drawn, 1.5)
     cash = _amounts(summary.cash)
-    assert (cash["Scheduled Withdrawal"], cash["Other Portfolio Withdrawals"], cash["Available for Spending"], cash["Funding Gap"]) == (0, 0, 0, 0)
+    assert (cash["Scheduled Withdrawal"], cash["Other Withdrawals and Asset Sales"], cash["Available for Spending"], cash["Funding Gap"]) == (0, 0, 0, 0)
     assert cash["Extra Withdrawals for Taxes"] == _shown(cash["Taxes"], 1) == _shown(drawn, 1.5)
     assert dollars(summary.portfolio[2].rows["Total Portfolio"]) == _shown(1_000_000 - drawn, 1.5)
     _assert_tabs_agree(summary)
@@ -322,7 +322,7 @@ def test_excess_distribution_is_reinvested_and_charity_uses_the_schedule(run_sum
                           retirement_withdraw_dollars=40_000, **WITHDRAWAL_MODE)
     assert _amounts(summary.cash) == {
         "Scheduled Withdrawal": 40_000, "Qualified Charitable Distributions": 15_000, "Total Income": 0, "Cash RMDs": 45_000,
-        "Other Portfolio Withdrawals": 0, "Extra Withdrawals for Taxes": 0, "Employee 401(k) / IRA and HSA": 0, "Roth Contributions": 0,
+        "Other Withdrawals and Asset Sales": 0, "Extra Withdrawals for Taxes": 0, "Employee 401(k) / IRA and HSA": 0, "Roth Contributions": 0,
         "Taxes": 0, "Medicare and IRMAA": 0, "Reinvested RMDs": 20_000, "Available for Spending": 25_000, "Funding Gap": 0}
     activity = summary.portfolio[0].rows
     assert (activity["Withdrawals"], activity["Deposits"]) == ("$60,000", "$20,000")
@@ -338,7 +338,7 @@ def test_withdrawal_mode_roth_contribution_leaves_and_returns_to_the_portfolio(r
     summary = run_summary(dict(cash_post=500_000), retirement_withdraw_dollars=40_000, roth_flows=[_flow("roth_ira_contribution", 6_000)],
                           **WITHDRAWAL_MODE)
     cash = _amounts(summary.cash)
-    assert (cash["Scheduled Withdrawal"], cash["Other Portfolio Withdrawals"], cash["Roth Contributions"], cash["Available for Spending"]) == (
+    assert (cash["Scheduled Withdrawal"], cash["Other Withdrawals and Asset Sales"], cash["Roth Contributions"], cash["Available for Spending"]) == (
         40_000, 46_000, 6_000, 40_000)
     activity = summary.portfolio[0].rows
     assert (activity["Withdrawals"], activity["Deposits"]) == ("$46,000", "$6,000")
@@ -350,7 +350,7 @@ def test_funded_deficit_and_funding_gap_are_different_outcomes(run_summary):
     summary = run_summary(dict(cash_post=80_000), expenses=50_000, years_to_simulate=3)
     assert summary.years == [2027, 2028, 2029]
     assert summary.cash["Net Cash Flow"] == ["$-50,000"] * 3
-    assert summary.cash["Additional Portfolio Funding"] == ["$50,000", "$30,000", "$0"]
+    assert summary.cash["Additional Asset Funding"] == ["$50,000", "$30,000", "$0"]
     assert summary.cash["Funding Gap"] == ["$0", "$20,000", "$50,000"]
     assert (summary.summary["Funding Gap"], summary.summary["First Funding Gap Year"]) == ("$70,000", "2028")
     # No Monte Carlo risk calculation was requested.
@@ -362,10 +362,22 @@ def test_funded_deficit_and_funding_gap_are_different_outcomes(run_summary):
 
 def test_home_sale_funds_the_household_without_portfolio_withdrawals(run_summary):
     summary = run_summary(dict(cash_post=10_000, real_estate=200_000), expenses=50_000, include_realestate=True)
-    assert _amounts(summary.cash)["Additional Portfolio Funding"] == 50_000
+    assert _amounts(summary.cash)["Additional Asset Funding"] == 50_000
     assert summary.portfolio[0].rows["Withdrawals"] == "$10,000"
     end = summary.portfolio[2].rows
     assert (end["Total Portfolio"], end["Real Estate"], end["Total Assets"]) == ("$0", "$160,000", "$160,000")
+    _assert_reconciled(summary.results)
+
+
+def test_home_sale_funds_scheduled_withdrawals_without_portfolio_withdrawals(run_summary):
+    summary = run_summary(dict(cash_post=10_000, real_estate=200_000), include_realestate=True, retirement_withdraw_dollars=40_000, **WITHDRAWAL_MODE)
+    cash = _amounts(summary.cash)
+    assert (cash["Scheduled Withdrawal"], cash["Other Withdrawals and Asset Sales"], cash["Available for Spending"], cash["Funding Gap"]) == (
+        40_000, 40_000, 40_000, 0)
+    assert summary.portfolio[0].rows["Withdrawals"] == "$10,000"
+    end = summary.portfolio[2].rows
+    assert (end["Total Portfolio"], end["Real Estate"], end["Total Assets"]) == ("$0", "$170,000", "$170,000")
+    _assert_tabs_agree(summary)
     _assert_reconciled(summary.results)
 
 
@@ -377,7 +389,7 @@ def test_one_simulation_shows_expenses_before_retirement_and_withdrawals_after(r
     assert summary.income["Gross Wages"] == ["$80,000", "$80,000", "$0", "$0"]
     assert summary.cash["Household Expenses"] == ["$100,000", "$100,000", "-", "-"]
     assert summary.cash["Net Cash Flow Before Retirement"] == ["$-20,000", "$-20,000", "-", "-"]
-    assert summary.cash["Portfolio Funding Including HSA"] == ["$20,000", "$20,000", "-", "-"]
+    assert summary.cash["Asset Funding Including HSA"] == ["$20,000", "$20,000", "-", "-"]
     assert summary.cash["Scheduled Withdrawal"] == ["-", "-", "$40,000", "$40,000"]
     assert summary.cash["Available for Spending"] == ["-", "-", "$40,000", "$40,000"]
     start, retirement, end = summary.portfolio
@@ -477,7 +489,7 @@ def test_real_investment_gain_is_a_deflated_amount_and_not_a_real_return(run_sum
     assert summary.portfolio[2].rows["Total Portfolio"] == "$1,019,417"
 
 
-# SS-1: suspected production defect. The core ignores a deceased person's retirement age when it chooses the mode.
+# SS-1: household retirement begins when all surviving members have retired, which is also how the core chooses the mode.
 
 @pytest.mark.parametrize("deceased", ["you", "spouse"])
 def test_displayed_retirement_is_when_the_living_household_retired(run_summary, deceased):
@@ -493,3 +505,19 @@ def test_displayed_retirement_is_when_the_living_household_retired(run_summary, 
     assert summary.headers[1:3] == ["Year Before Retirement (2030)", "Year After Retirement (2032)"]
     assert (summary.portfolio[1].title, summary.portfolio[1].balance_year) == ("Retirement", 2031)
     assert summary.cash["Household Expenses"][1] == "$45,000"
+
+
+@pytest.mark.parametrize("deceased", ["you", "spouse"])
+def test_death_of_the_last_worker_begins_household_retirement(run_summary, deceased):
+    """One person is already retired. The other works until dying in 2031, long before a planned retirement in 2046."""
+    retired = dict(age=70, retire_age=60)
+    working = dict(age=50, retire_age=70, modeled_death_age=55, income=50_000)
+    people = dict(person=retired, spouse=working)
+    if deceased == "you":
+        people = dict(person=working, spouse=retired)
+    summary = run_summary(dict(cash_post=2_000_000), expenses=60_000, years_to_simulate=20, retirement_withdraw_dollars=40_000, **people,
+                          **WITHDRAWAL_MODE)
+    assert np.flatnonzero(summary.results["scheduled_withdrawal"])[0] == 5
+    assert summary.headers[1:3] == ["Year Before Retirement (2030)", "Year After Retirement (2032)"]
+    assert (summary.portfolio[1].title, summary.portfolio[1].balance_year) == ("Retirement", 2031)
+    assert summary.income["Gross Wages"][1:3] == ["$50,000", "$0"]

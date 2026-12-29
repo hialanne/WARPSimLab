@@ -249,14 +249,27 @@ class SummaryDialog(ScalableClientMixin, tk.Toplevel):
         if self.results["terminal_year"] >= 0 and self.last_operating_index > 0:
             self.last_operating_index -= 1
 
-        retirement = self.husband.retire_age - self.husband.age
-        if self.sim_config.second_person_enabled:
-            spouse_retirement = self.wife.retire_age - self.wife.age
-            if spouse_retirement > retirement:
-                retirement = spouse_retirement
+        # Retirement begins when all surviving household members have retired.
+        retirement = self.last_operating_index + 1
+        for year in range(1, self.last_operating_index + 1):
+            if self.results["husband_alive"][year] and self.husband.age + year < self.husband.retire_age:
+                continue
+            if self.sim_config.second_person_enabled and self.results["wife_alive"][year]:
+                if self.wife.age + year < self.wife.retire_age:
+                    continue
+            retirement = year
+            break
 
         self.retirement_index = retirement
-        self.compare_retirement = 1 < retirement < self.last_operating_index
+        self.compare_retirement = True
+
+        # The year before retirement duplicates the first operating year.
+        if retirement <= 2:
+            self.compare_retirement = False
+
+        # The year after retirement duplicates the last operating year.
+        if retirement >= self.last_operating_index - 1:
+            self.compare_retirement = False
 
 
     def _get_display_indices(self):

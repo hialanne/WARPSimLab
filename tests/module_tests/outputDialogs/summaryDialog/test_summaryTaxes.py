@@ -35,7 +35,7 @@ def results():
     values["federal_agi"] = sum(values[name] for names in SOURCES.values() for name in names)
     values["taxes"] = sum(values[name] for names in OBLIGATIONS.values() for name in names)
     rates = np.array([0, .10, .12, .22, .24, .32, .35, .37, 0, .10, .12])
-    return dict(values, year=years, tax_bracket=rates, terminal_year=-1)
+    return dict(values, year=years, tax_bracket=rates, terminal_year=-1, husband_alive=np.ones(11, dtype=bool), wife_alive=np.zeros(11, dtype=bool))
 
 
 @pytest.fixture
@@ -88,6 +88,11 @@ def test_combined_results_are_rounded_once(taxes_tab, results):
 
 def test_state_credit_is_shown_as_a_negative_tax(taxes_tab):
     assert grid_texts(taxes_tab(state_income_tax=np.full(11, -1234.4)))["State Income Tax"] == ["$-1,234"] * 4
+
+
+@pytest.mark.parametrize("amount, text", [(-.4, "$0"), (-.6, "$-1")])
+def test_small_negative_tax_is_not_negative_zero(taxes_tab, amount, text):
+    assert grid_texts(taxes_tab(state_income_tax=np.full(11, amount)))["State Income Tax"] == [text] * 4
 
 
 @pytest.mark.parametrize("rate, text", [(0, "0%"), (.10, "10%"), (.12, "12%"), (.22, "22%"), (.24, "24%"), (.32, "32%"), (.35, "35%"), (.37, "37%")])

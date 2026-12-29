@@ -28,10 +28,10 @@ def build_income_tab(dialog, notebook):
         amounts = (wages, results["social_security"][idx], pensions, results["special_income"][idx])
 
         for row, amount in enumerate(amounts, start=1):
-            value = ttk.Label(income_tab, text=f"${amount:,.0f}", font=body_font)
+            value = ttk.Label(income_tab, text=f"${round(amount):,}", font=body_font)
             value.grid(row=row, column=column, padx=20, pady=1, sticky="w")
 
-        total = ttk.Label(income_tab, text=f"${sum(amounts):,.0f}", font=bold_font)
+        total = ttk.Label(income_tab, text=f"${round(sum(amounts)):,}", font=bold_font)
         total.grid(row=6, column=column, padx=20, pady=1, sticky="w")
 
     note_text = (

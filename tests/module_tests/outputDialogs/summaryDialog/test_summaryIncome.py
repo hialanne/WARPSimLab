@@ -17,6 +17,8 @@ def results():
     return {
         "year": np.array([2025, 2026, 2027, 2028, 2029]),
         "terminal_year": -1,
+        "husband_alive": np.ones(5, dtype=bool),
+        "wife_alive": np.zeros(5, dtype=bool),
         "wages": values(0, 80000, 70000, 0, 0),
         "employee_401k_contributions": values(0, 10000, 9000, 0, 0),
         "hsa_employee_contributions": values(0, 2000, 1800, 0, 0),
@@ -68,3 +70,13 @@ def test_income_note_explains_what_is_excluded(income_tab):
         "Total Income includes income from outside your investment portfolio, before taxes.",
         "Withdrawals, including RMDs, transfer money from your portfolio to your household.",
         "Reinvested interest and equity distributions remain in the portfolio."]
+
+
+def test_small_negative_income_is_not_negative_zero(monkeypatch, results):
+    for name in ("wages", "employee_401k_contributions", "hsa_employee_contributions", "social_security", "pensions", "annuities"):
+        results[name] = np.zeros(5)
+    results["special_income"] = np.array([0, -.4, -.5, -.6, -1234.4])
+    person = SimpleNamespace(age=70, retire_age=60)
+    dialog = make_dialog(results, person, person, SimpleNamespace(second_person_enabled=False))
+    rows = grid_texts(build_tab(monkeypatch, build_income_tab, dialog))
+    assert rows["Special Income"] == rows["Total Income"] == ["$0", "$0", "$-1", "$-1,234"]

@@ -18,6 +18,8 @@ def _make_results(include_roth_hsa=True):
     results = {
         "year": np.array([2025, 2026, 2027, 2028, 2029, 2030]),
         "terminal_year": -1,
+        "husband_alive": np.ones(6, dtype=bool),
+        "wife_alive": np.ones(6, dtype=bool),
         "pre_tax_assets": values(100000, 90000, 80000, 70000, 60000, 50000),
         "post_tax_assets": values(50000, 48000, 46000, 44000, 42000, 40000),
         "real_estate": values(200000, 205000, 210000, 215000, 220000, 225000),
@@ -35,10 +37,10 @@ def _make_results(include_roth_hsa=True):
     return results
 
 
-def _make_dialog(include_roth_hsa=True, second_person_enabled=True, retire_age=62, inflation_mode="nominal", **overrides):
+def _make_dialog(include_roth_hsa=True, second_person_enabled=True, retire_age=62, spouse_retire_age=62, inflation_mode="nominal", **overrides):
     config = SimpleNamespace(second_person_enabled=second_person_enabled, inflation_mode=inflation_mode)
     results = dict(_make_results(include_roth_hsa), **overrides)
-    return make_dialog(results, SimpleNamespace(age=60, retire_age=retire_age), SimpleNamespace(age=59, retire_age=63), config)
+    return make_dialog(results, SimpleNamespace(age=60, retire_age=retire_age), SimpleNamespace(age=59, retire_age=spouse_retire_age), config)
 
 
 @pytest.fixture
@@ -71,31 +73,38 @@ def test_portfolio_tab_builds_with_tk():
 
 
 def test_balances_and_activity_come_from_their_own_years(portfolio):
-    # You retire in 2 years and the Spouse in 4, which is a meaningful comparison before the last year, 5.
+    # You retire in 2 years and the Spouse in 3, the only year with distinct years on both sides when the last year is 5.
     tab = portfolio()
-    assert _years(tab) == [("Start of Simulation", 2025, 2026), ("Retirement", 2029, 2029), ("End of Simulation", 2030, 2030)]
+    assert _years(tab) == [("Start of Simulation", 2025, 2026), ("Retirement", 2028, 2028), ("End of Simulation", 2030, 2030)]
     start, retirement, end = portfolio_sections(tab)
     assert start.rows == {
         "Tax-Deferred Assets": "$100,000", "Taxable Assets": "$50,000", "Roth Assets": "$10,000", "HSA Assets": "$5,000",
         "Total Portfolio": "$165,000", "Real Estate": "$200,000", "Total Assets": "$365,000",
         "Gains/Losses": "$7,100", "Fund Expenses": "$110", "Deposits": "$2,100", "Withdrawals": "$18,590"}
     assert retirement.rows == {
-        "Tax-Deferred Assets": "$60,000", "Taxable Assets": "$42,000", "Roth Assets": "$18,000", "HSA Assets": "$7,000",
-        "Total Portfolio": "$127,000", "Real Estate": "$220,000", "Total Assets": "$347,000",
-        "Gains/Losses": "$7,400", "Fund Expenses": "$140", "Deposits": "$2,400", "Withdrawals": "$19,160"}
+        "Tax-Deferred Assets": "$70,000", "Taxable Assets": "$44,000", "Roth Assets": "$16,000", "HSA Assets": "$6,500",
+        "Total Portfolio": "$136,500", "Real Estate": "$215,000", "Total Assets": "$351,500",
+        "Gains/Losses": "$-7,300", "Fund Expenses": "$130", "Deposits": "$2,300", "Withdrawals": "$6,370"}
     assert end.rows["Total Portfolio"] == "$117,500" and end.rows["Gains/Losses"] == "$7,500"
 
 
 def test_single_person_retirement_ignores_the_unused_spouse(portfolio):
-    assert _years(portfolio(second_person_enabled=False))[1] == ("Retirement", 2027, 2027)
+    # A counted Spouse would retire after the simulation and leave no retirement to compare.
+    assert _years(portfolio(second_person_enabled=False, retire_age=63, spouse_retire_age=90))[1] == ("Retirement", 2028, 2028)
+    assert _years(portfolio(retire_age=63, spouse_retire_age=90))[1] == ("Mid-Simulation", 2028, 2028)
 
 
-@pytest.mark.parametrize("retire_age", [50, 61, 65, 90])
+def test_deceased_spouse_does_not_delay_retirement(portfolio):
+    alive = np.array([True, True, False, False, False, False])
+    assert _years(portfolio(retire_age=63, spouse_retire_age=90, wife_alive=alive))[1] == ("Retirement", 2028, 2028)
+
+
+@pytest.mark.parametrize("retire_age", [50, 61, 62, 64, 65, 90])
 def test_middle_column_is_mid_simulation_without_a_retirement_to_compare(portfolio, retire_age):
     tab = portfolio(second_person_enabled=False, retire_age=retire_age)
     assert _years(tab)[1] == ("Mid-Simulation", 2028, 2028)
     assert portfolio_sections(tab)[1].rows["Gains/Losses"] == "$-7,300"
-    assert "Retirement year" not in notes(tab)
+    assert "Retirement begins" not in notes(tab)
 
 
 def test_final_snapshot_after_death_is_not_another_year_of_activity(portfolio):
@@ -133,8 +142,19 @@ def test_note_states_the_value_basis(portfolio, mode, basis):
 
 
 @pytest.mark.parametrize("second_person_enabled", [True, False])
-def test_portfolio_tab_note_uses_you_and_spouse_wording(portfolio, second_person_enabled):
-    text = notes(portfolio(second_person_enabled=second_person_enabled))
-    assert "Retirement year is the later of your or your spouse's retirement year, if applicable." in text
+def test_portfolio_tab_note_defines_household_retirement(portfolio, second_person_enabled):
+    text = notes(portfolio(second_person_enabled=second_person_enabled, retire_age=63))
+    assert "Retirement begins when all surviving household members have retired." in text
     assert "husband" not in text.lower()
     assert "wife" not in text.lower()
+
+
+@pytest.mark.parametrize("amount, text", [(-.4, "$0"), (-.6, "$-1"), (-1234.4, "$-1,234")])
+def test_small_negative_amounts_are_not_negative_zero(portfolio, amount, text):
+    names = ("pre_tax_assets", "real_estate", "total_assets", "investment_gains", "fund_expenses", "portfolio_deposits", "portfolio_withdrawals")
+    others = {name: np.zeros(6) for name in ("post_tax_assets", "roth_assets", "hsa_assets")}
+    tab = portfolio(**{name: np.full(6, amount) for name in names}, **others)
+    for section in portfolio_sections(tab):
+        zero = {label for label, value in section.rows.items() if value != text}
+        assert zero <= {"Taxable Assets", "Roth Assets", "HSA Assets"}, section.title
+        assert "$-0" not in section.rows.values()

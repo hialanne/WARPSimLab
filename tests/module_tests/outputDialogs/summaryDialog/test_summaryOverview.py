@@ -243,3 +243,11 @@ def test_withdrawal_strategy_is_listed_only_in_withdrawal_mode(overview, mode, l
         expected = {label: value}
     assert listed == expected
     assert "Withdrawal Strategy" not in lines(overview().children[1])
+
+
+@pytest.mark.parametrize("amount, text", [(-.4, "$0"), (-.6, "$-1"), (-1234.4, "$-1,234")])
+def test_small_negative_total_is_not_negative_zero(monkeypatch, amount, text):
+    dialog = _make_dialog()
+    vars(dialog).update(FONTS)
+    dialog.results["taxes"] = np.array([0, amount, 0])
+    assert lines(build_tab(monkeypatch, build_summary_tab, dialog).children[0])["Taxes"] == text

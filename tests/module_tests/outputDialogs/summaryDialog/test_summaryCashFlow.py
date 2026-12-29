@@ -81,7 +81,7 @@ def test_expense_mode_explains_every_dollar_from_income_to_the_funding_gap(expen
         "Household Expenses": ["$50,000", "$50,000", "$50,000", "$70,000"],
         "Net Cash Flow": ["$12,000", "$6,000", "$-12,700", "$-26,850"],
         "Qualified HSA Withdrawals": ["$0", "$0", "$1,000", "$1,000"],
-        "Additional Portfolio Funding": ["$0", "$0", "$11,700", "$20,000"],
+        "Additional Asset Funding": ["$0", "$0", "$11,700", "$20,000"],
         "Returned to Savings": ["$12,000", "$6,000", "$0", "$0"],
         "Funding Gap": ["$0", "$0", "$0", "$5,850"],
     }
@@ -110,7 +110,7 @@ def test_withdrawal_mode_separates_years_before_and_after_retirement(withdrawal_
         "Qualified Charitable Distributions": ["$0", "$0", "$15,000", "$0"],
         "Total Income": ["$92,000", "$40,000", "$30,000", "$30,000"],
         "Cash RMDs": ["$0", "$0", "$45,000", "$10,000"],
-        "Other Portfolio Withdrawals": ["-", "-", "$0", "$36,000"],
+        "Other Withdrawals and Asset Sales": ["-", "-", "$0", "$36,000"],
         "Extra Withdrawals for Taxes": ["-", "-", "$0", "$20,000"],
         "Employee 401(k) / IRA and HSA": ["$12,000", "$0", "$0", "$0"],
         "Roth Contributions": ["$4,000", "$0", "$0", "$6,000"],
@@ -118,7 +118,7 @@ def test_withdrawal_mode_separates_years_before_and_after_retirement(withdrawal_
         "Medicare and IRMAA": ["$0", "$0", "$2,500", "$2,500"],
         "Household Expenses": ["$50,000", "$60,000", "-", "-"],
         "Net Cash Flow Before Retirement": ["$11,000", "$-28,000", "-", "-"],
-        "Portfolio Funding Including HSA": ["$0", "$28,000", "-", "-"],
+        "Asset Funding Including HSA": ["$0", "$28,000", "-", "-"],
         "Returned to Savings": ["$11,000", "$0", "$20,000", "$0"],
         "Available for Spending": ["-", "-", "$42,500", "$0"],
         "Funding Gap": ["$0", "$0", "$0", "$2,500"],
@@ -127,7 +127,7 @@ def test_withdrawal_mode_separates_years_before_and_after_retirement(withdrawal_
 
 def test_withdrawal_mode_omits_expense_rows_when_every_displayed_year_is_retired(withdrawal_tab):
     rows = grid_texts(withdrawal_tab(retire_age=50))
-    for label in ("Household Expenses", "Net Cash Flow Before Retirement", "Portfolio Funding Including HSA", "Returned to Savings"):
+    for label in ("Household Expenses", "Net Cash Flow Before Retirement", "Asset Funding Including HSA", "Returned to Savings"):
         assert label not in rows
     # Years 1, 2, 3 and 5 are displayed when there is no retirement to compare.
     assert rows["Reinvested RMDs"] == ["$0", "$0", "$0", "$0"]
@@ -136,8 +136,15 @@ def test_withdrawal_mode_omits_expense_rows_when_every_displayed_year_is_retired
 
 def test_cash_flow_note_describes_the_mode(expense_tab, withdrawal_tab):
     assert notes(expense_tab).strip().splitlines() == [
-        "Negative Net Cash Flow shows how much the household needs from savings or investments.",
+        "Negative Net Cash Flow shows how much the household needs from savings, investments or real estate.",
         "The Funding Gap shows how much remains unpaid after using available assets."]
     assert notes(withdrawal_tab()).strip().splitlines() == [
-        "Before retirement, expenses determine portfolio funding. A dash means the row does not apply.",
+        "Before retirement, expenses determine asset funding. A dash means the row does not apply.",
         "In retirement, QCDs count toward the schedule. Excess RMD cash returns to savings."]
+
+
+def test_small_negative_cash_flow_is_not_negative_zero(monkeypatch):
+    person = SimpleNamespace(age=70, retire_age=60)
+    results = _results(3, net_cash_flow=[-.4, -.6, -1234.4])
+    dialog = make_dialog(results, person, person, SimpleNamespace(second_person_enabled=False, always_use_expense_mode=True))
+    assert grid_texts(build_tab(monkeypatch, build_cash_flow_tab, dialog))["Net Cash Flow"] == ["$0", "$-1", "$-1,234"]
