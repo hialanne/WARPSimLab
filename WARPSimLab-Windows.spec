@@ -13,8 +13,6 @@ a = Analysis(
         ('src/warpsimlab/dataFiles/us_federal_tax.json', 'dataFiles'),
         ('src/warpsimlab/dataFiles/us_state_tax.json', 'dataFiles'),
         ('src/warpsimlab/dataFiles/us_medicare.json', 'dataFiles'),
-        ('src/warpsimlab/docs/getting_started.pdf', 'docs'),
-        ('src/warpsimlab/docs/getting_started_advanced.pdf', 'docs'),
         ('src/warpsimlab/docs/faq.pdf', 'docs'),
         ('src/warpsimlab/exampleFiles/financialDataAverageSingle.json', 'exampleFiles'),
         ('src/warpsimlab/exampleFiles/financialDataAverageMarried.json', 'exampleFiles'),
