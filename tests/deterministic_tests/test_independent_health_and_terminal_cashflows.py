@@ -36,13 +36,13 @@ def test_hsa_qualified_split_controls_tax_and_two_year_irmaa_cliff(run_financial
     assert result["hsa_assets"][0] == pytest.approx([200_000, closing, closing, closing - irmaa], rel=0, abs=1e-6)
 
 
-@pytest.mark.parametrize("annual_return,post,other,estate,fee", [
-    (.10, 7_789, 1_089, 1_100, 44),
-    (-.20, 7_492, 792, 800, 32),
+@pytest.mark.parametrize("annual_return,post,other,estate,fee,interest", [
+    (.10, 7_789, 1_089, 1_100, 44, 89),
+    (-.20, 7_492, 792, 800, 32, 0),
 ])
 @pytest.mark.parametrize("dollar_mode", ["nominal", "real"])
 def test_terminal_year_freezes_all_buckets_before_returns_fees_and_scheduled_flows(
-    run_financial_case, annual_return, post, other, estate, fee, dollar_mode,
+    run_financial_case, annual_return, post, other, estate, fee, interest, dollar_mode,
 ):
     result = run_financial_case(
         husband=dict(age=60, retire_age=60, modeled_death_age=62, pension=10_000,
@@ -60,14 +60,15 @@ def test_terminal_year_freezes_all_buckets_before_returns_fees_and_scheduled_flo
     factors = np.array([1, 1.1, 1.21]) if dollar_mode == "real" else np.ones(3)
     # First year: each opening 1,000 earns the return and then pays the 1% fee, e.g. 1,000 * 1.10 * .99 = 1,089. Only
     # then does the year-end surplus 10,000 pension - 2,200 expense - 1,100 Medicare = 6,700 reach taxable cash, so it
-    # earns no return and pays no fee. The positive taxable interest of 100 is reported but already in the 1,089.
+    # earns no return and pays no fee. The taxable interest of 100 is reported less its 11 fee and is
+    # already in the 1,089. A loss reports no interest.
     # Fees cover the four investment buckets after returns, excluding RE: 4 * 1,100 * .01 = 44.
     for key, expected in [("post_tax_assets", post), ("pre_tax_assets", other),
                           ("roth_assets", other), ("hsa_assets", other), ("real_estate", estate)]:
         assert result[key][0] == pytest.approx(np.array([1_000, expected, expected]) / factors, rel=0, abs=1e-7), key
     total = post + 3 * other + estate
     assert result["total_assets"][0] == pytest.approx(np.array([5_000, total, total]) / factors, rel=0, abs=1e-7)
-    assert result["gross_income"][0] == pytest.approx(np.array([0, 10_100 if annual_return > 0 else 10_000, 0]) / factors, rel=0, abs=1e-7)
+    assert result["gross_income"][0] == pytest.approx(np.array([0, 10_000 + interest, 0]) / factors, rel=0, abs=1e-7)
     assert result["medicare_cost"][0] == pytest.approx(np.array([0, 1_100, 0]) / factors, rel=0, abs=1e-7)
     assert result["expense_amt"][0] == pytest.approx(np.array([0, 2_200, 0]) / factors, rel=0, abs=1e-7)
     assert result["fund_expenses"][0] == pytest.approx(np.array([0, fee, 0]) / factors, rel=0, abs=1e-7)

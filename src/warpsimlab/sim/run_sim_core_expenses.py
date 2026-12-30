@@ -68,8 +68,8 @@ def simulate_expense_year(
     # -------------------------------------------------------------------------
     #
     #  1. Calculate RMD requirements from opening pre-tax balances.
-    #  2. Calculate taxable investment income from opening balances.
-    #  3. Apply total investment returns and fund expenses to all accounts.
+    #  2. Calculate taxable investment income from opening balances, net of fund expenses.
+    #  3. Apply total investment returns, then deduct fund expenses from financial assets.
     #  4. Calculate and execute funded QCDs and RMDs.
     #  5. Calculate household income, including taxable investment income.
     #  6. Process 401(k), HSA and Roth activity.

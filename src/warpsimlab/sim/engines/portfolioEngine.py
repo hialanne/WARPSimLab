@@ -258,14 +258,27 @@ def effective_equity_dividend_yield(equity_return, run_context):
 
 def estimate_household_post_tax_income_components(
     h_port, w_port, sim_config, equity_return, bond_return, cash_return,
-    run_context=None, state_income=None, eq_yield=None):
+    run_context, state_income=None, eq_yield=None):
+
     """
     Calculate reportable taxable investment income from opening balances.
 
-    Equity distributions use the configured dividend yield. Positive bond
-    and cash returns are treated as ordinary interest income.
+    Equities use the configured gross dividend yield.
+    Cash uses the annual cash return as gross interest income.
 
-    Negative bond and cash returns generate no taxable interest.
+    Bond total returns include both interest income and changes in market
+    value. The historical dataset does not separate these components.
+    All simulation methods approximate gross bond interest using the
+    deterministic geometric mean return for the selected market period.
+
+    Monte Carlo and Historical Windows retain their individual annual
+    bond total returns for portfolio growth. Historical Windows uses the
+    same assumed interest yield across all historical years, regardless
+    of the interest rates prevailing during those years.
+
+    Fund expenses reduce taxable distributions within each asset class.
+    Taxable distributions cannot be negative. Actual fund expenses are
+    deducted separately when applying total investment returns.
 
     All investment returns remain invested in their originating accounts.
     Investment distributions are included in total investment returns and
@@ -275,11 +288,21 @@ def estimate_household_post_tax_income_components(
     if eq_yield is None:
         eq_yield = effective_equity_dividend_yield(equity_return, run_context)
 
-    taxable_bond_return = bond_return
+    # Approximate bond interest independently of annual bond price fluctuations.
+    taxable_bond_return = run_context.deterministic_bd_return
+    taxable_cash_return = cash_return
+
+    if sim_config.use_fund_expenses:
+        # Express each fee on the post-return balance as a fraction of the opening balance.
+        fee_rate = sim_config.fund_expense
+        eq_yield -= (1.0 + equity_return) * fee_rate
+        taxable_bond_return -= (1.0 + bond_return) * fee_rate
+        taxable_cash_return -= (1.0 + cash_return) * fee_rate
+
+    if eq_yield < 0.0:
+        eq_yield = 0.0
     if taxable_bond_return < 0.0:
         taxable_bond_return = 0.0
-
-    taxable_cash_return = cash_return
     if taxable_cash_return < 0.0:
         taxable_cash_return = 0.0
 

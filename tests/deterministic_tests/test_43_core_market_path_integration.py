@@ -323,8 +323,9 @@ def install_historical_preparation(
     number_of_windows,
 ):
     def fake_prepare_market_path_sampling(sim_config, run_context=None):
-        # Production also prepares the configured constant inflation in every mode.
+        # Production also prepares the configured constant inflation and average bond return in every mode.
         run_context.constant_inflation_rate = sim_config.market_period_selection["statistics"]["inflation"]["geometric_mean"] / 100.0
+        run_context.deterministic_bd_return = sim_config.market_period_selection["statistics"]["bonds"]["geometric_mean"] / 100.0
         run_context.hist_num_windows = number_of_windows
 
         run_context.hist_years = np.array([2000, 2001, 2002, 2003, 2004], dtype=int)

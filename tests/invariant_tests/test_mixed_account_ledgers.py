@@ -115,6 +115,42 @@ def _returns(paths, series, count):
     return np.array([path[series] for path in paths], dtype=float)
 
 
+def _taxable_distributions(config, core, returns, fee, year):
+    """Opening taxable stock, bond and cash times each yield less its fee on the grown balance, never below zero."""
+    bond_yield = config.market_period_selection["statistics"]["bonds"]["geometric_mean"] / 100
+    yields = (np.minimum(config.post_tax_equity_dividend_yield, 1 + returns[0]), bond_yield, returns[2])
+    distributions = []
+    for key, rate, annual in zip(ACCOUNT_COMPONENTS["post_tax_assets"], yields, returns):
+        distributions.append(core[key][:, year - 1] * np.maximum(rate - fee * (1 + annual), 0))
+    return distributions
+
+
+@pytest.mark.parametrize("fee", [0, .002, .02])
+@pytest.mark.parametrize("market", ["fixed", "monte_carlo", "historical"])
+@pytest.mark.parametrize("expense_mode", [False, True])
+def test_taxable_distributions_use_the_average_bond_yield_while_balances_follow_annual_returns(monkeypatch, expense_mode, market, fee):
+    # The ledger tests of this module prove that balances and fees use the same recorded annual returns.
+    case = accounting_case(market=market, expense_mode=expense_mode, use_fund_expenses=fee > 0, fund_expense=fee)
+    paths = _record_market_paths(monkeypatch)
+    core = run_pipeline(**case)["core"]
+    count, width = core["total_assets"].shape
+    annual = [_returns(paths, series, count) for series in ("eq", "bd", "cs")]
+    if market == "fixed":
+        assert np.all(annual[1][:, 1:] == .03)
+    else:
+        assert np.any(annual[1][:, 1:] < 0) and np.all(np.std(annual[1][:, 1:], axis=1) > .001)
+    living = core["husband_alive"].astype(bool) | core["wife_alive"].astype(bool)
+    income = core["breakdown_by_class"]
+    for year in range(1, width):
+        expected = _taxable_distributions(case["sim_config"], core, [series[:, year] for series in annual], fee, year)
+        for name, amounts in zip(("qualified_equity_distributions", "bond_interest", "cash_interest"), expected):
+            assert_money_equal(income[name][:, year], np.where(living[:, year], amounts, 0), f"{name}, year {year}")
+            assert_money_equal(core[name][:, year], income[name][:, year], f"{name}, year {year}")
+    # A 2% fee exceeds the 1.5% dividend yield in every ordinary year but leaves most of the 3% bond yield.
+    assert np.all(income["bond_interest"][:, 1] > 0)
+    assert np.any(income["qualified_equity_distributions"][:, 1:] > 0) or fee == .02
+
+
 @pytest.mark.parametrize("market", ["fixed", "monte_carlo", "historical"])
 @pytest.mark.parametrize("balance_scale", [.01, 1], ids=["stressed", "funded"])
 def test_expense_mode_fee_is_charged_on_grown_opening_balances_before_any_flow(monkeypatch, market, balance_scale):
@@ -139,10 +175,15 @@ def test_expense_mode_fee_is_charged_on_grown_opening_balances_before_any_flow(m
     def reduction(key):
         return baseline[key][:, 1] - charged[key][:, 1]
 
-    for field in ("gross_income", "expense_amt", "funding_gap", "roth_withdrawals", "pre_tax_withdrawals", "hsa_withdrawals",
+    # Reported investment income falls by the part of the fee charged on taxable distributions, and by nothing else.
+    config = case["sim_config"]
+    distribution_change = sum(_taxable_distributions(config, baseline, returns, 0, 1)) - sum(_taxable_distributions(config, baseline, returns, fee, 1))
+    assert np.all(distribution_change > 0)
+    assert_money_equal(reduction("gross_income"), distribution_change, "gross income")
+    for field in ("expense_amt", "funding_gap", "roth_withdrawals", "pre_tax_withdrawals", "hsa_withdrawals",
                   "ira_401k", "hsa_total_contributions", "medicare_cost", "irmaa"):
         assert_money_equal(charged[field], baseline[field], field)
-    # Only a conversion that exhausts the husband's account can react to the fee: it shrinks by the fee on his grown
+    # Apart from distributions, only a conversion that exhausts the husband's account can react to the fee: it shrinks by the fee on his grown
     # pre-tax balance, which lowers taxable income and therefore tax. The funded conversion of 35,000 never binds.
     conversion_change = np.zeros(count)
     if balance_scale == .01:
@@ -150,12 +191,12 @@ def test_expense_mode_fee_is_charged_on_grown_opening_balances_before_any_flow(m
         for value, annual in zip((opening.equity_pre, opening.bond_pre, opening.cash_pre), returns):
             conversion_change += fee * value * (1 + annual)
         assert np.all(baseline["roth_conversions"][:, 1] < 35_000)
-        assert np.all(reduction("taxes") > 0)
     else:
         assert_money_equal(baseline["roth_conversions"][:, 1], np.full(count, 35_000.0))
-        assert_money_equal(charged["taxes"], baseline["taxes"], "taxes")
+    # Lower taxable income saves tax at a marginal rate between zero and one.
+    assert np.all(reduction("taxes") > 0) and np.all(reduction("taxes") < conversion_change + distribution_change)
     assert_money_equal(reduction("roth_conversions"), conversion_change, "conversion")
-    assert_money_equal(reduction("magi"), conversion_change, "MAGI")
+    assert_money_equal(reduction("magi"), conversion_change + distribution_change, "MAGI")
     assert_money_equal(reduction("pre_tax_assets"), fees["pre_tax_assets"] - conversion_change, "pre-tax")
     assert_money_equal(reduction("roth_assets"), fees["roth_assets"] + conversion_change, "Roth")
     assert_money_equal(reduction("hsa_assets"), fees["hsa_assets"], "HSA")
@@ -224,9 +265,13 @@ def test_withdrawal_mode_fee_is_charged_on_grown_opening_balances_before_any_flo
 
     for field in ("medicare_cost", "irmaa", "ira_401k", "hsa_total_contributions"):
         assert_money_equal(charged[field], baseline[field], field)
-    # The fee can only reduce wealth, less any tax it saves and any obligation it leaves unfunded.
-    assert_money_equal(reduction("total_assets"), total_fee - reduction("taxes") + reduction("funding_gap"), "total")
+    config = case["sim_config"]
+    distribution_change = sum(_taxable_distributions(config, baseline, returns, 0, 1)) - sum(_taxable_distributions(config, baseline, returns, fee, 1))
+    assert np.all(distribution_change > 0)
+    assert_money_equal(reduction("gross_income"), distribution_change, "gross income")
     if balance_scale == .01:
+        # The fee can only reduce wealth, less any tax it saves and any obligation it leaves unfunded.
+        assert_money_equal(reduction("total_assets"), total_fee - reduction("taxes") + reduction("funding_gap"), "total")
         # Only a conversion that exhausts the husband's account can react to the fee on his grown pre-tax balance.
         opening = case["husband_portfolio"]
         conversion_change = np.zeros(count)
@@ -234,7 +279,13 @@ def test_withdrawal_mode_fee_is_charged_on_grown_opening_balances_before_any_flo
             conversion_change += fee * value * (1 + annual)
         assert_money_equal(reduction("roth_conversions"), conversion_change, "conversion")
     else:
-        for field in ("gross_income", "net_income", "net_profit", "taxes", "magi", "funding_gap", "roth_conversions",
+        # The scheduled withdrawal pays the tax, so tax saved on lower distributions is spent and assets fall by the whole fee.
+        assert_money_equal(reduction("total_assets"), total_fee, "total")
+        assert_money_equal(reduction("magi"), distribution_change, "MAGI")
+        assert np.all(reduction("taxes") > 0) and np.all(reduction("taxes") < distribution_change)
+        assert_money_equal(reduction("net_profit"), -reduction("taxes"), "spending")
+        assert_money_equal(reduction("net_income"), distribution_change - reduction("taxes"), "net income")
+        for field in ("funding_gap", "roth_conversions",
                       "roth_withdrawals", "pre_tax_withdrawals", "hsa_withdrawals", "real_estate"):
             assert_money_equal(charged[field], baseline[field], field)
         for account in ACCOUNT_COMPONENTS:

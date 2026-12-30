@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from src.warpsimlab.sim import run_sim_summary_report as mod
-from tests.architectural_helpers import make_market_period_selection
+from tests.architectural_helpers import make_market_period_selection, make_simulation
 
 
 def test_get_report_option_reads_nested_value():
@@ -100,6 +100,22 @@ def test_friendly_label_maps_known_values_and_preserves_unknowns():
     assert mod._friendly_label("historical_windows") == "Historical Windows"
     assert mod._friendly_label("maintain-current-allocation") == "Maintain Current Allocation"
     assert mod._friendly_label("custom-value") == "custom-value"
+
+
+@pytest.mark.parametrize("mode, label, amount", [
+    ("Off", "Off", {}),
+    ("Percentage", "Initial Percentage", {"Initial Withdrawal Rate": 4.25}),
+    ("Percentage + Inflation", "Initial Percentage + Inflation", {"Initial Withdrawal Rate": 4.25}),
+    ("Fixed Dollar Amount", "Fixed Dollar Amount", {"Fixed Annual Withdrawal": 40_000.0}),
+    ("Fixed Dollar Amount + Inflation", "Fixed Dollar Amount + Inflation", {"Fixed Annual Withdrawal": 40_000.0}),
+])
+def test_executive_summary_names_withdrawal_strategies_as_the_withdrawal_screen_does(mode, label, amount):
+    from src.warpsimlab.gui.gui_utils import WITHDRAWAL_MODE_LABELS
+
+    config = make_simulation(always_use_expense_mode=False, retirement_withdraw_mode=mode, retirement_withdraw_pct=4.25, retirement_withdraw_dollars=40_000.0)
+    assert mod._build_withdrawal_assumptions(config) == {"Withdrawal Method": label, **amount}
+    assert mod._build_simulation_snapshot(config, {"year": [2026, 2027]})["Withdrawal Strategy"] == label
+    assert WITHDRAWAL_MODE_LABELS[mode] == label
 
 
 def test_build_portfolio_milestone_computes_totals():

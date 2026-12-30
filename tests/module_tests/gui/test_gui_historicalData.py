@@ -175,3 +175,15 @@ def test_saved_assumptions_from_other_dataset_lock_editing_until_explicitly_adop
     assert adopted["provenance"]["dataset_version"] == data.market_statistics.get_metadata()["dataset_version"]
     assert frame._market_editing_locked is False
     assert frame._preset_var.get() == "25_year_data"
+
+
+def test_bond_description_states_the_taxable_interest_assumption(tk_root, monkeypatch):
+    from src.warpsimlab.gui import gui_historicalData as mod
+
+    texts = {}
+    monkeypatch.setattr(mod, "Tooltip", lambda widget, text, **kwargs: texts.update({str(widget.cget("text")): text}))
+    mod.HistoricalEditFrame(tk_root, _make_data())
+    for statement in ("10-year US Treasury", "all simulation methods estimate annual bond interest using the compound average bond return",
+                      "less applicable fund expenses", "Historical Windows uses this same interest assumption across all historical years",
+                      "Portfolio growth continues to use each year's historical total return"):
+        assert statement in texts["Bonds"]

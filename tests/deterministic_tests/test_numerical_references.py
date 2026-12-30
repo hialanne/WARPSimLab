@@ -43,6 +43,11 @@ other missing or added field fails, and every previously protected result must s
 The Simulation Summary redesign adds the four arrays in SUMMARY_REPORTING_FIELDS without changing any other result. The
 references are compared with exactly those four arrays named as additions. Their values are verified separately against
 the frozen balances and flows in test_summary_reporting_fields_reconcile_the_frozen_balances.
+
+4.7.0 finally reduces each taxable distribution by its own fund expense and bases bond interest on the average bond return
+of the market period. The same ten cases are re-captured under the same pins (investment_distribution_redesign), with every
+current field. The investment timing outputs stay unchanged. The test named above verifies them against the generation
+before, and the distribution change against them.
 """
 
 import copy
@@ -54,6 +59,7 @@ import numpy as np
 import pytest
 
 from src.warpsimlab.sim import run_sim_core
+from src.warpsimlab.sim.engines import monteCarloEngine
 from src.warpsimlab.utils.rmd import determine_rmd_start_age
 from tests.invariant_helpers import reference_taxable_social_security
 from tests.legacy_financial_data import (
@@ -94,6 +100,8 @@ TAX_FUNDING_CLOSURE_DATA = DATA.parent / "tax_funding_closure"
 INVESTMENT_TIMING_CASES = ("s1_single", "s2_married_nominal", "s2_married_real", "s2_married_raw", "s4_correlated",
     "s4_uncorrelated", "s5_historical_nominal", "s5_historical_real", "s6_baseline", "s6_modified")
 INVESTMENT_TIMING_DATA = DATA.parent / "investment_timing_redesign"
+# The distribution change affects the same cases: the others hold no taxable asset with a return or a fund expense.
+INVESTMENT_DISTRIBUTION_DATA = DATA.parent / "investment_distribution_redesign"
 
 
 LEGACY_MARKET_FIELDS = ("eq_mean", "bd_mean", "cs_mean", "re_mean", "eq_std", "bd_std", "cs_std", "re_std", "inflation_rate",
@@ -201,8 +209,15 @@ def _without_default_person_sex(inputs):
     return stripped
 
 
-# Result arrays added for the redesigned Simulation Summary. Every reference predates them.
+# Result arrays added for the redesigned Simulation Summary. Every reference before investment_distribution_redesign predates them.
 SUMMARY_REPORTING_FIELDS = ("investment_gains", "portfolio_deposits", "portfolio_withdrawals", "taxable_special_income")
+
+
+def _reference_additions(name):
+    """Fields the approved reference of a case predates. The latest generation contains every field."""
+    if name in INVESTMENT_TIMING_CASES:
+        return ()
+    return SUMMARY_REPORTING_FIELDS
 
 
 @pytest.fixture(scope="module")
@@ -401,7 +416,14 @@ def _load_recaptured_reference(directory, name, entry):
         np.testing.assert_array_equal(expected["taxable_rmd_" + owner], expected["rmd_" + owner], strict=True)
     np.testing.assert_array_equal(expected["taxable_social_security"], expected["breakdown_by_class"]["ss"], strict=True)
     np.testing.assert_array_equal(expected["federal_agi"], expected["magi"], strict=True)
+    captured = {}
+    if directory == INVESTMENT_DISTRIBUTION_DATA:
+        for field in ("scheduled_withdrawal", "reinvested_rmd"):
+            captured[field] = expected.pop(field)
     _extend_with_rmd_reinvestment_fields(name, expected)
+    for field, values in captured.items():
+        np.testing.assert_allclose(values, expected[field], rtol=RTOL, atol=ATOL, err_msg=f"{name}.{field}")
+        expected[field] = values
     if name.startswith("s5_"):
         assert not np.any(expected["real_estate"]), f"{name}: Historical Windows exclude real estate"
     return expected
@@ -411,8 +433,8 @@ def _expected_reference(name, entry):
     """Load the outputs currently approved for a case under the universal age-73 RMD rule. CF-01 is the exception: its
     test compares s3_expenses with the outputs that preceded it."""
     if name in INVESTMENT_TIMING_CASES:
-        timing_entry = read_json(INVESTMENT_TIMING_DATA / "manifest.json")["cases"][name]
-        return _load_recaptured_reference(INVESTMENT_TIMING_DATA, name, timing_entry)
+        distribution_entry = read_json(INVESTMENT_DISTRIBUTION_DATA / "manifest.json")["cases"][name]
+        return _load_recaptured_reference(INVESTMENT_DISTRIBUTION_DATA, name, distribution_entry)
     return _reference_before_investment_timing(name, entry)
 
 
@@ -453,9 +475,9 @@ def _recaptured_entry(directory, cases, name, inputs, frozen_inputs, approved_en
     return recaptured_entry
 
 
-def _investment_timing_entry(name, inputs, frozen_inputs, approved_entry):
-    """Validate the investment timing capture, which changes neither the activation contract nor the pinned RMD rule."""
-    entry = _recaptured_entry(INVESTMENT_TIMING_DATA, INVESTMENT_TIMING_CASES, name, inputs, frozen_inputs, approved_entry)
+def _investment_entry(directory, name, inputs, frozen_inputs, approved_entry):
+    """Validate an investment timing or distribution capture, which changes neither the activation contract nor the pinned RMD rule."""
+    entry = _recaptured_entry(directory, INVESTMENT_TIMING_CASES, name, inputs, frozen_inputs, approved_entry)
     assert entry["activation"] == approved_entry["activation"], f"{name}: activation contract changed"
     pinned_age = None
     if name in UNIVERSAL_73_REFERENCE_CASES:
@@ -484,7 +506,8 @@ def test_complete_core_matches_accepted_reference(name, manifest, current_result
     if name in TAX_FUNDING_CLOSURE_CASES:
         entry = _recaptured_entry(TAX_FUNDING_CLOSURE_DATA, TAX_FUNDING_CLOSURE_CASES, name, inputs, frozen_inputs, entry)
     elif name in INVESTMENT_TIMING_CASES:
-        entry = _investment_timing_entry(name, inputs, frozen_inputs, entry)
+        _investment_entry(INVESTMENT_TIMING_DATA, name, inputs, frozen_inputs, entry)
+        entry = _investment_entry(INVESTMENT_DISTRIBUTION_DATA, name, inputs, frozen_inputs, entry)
     checks = activation_checks(name, actual)
     assert all(checks.values()), f"{name}: inactive mechanisms: {[k for k, v in checks.items() if not v]}"
     assert checks == entry["activation"], f"{name}: activation contract changed"
@@ -511,7 +534,7 @@ def test_complete_core_matches_accepted_reference(name, manifest, current_result
 
     assert actual["total_assets"].shape == (entry["path_count"], entry["retained_year_count"])
     compare_core(actual, expected, case=name, start_year=entry["start_year"],
-                 historical_windows=expected["historical_window_start_year"], additions=SUMMARY_REPORTING_FIELDS)
+                 historical_windows=expected["historical_window_start_year"], additions=_reference_additions(name))
 
 
 def test_cf01_funds_only_the_taxes_the_approved_s3_expenses_reference_left_unpaid(manifest, current_results):
@@ -594,7 +617,7 @@ def test_reference_comparison_rejects_any_other_change(change, message, manifest
 
 @pytest.mark.parametrize("name", CASES)
 def test_summary_reporting_fields_reconcile_the_frozen_balances(name, manifest, current_results, approved_rule_results):
-    """Derive all four arrays from approved balances and flows. Investment gains are what the other flows leave unexplained."""
+    """Derive all four arrays from the other approved balances and flows. Investment gains are what the other flows leave unexplained."""
     if name in UNIVERSAL_73_REFERENCE_CASES:
         actual, inputs = approved_rule_results(name)
     else:
@@ -673,27 +696,89 @@ OPENING_BALANCE_FIELDS = ("bond_interest", "cash_interest", "qualified_equity_di
     "federal_ordinary_tax", "federal_qualified_dividend_tax", "state_income_tax", "taxes", "irmaa", "irmaa_lookback_magi")
 
 
+# In the first projected year these follow from the opening balances and returns, and no taxable distribution enters them.
+DISTRIBUTION_INDEPENDENT_FIELDS = ("rmd_husband", "rmd_wife", "taxable_rmd_husband", "taxable_rmd_wife", "fund_expenses", "real_estate",
+    "irmaa", "irmaa_lookback_magi", "pre_tax_assets", "roth_assets", "hsa_assets")
+
+
+def _run_case_recording_market_paths(name, run):
+    """Run a case and return its results with the annual (path, year) returns of stocks, bonds and cash that reached the core."""
+    paths = []
+    overlay = monteCarloEngine.apply_sequence_risk_overlay
+
+    def record(**kwargs):
+        path, metadata = overlay(**kwargs)
+        paths.append([np.array(path[series], dtype=float) for series in ("eq", "bd", "cs")])
+        return path, metadata
+
+    with patch.object(monteCarloEngine, "apply_sequence_risk_overlay", record):
+        core, inputs = run(name)
+    # The core requests the paths first. Later requests belong to secondary runs without taxes or fees.
+    return core, inputs, np.array(paths[:core["total_assets"].shape[0]]).transpose(1, 0, 2)
+
+
 @pytest.mark.parametrize("name", INVESTMENT_TIMING_CASES)
-def test_investment_timing_preserves_everything_the_previous_references_fixed_before_growth(name, manifest, current_results,
-                                                                                            approved_rule_results):
-    """Verify the approved redesign against the outputs it replaced, without regenerating them."""
-    if name in UNIVERSAL_73_REFERENCE_CASES:
-        actual = approved_rule_results(name)[0]
-    else:
-        actual = current_results(name)[0]
+def test_investment_timing_preserves_everything_the_previous_references_fixed_before_growth(name, manifest):
+    """Verify each approved investment change against the outputs it replaced: first the timing, then the distributions."""
     entry = manifest["cases"][name]
+    start_year = entry["start_year"]
+    timing_entry = read_json(INVESTMENT_TIMING_DATA / "manifest.json")["cases"][name]
+    timing = _load_recaptured_reference(INVESTMENT_TIMING_DATA, name, timing_entry)
     previous = _reference_before_investment_timing(name, entry)
+    windows = previous["historical_window_start_year"]
     # The opening state is unchanged, in every field.
-    compare_core(_year_columns_before(actual, 1), _year_columns_before(previous, 1), case=name, start_year=entry["start_year"],
-                 historical_windows=previous["historical_window_start_year"], additions=SUMMARY_REPORTING_FIELDS)
+    compare_core(_year_columns_before(timing, 1), _year_columns_before(previous, 1), case=name, start_year=start_year, historical_windows=windows)
     for field in TIMING_INDEPENDENT_FIELDS:
-        np.testing.assert_allclose(_field(actual, field), _field(previous, field), rtol=RTOL, atol=ATOL, err_msg=f"{name}.{field}")
+        np.testing.assert_allclose(_field(timing, field), _field(previous, field), rtol=RTOL, atol=ATOL, err_msg=f"{name}.{field}")
     # Interest, dividends, required distributions and the taxes on them still follow from the same opening balances.
     for field in OPENING_BALANCE_FIELDS:
-        np.testing.assert_allclose(_field(actual, field)[:, 1], _field(previous, field)[:, 1], rtol=RTOL, atol=ATOL,
+        np.testing.assert_allclose(_field(timing, field)[:, 1], _field(previous, field)[:, 1], rtol=RTOL, atol=ATOL,
                                    err_msg=f"{name}.{field}")
     # Moving household cash after growth changes the first closing balance of every path.
-    assert np.all(np.abs(actual["total_assets"][:, 1] - previous["total_assets"][:, 1]) > 1.0), name
+    assert np.all(np.abs(timing["total_assets"][:, 1] - previous["total_assets"][:, 1]) > 1.0), name
+
+    # The distribution change keeps the opening state and every scheduled result, in the current simulation.
+    run = _run_case_with_approved_financial_data
+    if name in UNIVERSAL_73_REFERENCE_CASES:
+        run = _run_case_with_approved_rmd_start_age
+    actual, inputs, returns = _run_case_recording_market_paths(name, run)
+    compare_core(_year_columns_before(actual, 1), _year_columns_before(timing, 1), case=name, start_year=start_year,
+                 historical_windows=windows, additions=SUMMARY_REPORTING_FIELDS)
+    for field in TIMING_INDEPENDENT_FIELDS:
+        np.testing.assert_allclose(_field(actual, field), _field(timing, field), rtol=RTOL, atol=ATOL, err_msg=f"{name}.{field}")
+    for field in DISTRIBUTION_INDEPENDENT_FIELDS:
+        np.testing.assert_allclose(actual[field][:, 1], timing[field][:, 1], rtol=RTOL, atol=ATOL, err_msg=f"{name}.{field}")
+
+    # Each first-year distribution is its rate less the fee on the grown balance, times the frozen opening balance.
+    config = inputs.get("sim_config", inputs.get("resolved_config"))
+    assert config["use_fund_expenses"] and config["fund_expense"] > 0
+    effective = _effective_market_inputs(config)
+    price_level = 1.0
+    if config["inflation_mode"] == "real":
+        price_level += effective["constant_inflation"]
+        if name.startswith("s5_"):
+            history = read_json(DATA / "historical/inflation.json")
+            rates = {row[0]: row[1] / 100 for row in history["data"]}
+            price_level = 1 + np.array([rates[year] for year in windows])
+    stock, bond, cash = returns[:, :, 1]
+    changes = []
+    for field, balance, former, rate, annual in (
+            ("qualified_equity_distributions", "post_tax_equity", config["post_tax_equity_dividend_yield"], config["post_tax_equity_dividend_yield"], stock),
+            ("bond_interest", "post_tax_bonds", np.maximum(bond, 0), effective["deterministic_returns"][1], bond),
+            ("cash_interest", "post_tax_cash", np.maximum(cash, 0), cash, cash)):
+        opening = timing[balance][:, 0] / price_level
+        net = np.maximum(rate - config["fund_expense"] * (1 + annual), 0)
+        np.testing.assert_allclose(timing[field][:, 1], opening * former, rtol=RTOL, atol=ATOL, err_msg=f"{name}.{field}")
+        np.testing.assert_allclose(actual[field][:, 1], opening * net, rtol=RTOL, atol=ATOL, err_msg=f"{name}.{field}")
+        changes.append(opening * (net - former))
+    change = sum(changes)
+    assert np.all(np.abs(change) > 1.0), name
+    # Household cash is untouched, so the change reaches taxable income, its tax and, through that tax alone, wealth.
+    for field in ("gross_income", "magi", "federal_agi"):
+        np.testing.assert_allclose(actual[field][:, 1] - timing[field][:, 1], change, rtol=0, atol=1e-6, err_msg=f"{name}.{field}")
+    tax = actual["taxes"][:, 1] - timing["taxes"][:, 1]
+    assert np.all(tax * change > 0) and np.all(np.abs(tax) < np.abs(change)), name
+    np.testing.assert_allclose(actual["total_assets"][:, 1] - timing["total_assets"][:, 1], -tax, rtol=0, atol=1e-6, err_msg=name)
 
 
 def test_variants_exercise_different_financial_results(current_results):
@@ -732,7 +817,7 @@ def test_cohort_rule_changes_only_the_spouse_rmd_years_of_pinned_references(name
     # Every result before the first affected year still matches the approved outputs at the reference tolerances.
     compare_core(_year_columns_before(actual, approved_first), _year_columns_before(expected, approved_first),
                  case=name, start_year=start_year, historical_windows=expected["historical_window_start_year"],
-                 additions=SUMMARY_REPORTING_FIELDS)
+                 additions=_reference_additions(name))
     # You remain in the age-73 cohort: the first affected year's required distribution for You is unchanged.
     np.testing.assert_allclose(actual["rmd_husband"][:, approved_first], expected["rmd_husband"][:, approved_first],
                                rtol=RTOL, atol=ATOL)
@@ -989,12 +1074,16 @@ def test_surv01_deposits_only_into_the_survivors_portfolio_and_changes_only_late
     approved_net = approved["net_income_husband"][:, first] + approved["net_income_wife"][:, first]
     np.testing.assert_array_equal(current_net, approved_net, err_msg=f"{name}.net_income", strict=True)
     # The approved policy held the deceased half as cash in the emptied portfolio; the survivor's portfolio holds its
-    # own allocation, so the year-end taxable-account composition differs from the first death year onward.
-    composition_changed = False
+    # own allocation, so the year-end taxable-account composition differs from the first death year onward. The custom
+    # allocation of s6 rebalances both portfolios to one mix, so there the owner cannot affect the composition.
+    composition_change = 0.0
     for key in ("post_tax_equity", "post_tax_bonds", "post_tax_cash"):
-        if np.any(current[key][:, first] != approved[key][:, first]):
-            composition_changed = True
-    assert composition_changed, name
+        composition_change = max(composition_change, np.max(np.abs(current[key][:, first] - approved[key][:, first])))
+    config = current_inputs.get("sim_config", current_inputs.get("resolved_config"))
+    if config["sim_initial_allocation_mode"] == "custom":
+        assert config["rebalance_every_year"] and composition_change < 1e-6, name
+    else:
+        assert composition_change > 1.0, name
 
 
 @pytest.mark.parametrize("name", CASES)

@@ -305,12 +305,13 @@ def test_fund_expense_follows_growth_and_precedes_spending_in_every_account(run_
     assert result["fund_expenses"][0] == _money(fees)
     assert result["real_estate"][0] == _money(estate)
     assert result["total_assets"][0] == _money(np.add(balances, estate))
-    # The reportable distribution is measured on the opening balance, before the fee.
+    # The first-year distribution of the opening 1,000,000 is reported less its own fee, and never below zero. At 5% growth the
+    # fee is 10,500, so the 15,000 dividend becomes 4,500 and 50,000 of interest becomes 39,500.
     if account == "taxable":
-        reported = max(percent, 0) / 100 * 1_000_000
+        distributed = percent / 100 * 1_000_000
         if asset == "equity":
-            reported = 15_000
-        assert result[DISTRIBUTION_FIELDS[asset]][0, 1] == _money(reported)
+            distributed = 15_000
+        assert result[DISTRIBUTION_FIELDS[asset]][0, 1] == _money(max(distributed - fees[1], 0))
 
 
 def test_couple_fees_cover_both_portfolios_once(run_financial_case):

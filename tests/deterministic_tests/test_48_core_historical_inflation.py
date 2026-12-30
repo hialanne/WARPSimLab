@@ -69,8 +69,9 @@ def install_historical_data(
     def fake_prepare_market_path_sampling(sim_config, run_context=None):
         data_length = len(inflation_rates)
 
-        # Production also prepares the configured constant inflation in every mode.
+        # Production also prepares the configured constant inflation and average bond return in every mode.
         run_context.constant_inflation_rate = sim_config.market_period_selection["statistics"]["inflation"]["geometric_mean"] / 100.0
+        run_context.deterministic_bd_return = sim_config.market_period_selection["statistics"]["bonds"]["geometric_mean"] / 100.0
 
         run_context.hist_num_windows = len(window_start_indices)
         run_context.hist_window_start_indices = window_start_indices.copy()

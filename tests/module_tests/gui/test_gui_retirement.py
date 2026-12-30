@@ -362,7 +362,8 @@ def test_include_rmd_checkbox_default_and_writeback(rmd_mod, tk_root):
 def test_mode_change_updates_controls_retirement_withdraw_mode(mod_no_tooltip, tk_root):
     mod = mod_no_tooltip
 
-    control_vars = {"_controls_dict": {}}
+    # The amounts apply only to automatic withdrawals, so the entries need that mode as well as a strategy.
+    control_vars = {"_controls_dict": {"use_mode": "retirement"}}
     frame = mod.WithdrawalsEditFrame(tk_root, control_vars=control_vars)
     frame.pack()
 
@@ -372,8 +373,7 @@ def test_mode_change_updates_controls_retirement_withdraw_mode(mod_no_tooltip, t
     assert _state(frame.pct_entry) == "disabled"
     assert _state(frame.dollars_entry) == "disabled"
 
-    # Set to "Initial Percentage" should enable entries (still depends on use_mode; but on_mode_change
-    # directly toggles entries based on Off vs not Off)
+    # Set to "Initial Percentage" should enable entries
     frame.ret_mode_var.set("Initial Percentage")
     assert frame.controls["retirement_withdraw_mode"] == "Percentage"
     assert _state(frame.pct_entry) == "normal"
@@ -419,6 +419,40 @@ def test_choosing_a_displayed_strategy_stores_its_internal_identifier(mod_no_too
         assert (_state(frame.pct_entry), _state(frame.dollars_entry)) == (state, state)
         reopened = mod_no_tooltip.WithdrawalsEditFrame(tk_root, control_vars={"_controls_dict": frame.controls})
         assert reopened.ret_mode_var.get() == label
+
+
+def _amount_states(frame):
+    """States of the percentage and dollar rows, labels included."""
+    states = set()
+    for row in (frame.pct_frame, frame.dollars_frame):
+        for widget in row.winfo_children():
+            states.add(_state(widget))
+    return states
+
+
+@pytest.mark.parametrize("mode", [mode for mode, _ in WITHDRAWAL_STRATEGIES])
+def test_amount_rows_are_enabled_only_for_an_automatic_strategy_other_than_off(mod_no_tooltip, tk_root, mode):
+    """The rule holds when a saved plan opens and after each switch between expenses and automatic withdrawals."""
+    frame = _withdrawal_frame(mod_no_tooltip, tk_root, mode)
+    expected = {"normal"}
+    if mode == "Off":
+        expected = {"disabled"}
+    for _ in range(2):
+        assert _amount_states(frame) == expected
+        # Off must stay selectable away from, so the strategy menu follows only the withdrawal mode.
+        assert _state(frame.ret_mode_menu) == "normal"
+        frame.use_expenses_cb.invoke()
+        assert (frame.controls["use_mode"], _amount_states(frame), _state(frame.ret_mode_menu)) == ("expenses", {"disabled"}, "disabled")
+        frame.use_retirement_cb.invoke()
+        assert frame.controls["use_mode"] == "retirement"
+    assert (frame.controls["retirement_withdraw_pct"], frame.controls["retirement_withdraw_dollars"]) == (4.25, 40000.0)
+
+
+def test_strategy_change_while_using_expenses_leaves_the_amounts_disabled(mod_no_tooltip, tk_root):
+    frame = mod_no_tooltip.WithdrawalsEditFrame(tk_root, control_vars={"_controls_dict": {"use_mode": "expenses"}})
+    for _, label in WITHDRAWAL_STRATEGIES:
+        frame.ret_mode_var.set(label)
+        assert _amount_states(frame) == {"disabled"}, label
 
 
 def test_consecutive_strategy_changes_keep_the_entries_usable(mod_no_tooltip, tk_root):

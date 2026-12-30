@@ -145,6 +145,9 @@ def make_config(
     sim_type="portfolio_sim",
     second_person_enabled=False,
     post_tax_equity_dividend_yield=0.0,
+    deterministic_bd_return=0.0,
+    use_fund_expenses=False,
+    fund_expense=0.0,
 ):
     config = types.SimpleNamespace(
         include_realestate=include_realestate,
@@ -156,8 +159,10 @@ def make_config(
         sim_type=sim_type,
         second_person_enabled=second_person_enabled,
         post_tax_equity_dividend_yield=post_tax_equity_dividend_yield,
+        use_fund_expenses=use_fund_expenses,
+        fund_expense=fund_expense,
     )
-    run_context = RunContext(post_tax_equity_dividend_yield_normalized=post_tax_equity_dividend_yield)
+    run_context = RunContext(post_tax_equity_dividend_yield_normalized=post_tax_equity_dividend_yield, deterministic_bd_return=deterministic_bd_return)
     return config, run_context
 
 @pytest.fixture(autouse=True)
@@ -322,20 +327,20 @@ def test_survivor_merge_uses_deceased_current_allocation_when_original_category_
     assert deceased.total_value == 0
 
 
-def test_estimate_household_post_tax_income_components_single_uses_realized_returns_and_dividend_yield():
-    # Taxable interest is the positive realized bond/cash return; the former interest-yield inputs were removed.
+def test_estimate_household_post_tax_income_components_single_uses_average_bond_return_and_dividend_yield():
+    # Bond interest is the prepared average return, not this year's 5%. Cash interest is the realized cash return.
     ps = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=1000, bd_post=2000, cs_post=500)
     empty = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=0, bd_post=0, cs_post=0)
-    cfg, run_context = make_config(post_tax_equity_dividend_yield=0.03)
+    cfg, run_context = make_config(post_tax_equity_dividend_yield=0.03, deterministic_bd_return=0.04)
 
     bond_interest, cash_interest, qualified, total, h_total, w_total = pe.estimate_household_post_tax_income_components(
         ps, empty, cfg, equity_return=0.07, bond_return=0.05, cash_return=0.02, run_context=run_context)
 
-    assert bond_interest == pytest.approx(100.0)
+    assert bond_interest == pytest.approx(80.0)
     assert cash_interest == pytest.approx(10.0)
     assert qualified == pytest.approx(30.0)
-    assert total == pytest.approx(140.0)
-    assert h_total == pytest.approx(140.0)
+    assert total == pytest.approx(120.0)
+    assert h_total == pytest.approx(120.0)
     assert w_total == pytest.approx(0.0)
 
 
@@ -357,7 +362,7 @@ def test_estimate_household_post_tax_income_components_two_people():
         bd_post=500,
         cs_post=500,
     )
-    cfg, run_context = make_config(second_person_enabled=True, post_tax_equity_dividend_yield=0.03)
+    cfg, run_context = make_config(second_person_enabled=True, post_tax_equity_dividend_yield=0.03, deterministic_bd_return=0.04)
 
     bond_interest, cash_interest, qualified_equity_distributions, total, h_total, w_total = (
         pe.estimate_household_post_tax_income_components(h, w, cfg, equity_return=0.0, bond_return=0.04, cash_return=0.02, run_context=run_context)
@@ -369,6 +374,36 @@ def test_estimate_household_post_tax_income_components_two_people():
     assert total == pytest.approx(135.0)
     assert h_total == pytest.approx(90.0)
     assert w_total == pytest.approx(45.0)
+
+
+@pytest.mark.parametrize("returns, average_bond, expected", [
+    # A 1% fee on the grown balance takes 1.10%, 1.05% and 1.02% of the opening balances.
+    ((0.10, 0.05, 0.02), 0.04, (0.03 - 0.011, 0.04 - 0.0105, 0.02 - 0.0102)),
+    # A bond loss lowers the fee, not the assumed 4% yield.
+    ((0.10, -0.20, 0.02), 0.04, (0.03 - 0.011, 0.04 - 0.008, 0.02 - 0.0102)),
+    # Fees above the bond and cash yields leave zero there and do not reduce the dividend.
+    ((0.10, 0.05, 0.005), 0.01, (0.03 - 0.011, 0.0, 0.0)),
+    # A 98% loss leaves 2% to distribute and a fee of 0.02%.
+    ((-0.98, 0.0, 0.0), -0.01, (0.02 - 0.0002, 0.0, 0.0)),
+])
+def test_taxable_distributions_pay_their_own_fund_expense_and_never_fall_below_zero(returns, average_bond, expected):
+    h = DummyPortfolioState(eq_pre=9e6, bd_pre=9e6, cs_pre=9e6, eq_post=100_000, bd_post=200_000, cs_post=300_000)
+    w = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=50_000, bd_post=20_000, cs_post=10_000)
+    cfg, run_context = make_config(second_person_enabled=True, post_tax_equity_dividend_yield=0.03, deterministic_bd_return=average_bond,
+                                   use_fund_expenses=True, fund_expense=0.01)
+    bond, cash, qualified, total, h_total, w_total = pe.estimate_household_post_tax_income_components(h, w, cfg, *returns, run_context=run_context)
+    stock_rate, bond_rate, cash_rate = expected
+    assert (qualified, bond, cash) == pytest.approx((150_000 * stock_rate, 220_000 * bond_rate, 310_000 * cash_rate), abs=1e-9)
+    assert h_total == pytest.approx(100_000 * stock_rate + 200_000 * bond_rate + 300_000 * cash_rate, abs=1e-9)
+    assert w_total == pytest.approx(50_000 * stock_rate + 20_000 * bond_rate + 10_000 * cash_rate, abs=1e-9)
+    assert total == pytest.approx(h_total + w_total, abs=1e-9)
+
+
+def test_disabled_fund_expense_does_not_reduce_taxable_distributions():
+    port = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=1000, bd_post=1000, cs_post=1000)
+    cfg, run_context = make_config(post_tax_equity_dividend_yield=0.03, deterministic_bd_return=0.04, use_fund_expenses=False, fund_expense=0.01)
+    result = pe.estimate_household_post_tax_income_components(port, port, cfg, 0.07, 0.04, 0.02, run_context=run_context)
+    assert result[:4] == pytest.approx((40.0, 20.0, 30.0, 90.0))
 
 
 FINANCIAL_BUCKETS = [f"{asset}_{account}" for account in ("pre", "post", "roth") for asset in ("eq", "bd", "cs")] + ["hsa_eq", "hsa_bd", "hsa_cs"]

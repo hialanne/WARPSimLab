@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from tests.architectural_helpers import make_person as build_person, make_portfolio, make_simulation
+from tests.architectural_helpers import make_market_period_selection, make_person as build_person, make_portfolio, make_simulation
 
 from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.sim.engines import monteCarloEngine
@@ -182,6 +182,8 @@ def run_simulation(
         use_fund_expenses=use_fund_expenses,
         fund_expense=fund_expense,
     )
+    # Taxable bond interest comes from the configured average return, which must agree with the installed path.
+    config.market_period_selection = make_market_period_selection(bonds=100.0 * bond_return)
 
     return simulate_yearly_portfolios(
         husband_portfolio,

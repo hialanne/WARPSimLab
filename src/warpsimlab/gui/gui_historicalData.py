@@ -148,9 +148,15 @@ class HistoricalEditFrame(ScalableFrameMixin, ttk.Frame):
                     series_label,
                     "Bonds are represented by a 10-year US Treasury proxy. Total returns include "
                     "interest income and changes in market value. Other types of bonds may "
-                    "perform differently.",
+                    "perform differently.\n\n"
+                    "For tax calculations, all simulation methods estimate annual bond interest "
+                    "using the compound average bond return for the selected market period, "
+                    "less applicable fund expenses.\n\n"
+                    "Historical Windows uses this same interest assumption across all historical "
+                    "years. Portfolio growth continues to use each year's historical total return.",
                     font=self._tooltip_font
                 )
+
             elif series == "cash":
                 Tooltip(
                     series_label,

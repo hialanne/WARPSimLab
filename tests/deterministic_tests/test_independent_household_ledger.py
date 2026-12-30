@@ -78,6 +78,8 @@ def _household(seed):
         person["pension_cola"] = adjustments.choice([0, .5, 1])
         if adjustments.random() < .5:
             person["pension_age"] = person["age"] + adjustments.randint(1, 7)
+    # The average bond return that sets taxable interest is unrelated to the annual returns above.
+    case["bond_yield"] = random.Random(f"bond yield {seed}").uniform(-.01, .10)
     # A quarter of the households schedule nothing and a quarter one tenth, so that distributions often exceed the schedule.
     if seed % 4 == 0:
         case.update(withdrawal=0.0, withdrawal_percent=None)
@@ -143,7 +145,7 @@ def _production_inputs(case, monkeypatch):
     monkeypatch.setattr(taxFundingEngine, "TAX_FUNDING_TOLERANCE", 1e-7)
     return _inputs(
         portfolios, people, case["expenses"], start_year=case["start_year"], years_to_simulate=case["years"],
-        market_period_selection=make_market_period_selection(inflation=100 * case["inflation"]), fund_expense=case["fee"],
+        market_period_selection=make_market_period_selection(bonds=100 * case["bond_yield"], inflation=100 * case["inflation"]), fund_expense=case["fee"],
         use_fund_expenses=case["fee"] > 0, include_rmd=case["rmd"], calculate_income_taxes=case["taxes"],
         calculate_payroll_taxes=case["taxes"], irmaa_enabled=case["irmaa"], include_realestate=True,
         historical_magi=dict(two_years_prior=case["prior_magi"][0], one_year_prior=case["prior_magi"][1]),

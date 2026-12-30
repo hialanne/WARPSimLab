@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from tests.architectural_helpers import make_person, make_portfolio, make_simulation
+from tests.architectural_helpers import make_market_period_selection, make_person, make_portfolio, make_simulation
 
 from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.sim.engines import monteCarloEngine
@@ -22,15 +22,18 @@ NEGATIVE_CASH_RETURN = -0.03
 def make_config(
     *,
     dividend_yield=0.0,
+    bond_return=0.0,
 ):
     """
     Create a one-year deterministic core configuration.
 
-    Unrelated behavior is disabled so each test isolates asset accounting.
+    Unrelated behavior is disabled so each test isolates asset accounting. Taxable bond interest comes from the configured
+    average bond return, so it must agree with the annual return each test installs.
     """
     return make_simulation(
         results_mode="baseline",
         post_tax_equity_dividend_yield=dividend_yield,
+        market_period_selection=make_market_period_selection(bonds=100.0 * bond_return),
         sim_initial_allocation_mode="dont-rebalance",
         retirement_withdraw_dollars=0.0,
     )
@@ -90,9 +93,7 @@ def run_one_year(
     wife_portfolio = make_portfolio()
     expenses = DynamicExpenses()
 
-    sim_config = make_config(
-        dividend_yield=dividend_yield,
-    )
+    sim_config = make_config(dividend_yield=dividend_yield, bond_return=bond_return)
 
     return simulate_yearly_portfolios(
         husband_portfolio,

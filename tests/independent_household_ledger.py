@@ -176,8 +176,11 @@ def simulate(case):
 
         returns = dict(zip(ASSETS, case["returns"][year - 1]))
         held = {asset: sum(owner["post"][asset] for owner in accounts) for asset in ASSETS}
-        dividends = held["stock"] * min(case["dividend_yield"], 1 + returns["stock"])
-        interest = held["bond"] * max(0.0, returns["bond"]) + held["cash"] * max(0.0, returns["cash"])
+        # Bonds pay the assumed yield whatever they return this year. Each asset's fee reduces only its own distribution.
+        rates = dict(stock=min(case["dividend_yield"], 1 + returns["stock"]), bond=case["bond_yield"], cash=returns["cash"])
+        distributed = {asset: held[asset] * max(0.0, rates[asset] - case["fee"] * (1 + returns[asset])) for asset in ASSETS}
+        dividends = distributed["stock"]
+        interest = distributed["bond"] + distributed["cash"]
         gains = 0.0
         for owner in accounts:
             for bucket in BUCKETS:

@@ -9,7 +9,7 @@ approved simplification that early withdrawals owe no additional tax (formerly F
 import numpy as np
 import pytest
 
-from tests.architectural_helpers import assert_tree_equal, install_market_path_generator
+from tests.architectural_helpers import assert_tree_equal, install_market_path_generator, make_market_period_selection
 
 
 PURCHASE = 1_000_000
@@ -97,7 +97,7 @@ def test_stock_sold_to_pay_tax_recognizes_its_own_gain(run_purchase):
 def test_high_investment_income_owes_net_investment_income_tax(run_market, couple, bonds, ordinary_tax, investment_tax):
     """FA-02: 26 U.S.C. 1411 adds 3.8% of investment income above fixed $200,000 and $250,000 thresholds."""
     people = dict(husband=dict(age=60), wife=dict(age=60), second_person_enabled=couple)
-    core = run_market([(0, 0.05, 0)], h_assets=dict(bond_post=bonds), **people)
+    core = run_market([(0, 0.05, 0)], h_assets=dict(bond_post=bonds), market_period_selection=make_market_period_selection(bonds=5.0), **people)
     assert core["federal_agi"][0, 1] == pytest.approx(0.05 * bonds)
     assert core["taxes"][0, 1] == pytest.approx(ordinary_tax + investment_tax)
 

@@ -61,8 +61,8 @@ def simulate_withdrawal_year(
     #
     #  1. Calculate RMD requirements from opening pre-tax balances.
     #  2. Preserve the opening portfolio value for percentage withdrawals.
-    #  3. Calculate taxable investment income from opening balances.
-    #  4. Apply total investment returns and fund expenses to all accounts.
+    #  3. Calculate taxable investment income from opening balances, net of fund expenses.
+    #  4. Apply total investment returns, then deduct fund expenses from financial assets.
     #  5. Determine funded QCDs and taxable RMDs.
     #  6. Calculate household income and reportable investment income.
     #  7. Prepare Roth contributions and execute permitted conversions.
