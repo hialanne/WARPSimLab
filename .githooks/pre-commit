@@ -18,9 +18,9 @@ new_nonpython=$(
         -e '^tests/reference_data/numerical/tax_funding_closure/manifest\.json$' \
         -e '^tests/reference_data/numerical/tax_funding_closure/inputs/s3_expenses\.json$' \
         -e '^tests/reference_data/numerical/tax_funding_closure/outputs/s3_expenses\.npz$' \
-        -e '^tests/reference_data/numerical/investment_timing_redesign/(README\.md|manifest\.json)$' \
-        -e '^tests/reference_data/numerical/investment_timing_redesign/inputs/(s1_single|s2_married_(nominal|raw|real)|s4_(correlated|uncorrelated)|s5_historical_(nominal|real)|s6_(baseline|modified))\.json$' \
-        -e '^tests/reference_data/numerical/investment_timing_redesign/outputs/(s1_single|s2_married_(nominal|raw|real)|s4_(correlated|uncorrelated)|s5_historical_(nominal|real)|s6_(baseline|modified))\.npz$' \
+        -e '^tests/reference_data/numerical/investment_(timing|distribution)_redesign/(README\.md|manifest\.json)$' \
+        -e '^tests/reference_data/numerical/investment_(timing|distribution)_redesign/inputs/(s1_single|s2_married_(nominal|raw|real)|s4_(correlated|uncorrelated)|s5_historical_(nominal|real)|s6_(baseline|modified))\.json$' \
+        -e '^tests/reference_data/numerical/investment_(timing|distribution)_redesign/outputs/(s1_single|s2_married_(nominal|raw|real)|s4_(correlated|uncorrelated)|s5_historical_(nominal|real)|s6_(baseline|modified))\.npz$' \
         -e '^tests/reference_data/state_tax_r6/(Focused|Household|Wage)_References_R6\.csv$' \
         -e '^tests/reference_data/state_tax_r6/SHA256SUMS\.txt$' \
         -e '^tests/reference_data/state_tax_r6/us_state_tax_R6_review\.json$' \
