@@ -9,9 +9,11 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.gui.scenario.gui_scenarioState import ScenarioSessionState, ScenarioStateManager, compute_portfolio_percentages
 from src.warpsimlab.sim.simulation import run_pipeline, run_simulation
-from tests.architectural_helpers import assert_tree_equal, public_input_tree, user_config_tree
+from tests.architectural_helpers import (
+    assert_tree_equal, make_market_period_selection, make_person, make_portfolio, make_simulation, public_input_tree, user_config_tree)
 from tests.feature_tests.workflow_helpers import inputs_from_gui, make_gui
 from tests.plot_layout_helpers import text_layout_problems
 
@@ -97,7 +99,7 @@ def test_year_by_year_export_reconciles_live_finances_and_survivor_events(report
     assert len(rows) == len(summary["year"])
     columns = {"Total Assets": "total_assets", "Social Security": "social_security",
         "Special Income": "special_income", "Medicare Cost": "medicare_cost",
-        "IRMAA": "irmaa", "Qualified HSA Withdrawal": "hsa_qualified_withdrawals",
+        "IRMAA": "irmaa", "HSA Payments": "hsa_qualified_withdrawals",
         "Taxes": "taxes", "Household Expenses": "expenses", "HSA Assets": "hsa_assets"}
     for label, key in columns.items():
         np.testing.assert_allclose([float(row[label]) for row in rows], summary[key], rtol=1e-12, atol=1e-8)
@@ -105,6 +107,34 @@ def test_year_by_year_export_reconciles_live_finances_and_survivor_events(report
     assert any(row["Filing Status"] == "Single" for row in rows)
     for key in ("social_security", "special_income", "medicare_cost", "irmaa", "hsa_qualified_withdrawals"):
         assert np.any(summary[key] > 0), key
+
+
+@pytest.mark.parametrize("inflation_mode, distributions", [("nominal", [0, 40_000, 42_000]), ("real", [0, 40_000 / 1.03, 42_000 / 1.03 ** 2])])
+def test_detailed_year_by_year_html_and_csv_show_qualified_equity_distributions(report_home, inflation_mode, distributions):
+    """Taxable stock of 2,000,000 grows 5% a year and distributes 2% of each opening balance. Tax-deferred stock distributes nothing."""
+    config = make_simulation(
+        sim_type="year_by_year_report", years_to_simulate=2, inflation_mode=inflation_mode, post_tax_equity_dividend_yield=.02,
+        market_period_selection=make_market_period_selection(equities=5, bonds=4, inflation=3),
+        report_options=dict(table_detail="Detailed", generate_html=True, generate_csv=True))
+    portfolio = make_portfolio(equity_post=2_000_000, equity_pre=700_000, bond_post=500_000)
+    result = run_simulation(portfolio, make_portfolio(), make_person(), make_person(), DynamicExpenses(), config)
+    assert result.success, result.errors
+
+    csv_path, = Path(result.output_folder).glob("*.csv")
+    with csv_path.open(encoding="utf-8", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [row["Year"] for row in rows] == ["2026.0", "2027.0", "2028.0"]
+    assert [float(row["Qualified Equity Distribution"]) for row in rows] == pytest.approx(distributions, rel=1e-12)
+
+    html = Path(result.report_path).read_text(encoding="utf-8")
+    tables = [table for table in re.findall(r"<table.*?</table>", html, re.S) if "Qualified<br>Equity<br>Distribution" in table]
+    table, = tables
+    headings = re.findall(r"<th[^>]*>(.*?)</th>", table, re.S)
+    column = headings.index("Qualified<br>Equity<br>Distribution")
+    assert headings[column - 2:column] == ["Bond<br>Interest", "Cash<br>Interest"]
+    body = [re.findall(r"<td[^>]*>(.*?)</td>", row, re.S) for row in re.findall(r"<tr[^>]*>(.*?)</tr>", table, re.S)]
+    shown = {cells[0]: cells[column] for cells in body if cells}
+    assert shown == {str(2026 + year): f"${amount:,.0f}" for year, amount in enumerate(distributions)}
 
 
 def test_invalid_gui_input_then_correction_generates_report(report_home, monkeypatch):
@@ -156,7 +186,7 @@ def household_flows(core, sim_type):
 
 @pytest.mark.parametrize("sim_type,total_label,labels", [
     ("income_sim", "Gross Household Income", ["Gross Wages", "Pension", "Annuity", "Social Security", "Special Income"]),
-    ("cashflow_sim", "Cash Flow", ["Income After Payroll Contributions", "RMDs", "HSA Payments", "Cash from Portfolio"])])
+    ("cashflow_sim", "Cash Flow", ["Income After Payroll Contributions", "RMDs", "HSA Payments", "Cash from Assets"])])
 @pytest.mark.parametrize("results_mode", ["fill", "sub_categories"])
 @pytest.mark.parametrize("expense_mode", [False, True])
 def test_income_workflow_draws_real_results(report_home, monkeypatch, sim_type, total_label, labels, results_mode, expense_mode):
@@ -405,8 +435,8 @@ def test_reports_generate_every_expected_plot_without_warnings(report_home, monk
     ("operating_balance_sim", "fill", "Cumulative Operating Balance", None),
     ("income_sim", "fill", "Household Income", {"ss": "SS", "pension": "Pension", "annuity": "Annuity"}),
     ("income_sim", "sub_categories", "Household Income", {"ss": "SS", "pension": "Pension", "annuity": "Annuity"}),
-    ("cashflow_sim", "fill", "Cash Flow", {"rmd": "RMD", "withdrawal": "Cash from Portfolio"}),
-    ("cashflow_sim", "sub_categories", "Cash Flow", {"rmd": "RMD", "withdrawal": "Cash from Portfolio"}),
+    ("cashflow_sim", "fill", "Cash Flow", {"rmd": "RMD", "withdrawal": "Cash from Assets"}),
+    ("cashflow_sim", "sub_categories", "Cash Flow", {"rmd": "RMD", "withdrawal": "Cash from Assets"}),
 ])
 def test_interactive_workflows_draw_annotated_plots_on_their_own_figure(report_home, monkeypatch, sim_type, results_mode, title,
                                                                       annotated_sources):

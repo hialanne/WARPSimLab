@@ -6,6 +6,7 @@ from tkinter import ttk
 
 from src.warpsimlab.gui.gui_display import set_window_maximized, set_window_normal, window_is_maximized
 from src.warpsimlab.gui.gui_scaling import ScalableClientMixin
+from src.warpsimlab.utils.utilities import select_summary_years
 from src.warpsimlab.gui.gui_settings import (
     SUMMARY_DIALOG_AUTOMATIC,
     SUMMARY_DIALOG_MAXIMIZED,
@@ -245,61 +246,20 @@ class SummaryDialog(ScalableClientMixin, tk.Toplevel):
 
 
     def _set_display_years(self):
-        self.last_operating_index = len(self.results["year"]) - 1
-        if self.results["terminal_year"] >= 0 and self.last_operating_index > 0:
-            self.last_operating_index -= 1
-
-        # Retirement begins when all surviving household members have retired.
-        retirement = self.last_operating_index + 1
-        for year in range(1, self.last_operating_index + 1):
-            if self.results["husband_alive"][year] and self.husband.age + year < self.husband.retire_age:
-                continue
-            if self.sim_config.second_person_enabled and self.results["wife_alive"][year]:
-                if self.wife.age + year < self.wife.retire_age:
-                    continue
-            retirement = year
-            break
-
-        self.retirement_index = retirement
-        self.compare_retirement = True
-
-        # The year before retirement duplicates the first operating year.
-        if retirement <= 2:
-            self.compare_retirement = False
-
-        # The year after retirement duplicates the last operating year.
-        if retirement >= self.last_operating_index - 1:
-            self.compare_retirement = False
+        self.last_operating_index, self.retirement_index, self.compare_retirement, self.year_headings = (
+            select_summary_years(self.results, self.husband, self.wife, self.sim_config)
+        )
 
 
     def _get_display_indices(self):
-        last = self.last_operating_index
-        if self.compare_retirement:
-            retirement = self.retirement_index
-            return [1, retirement - 1, retirement + 1, last]
-
-        if last <= 4:
-            return list(range(1, last + 1))
-
-        return [1, round(last / 3), round(2 * last / 3), last]
+        return list(self.year_headings)
 
 
     def _add_year_headers(self, tab, column_indices, header_font):
         column_headers = [""]
-        for column, index in enumerate(column_indices, start=1):
-            if column == 1:
-                label = "Start\nSimulation"
-            elif column == len(column_indices):
-                label = "End\nSimulation"
-                if self.results["terminal_year"] >= 0:
-                    label = "Last\nOperating Year"
-            elif not self.compare_retirement:
-                label = f"Simulation\nYear {index}"
-            elif column == 2:
-                label = "Year Before\nRetirement"
-            else:
-                label = "Year After\nRetirement"
 
+        for index in column_indices:
+            label = self.year_headings[index]
             year = int(self.results["year"][index])
             column_headers.append(f"{label}\n({year})")
 
@@ -311,3 +271,5 @@ class SummaryDialog(ScalableClientMixin, tk.Toplevel):
                 row=0, column=col, padx=20, pady=5, sticky="nsew"
             )
             tab.columnconfigure(col, weight=0)
+
+

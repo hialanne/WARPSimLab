@@ -12,6 +12,11 @@ def build_cash_flow_tab(dialog, notebook):
     body_font = dialog._report_body_font
     bold_font = dialog._report_body_bold_font
     r = dialog.results
+    
+    cash_source_label = "Cash from Portfolio"
+    if dialog.sim_config.include_realestate:
+        cash_source_label = "Cash from Assets"
+
     column_indices = dialog._get_display_indices()
     dialog._add_year_headers(cash_flow_tab, column_indices, dialog._report_header_font)
     row = 1
@@ -61,10 +66,10 @@ def build_cash_flow_tab(dialog, notebook):
         returned_to_savings[idx] = surplus
 
     if dialog.sim_config.always_use_expense_mode:
-        add_row("Total Income", total_income, bold=True)
+        add_row("Gross Household Income", total_income, bold=True)
         add_row("Employee 401(k) / IRA Contributions", r["employee_401k_contributions"])
         add_row("Employee HSA Contributions", r["hsa_employee_contributions"])
-        add_row("Cash RMDs", r["rmd"])
+        add_row("RMDs", r["rmd"])
         add_row("Taxes", r["taxes"])
         add_separator()
 
@@ -77,8 +82,8 @@ def build_cash_flow_tab(dialog, notebook):
         add_separator()
 
         add_row("Net Cash Flow", r["net_cash_flow"], bold=True)
-        add_row("Qualified HSA Withdrawals", r["hsa_qualified_withdrawals"])
-        add_row("Additional Asset Funding", r["cash_flow_shortfall"])
+        add_row("HSA Payments", r["hsa_qualified_withdrawals"])
+        add_row(cash_source_label, r["cash_flow_shortfall"])
         add_row("Returned to Savings", returned_to_savings)
 
         note_text = (
@@ -88,13 +93,12 @@ def build_cash_flow_tab(dialog, notebook):
     else:
         scheduled = {}
         charity = {}
-        other_withdrawals = {}
-        tax_funding = {}
+        withdrawal_cash = {}
         roth_contributions = {}
         medicare = {}
         expenses = {}
         expense_cash_flow = {}
-        expense_funding = {}
+        hsa_payments = {}
         spending = {}
 
         has_expense_years = False
@@ -108,20 +112,19 @@ def build_cash_flow_tab(dialog, notebook):
             if use_expenses:
                 has_expense_years = True
                 scheduled[idx] = None
-                other_withdrawals[idx] = None
-                tax_funding[idx] = None
+                withdrawal_cash[idx] = r["cash_flow_shortfall"][idx]
                 expenses[idx] = r["expenses"][idx]
                 expense_cash_flow[idx] = r["net_cash_flow"][idx]
-                expense_funding[idx] = r["cash_flow_shortfall"][idx] + r["hsa_qualified_withdrawals"][idx]
+                hsa_payments[idx] = r["hsa_qualified_withdrawals"][idx]
                 spending[idx] = None
             else:
                 scheduled[idx] = r["scheduled_withdrawal"][idx]
-                # The core excludes cash redirected to Roth contributions from withdrawal cash.
-                other_withdrawals[idx] = r["withdrawal"][idx] + roth_contributions[idx]
-                tax_funding[idx] = r["tax_funding_withdrawal"][idx]
+                # Include tax funding and restore Roth contributions shown separately below.
+                withdrawal_cash[idx] = r["withdrawal"][idx] + r["tax_funding_withdrawal"][idx]
+                withdrawal_cash[idx] += roth_contributions[idx]
                 expenses[idx] = None
                 expense_cash_flow[idx] = None
-                expense_funding[idx] = None
+                hsa_payments[idx] = None
                 returned_to_savings[idx] = r["reinvested_rmd"][idx]
                 spending[idx] = r["net_cash_flow"][idx]
                 if spending[idx] < 0.0:
@@ -131,10 +134,9 @@ def build_cash_flow_tab(dialog, notebook):
         add_row("Qualified Charitable Distributions", charity)
         add_separator()
 
-        add_row("Total Income", total_income, bold=True)
-        add_row("Cash RMDs", r["rmd"])
-        add_row("Other Withdrawals and Asset Sales", other_withdrawals)
-        add_row("Extra Withdrawals for Taxes", tax_funding)
+        add_row("Gross Household Income", total_income, bold=True)
+        add_row("RMDs", r["rmd"])
+        add_row(cash_source_label, withdrawal_cash)
         add_row("Employee 401(k) / IRA and HSA", employee_contributions)
         add_row("Roth Contributions", roth_contributions)
         add_row("Taxes", r["taxes"])
@@ -144,7 +146,7 @@ def build_cash_flow_tab(dialog, notebook):
         if has_expense_years:
             add_row("Household Expenses", expenses)
             add_row("Net Cash Flow Before Retirement", expense_cash_flow, bold=True)
-            add_row("Asset Funding Including HSA", expense_funding)
+            add_row("HSA Payments", hsa_payments)
             add_row("Returned to Savings", returned_to_savings)
         else:
             add_row("Reinvested RMDs", returned_to_savings)

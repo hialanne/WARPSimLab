@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import numpy as np
 import pytest
 
 from src.warpsimlab.sim import run_sim_summary_report as mod
@@ -61,11 +62,30 @@ def test_array_value_reads_existing_values_and_defaults_safely():
     assert mod._array_value(results, "missing", 0, default=6.0) == pytest.approx(6.0)
 
 
-def test_clamp_index_bounds_values():
-    assert mod._clamp_index(-5, 10) == 0
-    assert mod._clamp_index(3, 10) == 3
-    assert mod._clamp_index(99, 10) == 9
-    assert mod._clamp_index(5, 0) == 0
+def _milestone_results(years, **amounts):
+    """Results for a simulation starting in 2025. Unlisted amounts are zero."""
+    names = ("wages", "employee_401k_contributions", "hsa_employee_contributions", "social_security", "pensions", "annuities", "special_income",
+             "rmd", "reinvested_rmd", "taxes", "hsa_qualified_withdrawals", "cash_flow_shortfall", "withdrawal", "tax_funding_withdrawal",
+             "roth_ira_contributions", "roth_workplace_contributions", "medicare_cost", "irmaa", "expenses", "net_cash_flow", "funding_gap",
+             "investment_gains", "fund_expenses", "portfolio_deposits", "portfolio_withdrawals", "pre_tax_assets", "post_tax_assets",
+             "gross_household_income", "scheduled_withdrawal")
+    results = {name: np.zeros(years + 1) for name in names}
+    for name, values in amounts.items():
+        assert name in results
+        results[name][:] = values
+    alive = np.ones(years + 1, dtype=bool)
+    return dict(results, year=2025 + np.arange(years + 1), terminal_year=-1, husband_alive=alive, wife_alive=alive)
+
+
+@pytest.mark.parametrize("years, retirement, balance_years", [
+    # With no operating year or a single one, every milestone stays within the results.
+    (0, 65, [2025, 2025, 2025]), (1, 65, [2025, 2026, 2026]), (2, 10, [2025, 2026, 2027]), (4, 99, [2025, 2027, 2029])])
+def test_portfolio_milestones_stay_within_the_results(years, retirement, balance_years):
+    results = _milestone_results(years)
+    husband = SimpleNamespace(age=60, retire_age=retirement)
+    milestones = mod._build_portfolio_milestones(results, husband, None, SimpleNamespace(second_person_enabled=False))
+    assert list(milestones) == ["Start of Simulation", "Mid-Simulation", "End of Simulation"]
+    assert [values["Year"] for values in milestones.values()] == balance_years
 
 
 def test_rate_fraction_to_percent():
@@ -76,7 +96,7 @@ def test_rate_fraction_to_percent():
 def test_build_projection_period_label():
     results = {"year": [2025, 2026, 2027, 2028]}
 
-    assert mod._build_projection_period_label(results) == "2025-2028 (3 Years)"
+    assert mod._build_projection_period_label(results) == "2025-2028"
 
 
 def test_build_projection_period_label_returns_na_for_invalid_values():
@@ -102,32 +122,66 @@ def test_friendly_label_maps_known_values_and_preserves_unknowns():
     assert mod._friendly_label("custom-value") == "custom-value"
 
 
+PERCENTAGE_BASE = "The selected percentage of the opening portfolio in the first withdrawal year."
+
+
 @pytest.mark.parametrize("mode, label, amount", [
-    ("Off", "Off", {}),
-    ("Percentage", "Initial Percentage", {"Initial Withdrawal Rate": 4.25}),
-    ("Percentage + Inflation", "Initial Percentage + Inflation", {"Initial Withdrawal Rate": 4.25}),
-    ("Fixed Dollar Amount", "Fixed Dollar Amount", {"Fixed Annual Withdrawal": 40_000.0}),
-    ("Fixed Dollar Amount + Inflation", "Fixed Dollar Amount + Inflation", {"Fixed Annual Withdrawal": 40_000.0}),
+    ("Off", "Off", {"Withdrawal Schedule": "No scheduled withdrawals. Mandatory payments still apply."}),
+    ("Percentage", "Initial Percentage", {
+        "Initial Withdrawal Rate": 4.25, "Withdrawal Base": PERCENTAGE_BASE,
+        "Inflation Adjustment": "None. The scheduled dollar amount stays constant."}),
+    ("Percentage + Inflation", "Initial Percentage + Inflation", {
+        "Initial Withdrawal Rate": 4.25, "Withdrawal Base": PERCENTAGE_BASE,
+        "Inflation Adjustment": "Begins in the first withdrawal year and continues annually."}),
+    ("Fixed Dollar Amount", "Fixed Dollar Amount", {
+        "Annual Withdrawal Base": 40_000.0, "Inflation Adjustment": "None. The scheduled dollar amount stays constant."}),
+    ("Fixed Dollar Amount + Inflation", "Fixed Dollar Amount + Inflation", {
+        "Annual Withdrawal Base": 40_000.0,
+        "Inflation Adjustment": "Begins at the start of the simulation, including years before retirement."}),
 ])
 def test_executive_summary_names_withdrawal_strategies_as_the_withdrawal_screen_does(mode, label, amount):
     from src.warpsimlab.gui.gui_utils import WITHDRAWAL_MODE_LABELS
 
     config = make_simulation(always_use_expense_mode=False, retirement_withdraw_mode=mode, retirement_withdraw_pct=4.25, retirement_withdraw_dollars=40_000.0)
-    assert mod._build_withdrawal_assumptions(config) == {"Withdrawal Method": label, **amount}
-    assert mod._build_simulation_snapshot(config, {"year": [2026, 2027]})["Withdrawal Strategy"] == label
+    assert mod._build_withdrawal_assumptions(config) == {
+        "Spending Mode": "Withdrawal Mode",
+        "Before Retirement": "Entered expenses apply until all surviving household members retire.",
+        "Withdrawal Method": label,
+        **amount,
+        "Gross Withdrawals": "RMDs and QCDs count toward the schedule. QCDs provide no spending cash.",
+        "Mandatory Costs": "Taxes and Medicare costs can require additional withdrawals.",
+        "Real Estate Available for Spending": False,
+    }
+    assert mod._build_simulation_snapshot(config, {"year": [2026, 2027], "terminal_year": -1})["Withdrawal Strategy"] == label
     assert WITHDRAWAL_MODE_LABELS[mode] == label
+
+
+@pytest.mark.parametrize("include_realestate", [False, True])
+def test_expense_mode_assumptions_omit_the_unused_withdrawal_strategy(include_realestate):
+    config = make_simulation(always_use_expense_mode=True, retirement_withdraw_mode="Percentage", include_realestate=include_realestate)
+    assert mod._build_withdrawal_assumptions(config) == {
+        "Spending Mode": "Expense Mode", "Spending Basis": "Entered household expenses throughout the simulation.",
+        "Real Estate Available for Spending": include_realestate}
 
 
 def test_build_portfolio_milestone_computes_totals():
     results = {
-        "year": [2030],
-        "pre_tax_assets": [100.0],
-        "post_tax_assets": [200.0],
-        "real_estate": [50.0],
+        "year": [2030, 2031],
+        "pre_tax_assets": [100.0, 0.0],
+        "post_tax_assets": [200.0, 0.0],
+        "real_estate": [50.0, 0.0],
+        "investment_gains": [0.0, -12.0],
+        "fund_expenses": [0.0, 3.0],
+        "portfolio_deposits": [0.0, 20.0],
+        "portfolio_withdrawals": [0.0, 45.0],
     }
 
-    milestone = mod._build_portfolio_milestone(results, 0)
+    # The opening balance is shown beside the activity of the first operating year.
+    milestone = mod._build_portfolio_milestone(results, 0, 1)
 
+    assert milestone["Activity Year"] == 2031
+    assert milestone["Activity"] == {"Gains/Losses": -12.0, "Fund Expenses": 3.0, "Deposits": 20.0, "Withdrawals": 45.0}
+    assert mod._build_portfolio_milestone(results, 0, 0)["Activity"] == {}
     assert milestone["Year"] == pytest.approx(2030.0)
     assert milestone["Pre-Tax Assets"] == pytest.approx(100.0)
     assert milestone["Post-Tax Assets"] == pytest.approx(200.0)
@@ -136,77 +190,50 @@ def test_build_portfolio_milestone_computes_totals():
     assert milestone["Total Assets"] == pytest.approx(350.0)
 
 
-def test_build_income_milestone_combines_pensions_and_annuities():
-    results = {
-        "year": [2030],
-        "wages": [100.0],
-        "employee_401k_contributions": [7.0],
-        "special_income": [3.0],
-        "rmd": [5.0],
-        "social_security": [10.0],
-        "pensions": [20.0],
-        "annuities": [30.0],
-        "bond_interest": [2.0],
-        "cash_interest": [1.0],
-        "qualified_equity_distributions": [4.0],
-        "gross_income": [175.0],
-        "taxes": [15.0],
-        "tax_bracket": [0.22],
-        "net_income": [150.0],
-        "expenses": [80.0],
-        "net_cash_flow": [70.0],
-        "fund_expenses": [2.0],
-    }
+@pytest.mark.parametrize("include_realestate, cash_label", [(False, "Other Cash from Portfolio"), (True, "Other Cash from Assets")])
+def test_build_income_milestone_combines_pensions_and_annuities(include_realestate, cash_label):
+    results = _milestone_results(
+        1, wages=[0, 100], employee_401k_contributions=[0, 7], hsa_employee_contributions=[0, 2], special_income=[0, 3], social_security=[0, 10],
+        pensions=[0, 20], annuities=[0, 30], gross_household_income=[0, 172], rmd=[0, 5], taxes=[0, 15], hsa_qualified_withdrawals=[0, 4],
+        cash_flow_shortfall=[0, 6], roth_ira_contributions=[0, 8], roth_workplace_contributions=[0, 1], medicare_cost=[0, 11], irmaa=[0, 9],
+        expenses=[0, 140], net_cash_flow=[0, -16], funding_gap=[0, 6])
+    config = SimpleNamespace(second_person_enabled=False, always_use_expense_mode=True, include_realestate=include_realestate)
 
-    milestone = mod._build_income_milestone(results, 0)
-
-    assert milestone["Year"] == pytest.approx(2030.0)
-    assert milestone["Gross Wages"] == pytest.approx(107.0)
-    assert milestone["Special Income"] == pytest.approx(3.0)
-    assert milestone["Taxable RMD"] == pytest.approx(5.0)
-    assert milestone["Social Security"] == pytest.approx(10.0)
-    assert milestone["Pensions and Annuities"] == pytest.approx(50.0)
-    assert milestone["Investment Income"] == pytest.approx(7.0)
-    assert milestone["Gross Income"] == pytest.approx(175.0)
-    assert milestone["Employee 401k Contribution"] == pytest.approx(7.0)
-    assert milestone["Taxes"] == pytest.approx(15.0)
-    assert milestone["Tax Bracket"] == pytest.approx(0.22)
-    assert milestone["Net Income"] == pytest.approx(150.0)
-    assert milestone["Household Expenses"] == pytest.approx(80.0)
-    assert milestone["Net Cash Flow"] == pytest.approx(70.0)
-    assert milestone["Fund Expenses"] == pytest.approx(2.0)
+    assert mod._build_income_milestone(results, 1, SimpleNamespace(age=60), None, config) == {
+        "Year": 2026, "Gross Wages": 109, "Social Security": 10, "Pensions and Annuities": 50, "Special Income": 3,
+        "Gross Household Income": 172, "Employee 401(k) / IRA Contributions": 7, "Employee HSA Contributions": 2, "RMDs": 5, "Taxes": 15,
+        # 172 of gross income and 5 of RMDs, less 9 of contributions and 15 of taxes.
+        "Net Household Income": 153, "HSA Payments": 4, cash_label: 6, "Roth Contributions": 9, "Medicare and IRMAA": 20,
+        "Household Expenses": 140, "Net Cash Flow": -16, "Returned to Savings": 0, "Funding Gap": 6}
 
 
-def test_calculate_retirement_index_single_person_clamps_to_results_length():
-    results = {"year": [2025, 2026, 2027]}
-    husband = SimpleNamespace(age=60, retire_age=65)
-    wife = SimpleNamespace(age=50, retire_age=99)
-    cfg = SimpleNamespace(second_person_enabled=False)
+def test_portfolio_milestones_single_person_ignores_a_disabled_spouse():
+    husband = SimpleNamespace(age=60, retire_age=64)
+    wife = SimpleNamespace(age=50, retire_age=57)
 
-    assert mod._calculate_retirement_index(results, husband, wife, cfg) == 2
+    milestones = mod._build_portfolio_milestones(_milestone_results(10), husband, wife, SimpleNamespace(second_person_enabled=False))
+
+    assert {title: (values["Year"], values["Activity Year"]) for title, values in milestones.items()} == {
+        "Start of Simulation": (2025, 2026), "Retirement": (2029, 2029), "End of Simulation": (2035, 2035)}
 
 
-def test_calculate_retirement_index_couple_uses_later_retirement_offset():
-    results = {"year": [2025, 2026, 2027, 2028, 2029, 2030]}
+def test_milestones_couple_use_later_retirement():
+    results = _milestone_results(10)
     husband = SimpleNamespace(age=60, retire_age=63)
     wife = SimpleNamespace(age=50, retire_age=55)
-    cfg = SimpleNamespace(second_person_enabled=True)
+    cfg = SimpleNamespace(second_person_enabled=True, always_use_expense_mode=True, include_realestate=False)
 
-    assert mod._calculate_retirement_index(results, husband, wife, cfg) == 5
+    assert mod._build_portfolio_milestones(results, husband, wife, cfg)["Retirement"]["Year"] == 2030
+    income = mod._build_income_milestones(results, husband, wife, cfg)
+    assert {title: values["Year"] for title, values in income.items()} == {
+        "Start Simulation": 2026, "Year Before Retirement": 2029, "Year After Retirement": 2031, "End Simulation": 2035}
 
 
 def test_build_simulation_totals_sums_series_and_portfolio_values():
-    results = {
-        "pre_tax_assets": [100.0, 120.0, 140.0],
-        "post_tax_assets": [50.0, 60.0, 70.0],
-        "gross_income": [0.0, 100.0, 100.0],
-        "taxes": [0.0, 10.0, 11.0],
-        "expenses": [0.0, 60.0, 65.0],
-        "net_cash_flow": [0.0, 30.0, 24.0],
-        "funding_gap": [0.0, 5.0, 7.0],
-        "cash_flow_shortfall": [0.0, 3.0, 4.0],
-        "fund_expenses": [0.0, 1.0, 2.0],
-    }
+    results = _milestone_results(
+        2, pre_tax_assets=[100, 120, 140], post_tax_assets=[50, 60, 70], gross_household_income=[0, 100, 100], taxes=[0, 10, 11],
+        expenses=[0, 60, 65], net_cash_flow=[0, 30, 24], funding_gap=[0, 5, 7], cash_flow_shortfall=[0, 3, 4], fund_expenses=[0, 1, 2],
+        rmd=[0, 50, 60], reinvested_rmd=[0, 20, 0], hsa_qualified_withdrawals=[0, 6, 0], withdrawal=[0, 0, 40], tax_funding_withdrawal=[0, 0, 9])
 
     totals = mod._build_simulation_totals(results, simulated_shortfall_rate=0.25)
 
@@ -218,7 +245,8 @@ def test_build_simulation_totals_sums_series_and_portfolio_values():
     assert totals["Taxes Paid"] == pytest.approx(21.0)
     assert totals["Household Expenses"] == pytest.approx(125.0)
     assert totals["Lifetime Funding Gap"] == pytest.approx(12.0)
-    assert totals["Total Cash Flow Shortfall"] == pytest.approx(7.0)
+    # Reinvested RMDs never fund the household: 3 + 30 + 6 in the first year and 4 + 60 + 40 + 9 in the second.
+    assert totals["Total Asset Funding"] == pytest.approx(152.0)
     assert totals["Fund Expenses"] == pytest.approx(3.0)
     assert totals["Scenarios That Depleted Portfolio"] == pytest.approx(0.25)
 
@@ -238,9 +266,11 @@ def test_build_simulation_snapshot_includes_payroll_tax_setting():
         retirement_withdraw_mode="Off",
         sim_initial_allocation_mode="dont-rebalance",
         use_fund_expenses=False,
+        include_realestate=True,
+        always_use_expense_mode=False,
     )
 
-    results = {"year": list(range(2025, 2046))}
+    results = {"year": list(range(2025, 2046)), "terminal_year": -1}
     snapshot = mod._build_simulation_snapshot(cfg, results)
 
     assert snapshot["Start Year"] == 2025
@@ -252,6 +282,12 @@ def test_build_simulation_snapshot_includes_payroll_tax_setting():
     assert snapshot["Payroll Taxes Enabled"] is False
     assert snapshot["State Taxes Enabled"] is True
     assert snapshot["State of Residence"] == "NM"
+    assert snapshot["Include Real Estate"] is True
+    assert snapshot["Expense Mode"] is False
+
+    # The final death snapshot is a balance date rather than a simulated year.
+    after_death = mod._build_simulation_snapshot(cfg, dict(results, terminal_year=2045))
+    assert (after_death["Years Simulated"], after_death["Projection End Year"]) == (19, 2045)
 
 
 def test_portfolio_amount_helpers_handle_none_and_missing_values():
@@ -457,6 +493,7 @@ def test_build_assumptions_summary_includes_tax_assumptions_and_payroll_flag():
         sim_initial_allocation_mode="none",
         rebalance_every_year=False,
         always_use_expense_mode=True,
+        include_realestate=False,
         retirement_withdraw_mode="Off",
         scenario_expense_multiplier=1.0,
         sequence_risk_enabled=False,
@@ -533,9 +570,9 @@ def test_simulation_snapshot_keeps_internal_second_person_key():
                           inflation_delta=0.0, inflation_mode="nominal", second_person_enabled=True,
                           calculate_income_taxes=False, calculate_payroll_taxes=False, calculate_state_taxes=False,
                           state_of_residence="TX", retirement_withdraw_mode="Off", sim_initial_allocation_mode="none",
-                          use_fund_expenses=False)
+                          use_fund_expenses=False, include_realestate=False, always_use_expense_mode=True)
 
-    snapshot = mod._build_simulation_snapshot(cfg, {"year": [2025, 2026, 2027]})
+    snapshot = mod._build_simulation_snapshot(cfg, {"year": [2025, 2026, 2027], "terminal_year": -1})
 
     assert snapshot["Second Person Enabled"] is True
     assert "Spouse Included" not in snapshot

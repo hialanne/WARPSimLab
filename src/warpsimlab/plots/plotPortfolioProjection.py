@@ -303,7 +303,7 @@ def _plot_pre_post_tax_assets(ax, years_list, simulation_data):
             bottom + realestate,
             color=COLOR_REALESTATE,
             alpha=0.5,
-            label="Real Estate Assets",
+            label="Real Estate",
         )
         bottom += realestate
 

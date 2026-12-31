@@ -10,6 +10,7 @@ from src.warpsimlab.reports import summary_report as mod
 from src.warpsimlab.reports.report_data import SummaryReportData
 
 import os
+import re
 from pathlib import Path
 
 
@@ -40,6 +41,8 @@ def make_report_data(**overrides):
         },
         simulation_snapshot={
             "Years Simulated": 5,
+            "Include Real Estate": False,
+            "Expense Mode": True,
         },
         results_summary={
             "simulation_totals": {
@@ -49,7 +52,13 @@ def make_report_data(**overrides):
                 "Minimum Portfolio": 90000.0,
                 "Total Income": 50000.0,
                 "Household Expenses": 30000.0,
-                "Net Cash Flow": 20000.0,
+                "Taxes Paid": 7000.0,
+                "Lifetime Medicare Cost": 2500.0,
+                "Lifetime IRMAA": 800.0,
+                "Total QCDs": 0.0,
+                "Total Taxable RMDs": 0.0,
+                "Total Asset Funding": 45000.0,
+                "Lifetime Funding Gap": 0.0,
                 "Fund Expenses": 100.0,
                 "Scenarios That Depleted Portfolio": 0.0,
             },
@@ -61,23 +70,23 @@ def make_report_data(**overrides):
                     "Total Portfolio": 100000.0,
                     "Real Estate": 0.0,
                     "Total Assets": 100000.0,
+                    "Activity Year": 2027,
+                    "Activity": {"Gains/Losses": -1500.0, "Fund Expenses": 100.0, "Deposits": 900.0, "Withdrawals": 300.0},
                 },
             },
             "income_milestones": {
                 "Start Simulation": {
                     "Year": 2026,
-                    "Wages": 1000.0,
-                    "RMD": 0.0,
+                    "Gross Wages": 1000.0,
                     "Social Security": 0.0,
-                    "Pensions & Annuities": 0.0,
-                    "Gross Income": 1000.0,
-                    "401k or IRA Contribution": 0.0,
+                    "Gross Household Income": 1000.0,
+                    "RMDs": 0.0,
                     "Taxes": 100.0,
-                    "Tax Bracket": 0.10,
-                    "Net Income": 900.0,
-                    "Household Expenses": 500.0,
-                    "Net Cash Flow": 400.0,
-                    "Fund Expenses": 0.0,
+                    "Net Household Income": 900.0,
+                    "Other Cash from Portfolio": 250.0,
+                    "Household Expenses": 1300.0,
+                    "Net Cash Flow": -400.0,
+                    "Funding Gap": 150.0,
                 },
             },
         },
@@ -204,6 +213,7 @@ def test_render_simulation_highlights_includes_shortfall_and_negative_class():
                 "Scenarios That Depleted Portfolio": 12.5,
                 "Total Income": 50.0,
                 "Household Expenses": 40.0,
+                "Lifetime Funding Gap": 25.0,
             }
         },
         simulation_snapshot={
@@ -217,7 +227,8 @@ def test_render_simulation_highlights_includes_shortfall_and_negative_class():
     assert "Scenarios That Depleted Portfolio" in html
     assert "12%" in html
     assert "12.5" not in html
-    assert "negative" in html
+    # A depleted portfolio and unfunded obligations are both highlighted.
+    assert re.findall(r'highlight-value negative">\s*(\S+)', html) == ["$0", "$25"]
 
 
 def test_render_portfolio_summary_returns_milestone_cards():
@@ -229,6 +240,9 @@ def test_render_portfolio_summary_returns_milestone_cards():
     assert "Start of Simulation" in html
     assert "Total Portfolio" in html
     assert "$100,000" in html
+    assert "Portfolio Value in 2026" in html
+    assert "Annual Portfolio Activity (2027)" in html
+    assert "<tr><th>Gains/Losses</th><td class='negative'>-$1,500</td></tr>" in html
 
 
 def test_render_portfolio_projection_placeholder_returns_empty_when_none_selected():
@@ -363,15 +377,17 @@ def test_render_income_summary_returns_empty_without_milestones():
     assert mod._render_income_summary(report_data) == ""
 
 
-def test_render_income_summary_contains_milestone_table_and_tax_bracket():
+def test_render_income_summary_contains_milestone_table_and_highlights_shortfalls():
     report_data = make_report_data()
 
     html = mod._render_income_summary(report_data)
 
     assert "Income and Cash Flow Summary" in html
     assert "Start Simulation" in html
-    assert "Tax Bracket" in html
-    assert "10%" in html
+    assert "<span class='year'>(2026)</span>" in html
+    assert "<tr class='emphasis-row'><th>Net Household Income</th><td class=''>$900</td></tr>" in html
+    assert "<tr class='emphasis-row'><th>Net Cash Flow</th><td class='negative'>-$400</td></tr>" in html
+    assert "<tr class='emphasis-row'><th>Funding Gap</th><td class='negative'>$150</td></tr>" in html
 
 
 def test_render_simulation_summary_contains_totals():
@@ -383,6 +399,17 @@ def test_render_simulation_summary_contains_totals():
     assert "Portfolio Outcome" in html
     assert "Simulation Results" in html
     assert "Risk Indicator" in html
+    assert "<th>Medicare and IRMAA</th><td>$3,300</td>" in html
+
+
+@pytest.mark.parametrize("include_realestate, cash_label", [(False, "Total Cash from Portfolio"), (True, "Total Cash from Assets")])
+@pytest.mark.parametrize("expense_mode, expense_label", [(True, "Household Expenses"), (False, "Pre-Retirement Household Expenses")])
+def test_simulation_summary_labels_follow_the_funding_sources_and_spending_mode(include_realestate, cash_label, expense_mode, expense_label):
+    snapshot = {"Include Real Estate": include_realestate, "Expense Mode": expense_mode}
+    html = mod._render_simulation_summary(make_report_data(simulation_snapshot=snapshot))
+    assert f"<th>{cash_label}</th><td>$45,000</td>" in html
+    assert f"<th>{expense_label}</th><td>$30,000</td>" in html
+
 
 def test_render_simple_table_explicit_columns():
     table_data = {

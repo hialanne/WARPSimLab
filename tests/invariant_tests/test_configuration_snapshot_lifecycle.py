@@ -150,8 +150,11 @@ def test_report_failure_preserves_origin_during_the_failing_call(tmp_path, monke
 
     module = importlib.import_module(f"src.warpsimlab.sim.run_sim_{module_name}")
     monkeypatch.setattr(simulation, "run_pipeline", fail)
-    if hasattr(module, "run_pipeline"):
-        monkeypatch.setattr(module, "run_pipeline", fail)
+    # The Executive Summary takes its deterministic projection from the Year-by-Year runner.
+    year_by_year = importlib.import_module("src.warpsimlab.sim.run_sim_year_by_year_report")
+    for runner in (module, year_by_year):
+        if hasattr(runner, "run_pipeline"):
+            monkeypatch.setattr(runner, "run_pipeline", fail)
     with pytest.raises(RuntimeError, match="report pipeline failed"):
         simulation.run_simulation(**case)
     assert_tree_equal(vars(origin), before)

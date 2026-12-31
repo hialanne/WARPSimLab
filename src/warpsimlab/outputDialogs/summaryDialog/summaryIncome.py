@@ -18,7 +18,7 @@ def build_income_tab(dialog, notebook):
         ttk.Label(income_tab, text=label, font=body_font).grid(row=row, column=0, padx=20, pady=1, sticky="w")
 
     ttk.Separator(income_tab, orient="horizontal").grid(row=5, column=0, columnspan=5, sticky="ew", pady=6)
-    ttk.Label(income_tab, text="Total Income", font=bold_font).grid(row=6, column=0, padx=20, pady=1, sticky="w")
+    ttk.Label(income_tab, text="Gross Household Income", font=bold_font).grid(row=6, column=0, padx=20, pady=1, sticky="w")
 
     for column, idx in enumerate(column_indices, start=1):
         # Report wages before employee pre-tax contributions.
@@ -35,7 +35,7 @@ def build_income_tab(dialog, notebook):
         total.grid(row=6, column=column, padx=20, pady=1, sticky="w")
 
     note_text = (
-        "Total Income includes income from outside your investment portfolio, before taxes.\n"
+        "Gross Household Income includes income from outside your investment portfolio, before taxes.\n"
         "Withdrawals, including RMDs, transfer money from your portfolio to your household.\n"
         "Reinvested interest and equity distributions remain in the portfolio."
     )

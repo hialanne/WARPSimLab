@@ -156,7 +156,7 @@ def test_taxes_tab_builds_with_tk(results):
         dialog = SimpleNamespace(
             results=results, sim_config=SimpleNamespace(calculate_income_taxes=True), _get_display_indices=lambda: [1, 4, 6, 10],
             _report_header_font=("Arial", 14, "bold"), _report_body_font=("Courier New", 12), _report_body_bold_font=("Courier New", 12, "bold"),
-            compare_retirement=True, last_operating_index=10, husband=person)
+            year_headings={1: "First", 4: "Second", 6: "Third", 10: "Fourth"}, last_operating_index=10, husband=person)
         dialog._add_year_headers = SummaryDialog._add_year_headers.__get__(dialog)
         notebook = ttk.Notebook(root)
         tab = summaryTaxes.build_taxes_tab(dialog, notebook)

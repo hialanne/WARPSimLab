@@ -79,6 +79,10 @@ def draw_yearly_income(ax, years_to_simulate, net_profit, net_income, breakdown,
                        taxes, expenses, husband, wife, sim_config, *, show_subtitle=True):
     """Draw the yearly income or cash flow chart into the supplied Matplotlib axes."""
 
+    cash_source_label = "Cash from Portfolio"
+    if sim_config.include_realestate:
+        cash_source_label = "Cash from Assets"
+
     x = np.arange(years_to_simulate + 1)
 
     # ------------------------------------------------------------
@@ -120,7 +124,7 @@ def draw_yearly_income(ax, years_to_simulate, net_profit, net_income, breakdown,
             "income": "Income After Payroll Contributions",
             "rmd": "RMDs",
             "hsa_qualified_withdrawals": "HSA Payments",
-            "withdrawal": "Cash from Portfolio",
+            "withdrawal": cash_source_label,
         }
         bottom = np.zeros(years_to_simulate + 1)
         if sim_config.sim_type == "income_sim":
@@ -177,7 +181,7 @@ def draw_yearly_income(ax, years_to_simulate, net_profit, net_income, breakdown,
             ("pension", "Pension"),
             ("annuity", "Annuity"),
             ("rmd", "RMD"),
-            ("withdrawal", "Cash from Portfolio"),
+            ("withdrawal", cash_source_label),
         )
 
         for key, label in income_sources:

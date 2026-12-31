@@ -179,32 +179,32 @@ def _expected_tabs(record):
     contributions = record["deferrals"] + record["saved_health"]
     net = cash_income + record["distributed"] - record["tax"] - record["contributed"] - record["medicare"] - record["spending"]
     income = {"Gross Wages": record["wages"] + contributions, "Social Security": record["benefits"], "Pensions and Annuities": record["pensions"],
-              "Special Income": record["untaxed"], "Total Income": cash_income + contributions}
+              "Special Income": record["untaxed"], "Gross Household Income": cash_income + contributions}
     taxes = {"Taxable Wages": record["wages"], "Taxable Social Security": record["taxed_benefits"], "Pensions and Annuities": record["pensions"],
              "Taxable RMDs": record["distributed"], "Other Tax-Deferred Withdrawals": record["traditional_draw"],
              "Roth Conversions": record["converted"], "Interest Income": record["interest"],
              "Qualified Equity Distributions": record["dividends"], "Other Taxable Income": record["health_draw"], "Federal AGI": record["agi"],
              "Federal Ordinary Income Tax": record["ordinary_tax"], "Federal Qualified Distribution Tax": record["dividend_tax"],
              "State Income Tax": 0, "Payroll Taxes": record["payroll"], "Total Taxes": record["tax"]}
-    cash = {"Total Income": income["Total Income"], "Cash RMDs": record["distributed"], "Taxes": record["tax"], "Funding Gap": record["gap"]}
+    # Every ledger household can spend its home, so asset funding includes real estate sales.
+    cash = {"Gross Household Income": income["Gross Household Income"], "RMDs": record["distributed"], "Cash from Assets": record["drawn"],
+            "Taxes": record["tax"], "Funding Gap": record["gap"]}
     expense_rows = {
         "Employee 401(k) / IRA Contributions": record["deferrals"], "Employee HSA Contributions": record["saved_health"],
         "Net Household Income": cash_income + record["distributed"] - record["tax"], "Roth IRA Contributions": record["contributed"],
-        "Workplace Roth Contributions": 0, "Household Expenses": record["spending"], "Net Cash Flow": net, "Qualified HSA Withdrawals": 0,
-        "Additional Asset Funding": record["drawn"], "Returned to Savings": record["surplus"]}
+        "Workplace Roth Contributions": 0, "Household Expenses": record["spending"], "Net Cash Flow": net, "HSA Payments": 0,
+        "Returned to Savings": record["surplus"]}
     withdrawal_rows = {
         "Qualified Charitable Distributions": record["qcd"], "Employee 401(k) / IRA and HSA": contributions, "Roth Contributions": record["contributed"],
         "Medicare and IRMAA": record["medicare"]}
     if record["expense_mode"]:
         withdrawal_rows.update({
-            "Scheduled Withdrawal": None, "Other Withdrawals and Asset Sales": None, "Extra Withdrawals for Taxes": None,
-            "Household Expenses": record["spending"], "Net Cash Flow Before Retirement": net, "Asset Funding Including HSA": record["drawn"],
+            "Scheduled Withdrawal": None, "Household Expenses": record["spending"], "Net Cash Flow Before Retirement": net, "HSA Payments": 0,
             "Returned to Savings": record["surplus"], "Available for Spending": None})
     else:
         withdrawal_rows.update({
-            "Scheduled Withdrawal": record["schedule"], "Other Withdrawals and Asset Sales": record["drawn"] - record["tax_draw"],
-            "Extra Withdrawals for Taxes": record["tax_draw"], "Household Expenses": None, "Net Cash Flow Before Retirement": None,
-            "Asset Funding Including HSA": None, "Returned to Savings": record["reinvested"], "Reinvested RMDs": record["reinvested"],
+            "Scheduled Withdrawal": record["schedule"], "Household Expenses": None, "Net Cash Flow Before Retirement": None,
+            "HSA Payments": None, "Returned to Savings": record["reinvested"], "Reinvested RMDs": record["reinvested"],
             "Available for Spending": max(0.0, record["spending"])})
     return income, dict(cash, **expense_rows), dict(cash, **withdrawal_rows), taxes
 

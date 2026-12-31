@@ -98,9 +98,9 @@ def _is_depletion_key(key):
     return key in {
         "Portfolio End",
         "Portfolio End Value",
+        "Minimum Portfolio",
         "Total Portfolio",
     }
-
 
 def _is_depleted_value(key, value):
     if value is None:
@@ -147,8 +147,8 @@ def _render_simulation_highlights(report_data):
     highlights = {
         "Portfolio Start Value": totals.get("Portfolio Start"),
         "Portfolio End Value": totals.get("Portfolio End"),
-        "Total Income Generated": totals.get("Total Income"),
-        "Total Expenses": totals.get("Household Expenses"),
+        "Total Gross Household Income": totals.get("Total Income"),
+        "Lifetime Funding Gap": totals["Lifetime Funding Gap"],
         "Years Simulated": snapshot.get("Years Simulated"),
     }
 
@@ -160,11 +160,15 @@ def _render_simulation_highlights(report_data):
     cards = []
 
     for label, value in highlights.items():
+        negative = _is_depleted_value(label, value)
+        if label == "Lifetime Funding Gap" and value > 0:
+            negative = True
+
         cards.append(
             f"""
             <div class="highlight-card">
                 <div class="highlight-label">{_safe(label)}</div>
-                <div class="highlight-value{' negative' if _is_depleted_value(label, value) else ''}">
+                <div class="highlight-value{' negative' if negative else ''}">
                     {_safe(_fmt_value(value, key=label))}
                 </div>
             </div>
@@ -180,12 +184,21 @@ def _render_simulation_highlights(report_data):
 </section>
 """
 
+
 def _render_portfolio_summary(report_data):
     milestones = report_data.results_summary.get("portfolio_milestones", {})
 
     cards = []
     for title, values in milestones.items():
         year = values.get("Year", "N/A")
+
+        activity_html = ""
+        if values["Activity"]:
+            activity_html = f"""
+                <div class="subhead" style="margin-top: 14px;">Annual Portfolio Activity ({values['Activity Year']})</div>
+                {_render_kv_table(values["Activity"])}
+            """
+
         cards.append(
             f"""
             <div class="milestone-card">
@@ -203,6 +216,7 @@ def _render_portfolio_summary(report_data):
                     },
                     emphasize_keys={"Total Portfolio", "Total Assets"},
                 )}
+                {activity_html}
             </div>
             """
         )
@@ -211,8 +225,17 @@ def _render_portfolio_summary(report_data):
 <section>
     <h2>Portfolio Summary</h2>
     <p class="section-intro">
-        This section summarizes the portfolio at three major points in the simulation:
-        the start, retirement, and the end of the projection period.
+        This section shows portfolio balances at the beginning and end of the
+        simulation and at retirement or mid-simulation. Retirement begins when
+        all surviving household members have retired. Total Portfolio includes
+        tax-deferred, taxable, Roth and HSA accounts. Total Assets also includes
+        real estate.
+    </p>
+    <p class="section-intro">
+        Annual Portfolio Activity shows investment gains and losses before fund
+        expenses, deposits and withdrawals for the indicated year. Opening and
+        closing balances are accompanied by activity from the first and last
+        operating years, respectively.
     </p>
     <div class="card-grid three-col">
         {''.join(cards)}
@@ -362,6 +385,7 @@ def _render_portfolio_projection_placeholder(report_data, output_folder=None):
 </section>
 """
 
+
 def _render_income_projection_placeholder(report_data, output_folder=None):
     income_visuals = report_data.report_options.get("income_visuals", {})
     plot_assets = report_data.plot_assets or {}
@@ -493,6 +517,7 @@ def _render_cashflow_projection_placeholder(report_data, output_folder=None):
 </section>
 """
 
+
 def _render_operating_balance_placeholder(report_data, output_folder=None):
     operating_balance_visuals = report_data.report_options.get("operating_balance_visuals", {})
     include_operating_balance = operating_balance_visuals.get(
@@ -549,36 +574,22 @@ def _render_income_summary(report_data):
     if not milestones:
         return ""
 
-    categories = [
-        "Gross Wages",
-        "Special Income",
-        "RMD",
-        "Retirement Withdrawals",
-        "Social Security",
-        "Pensions and Annuities",
-        "Investment Income",
-        "Gross Income",
-        "Employee 401k Contribution",
-        "Taxes",
-        "Tax Bracket",
-        "Net Income",
-        "Household Expenses",
-        "Net Cash Flow",
-        "Cash Flow Shortfall",
-        "Fund Expenses",
-    ]
+    # All milestones share the same ordered financial categories.
+    categories = list(next(iter(milestones.values())))
+    categories.remove("Year")
 
     emphasize_categories = {
-        "Gross Income",
-        "Net Income",
+        "Gross Household Income",
+        "Net Household Income",
         "Net Cash Flow",
+        "Funding Gap",
     }
 
     headers = ["Cash Flow Category"]
     for milestone_name, values in milestones.items():
         headers.append(
             f"{_safe(milestone_name)}<br>"
-            f"<span class='year'>({_safe(_fmt_value(values.get('Year', 'N/A'), key='Year'))})</span>"
+            f"<span class='year'>({_safe(_fmt_value(values['Year'], key='Year'))})</span>"
         )
 
     rows = []
@@ -587,13 +598,15 @@ def _render_income_summary(report_data):
         cells = [f"<th>{_safe(category)}</th>"]
 
         for values in milestones.values():
-            value = values.get(category)
-            css_class = ""
+            value = values[category]
+            if value is None:
+                value = ""
 
+            css_class = ""
             if isinstance(value, (int, float)) and value < 0:
                 css_class = "negative"
 
-            if category == "Cash Flow Shortfall" and isinstance(value, (int, float)) and value > 0:
+            if category == "Funding Gap" and value > 0:
                 css_class = "negative"
 
             cells.append(f"<td class='{css_class}'>{_safe(_fmt_value(value, key=category))}</td>")
@@ -604,8 +617,16 @@ def _render_income_summary(report_data):
 <section>
     <h2>Income and Cash Flow Summary</h2>
     <p class="section-intro">
-        This section shows how major income and Cash Flow categories change at key points
-        in the simulation. It is a milestone summary, not a year-by-year table.
+        This table shows household income and cash flow at selected milestones.
+        Gross Household Income excludes portfolio withdrawals and reinvested
+        investment distributions. Net Household Income includes RMDs and deducts
+        employee retirement and HSA contributions and taxes.
+    </p>
+    <p class="section-intro">
+        In Expense Mode, Net Cash Flow shows the household surplus or deficit.
+        In Withdrawal Mode, once all living household members have retired,
+        Net Cash Flow represents money available for spending.
+        A positive Funding Gap indicates an unmet funding requirement.
     </p>
     <table class="wide-table">
         <thead>
@@ -621,6 +642,15 @@ def _render_income_summary(report_data):
 
 def _render_simulation_summary(report_data):
     totals = report_data.results_summary.get("simulation_totals", {})
+    snapshot = report_data.simulation_snapshot
+
+    cash_label = "Total Cash from Portfolio"
+    if snapshot["Include Real Estate"]:
+        cash_label = "Total Cash from Assets"
+
+    expense_label = "Household Expenses"
+    if not snapshot["Expense Mode"]:
+        expense_label = "Pre-Retirement Household Expenses"
 
     groups = [
         (
@@ -637,12 +667,13 @@ def _render_simulation_summary(report_data):
             "Simulation Results",
             {
                 "Taxes Paid": totals.get("Taxes Paid"),
+                "Medicare and IRMAA": totals["Lifetime Medicare Cost"] + totals["Lifetime IRMAA"],
                 "Total QCDs": totals.get("Total QCDs"),
                 "Total Taxable RMDs": totals.get("Total Taxable RMDs"),
-                "Household Expenses": totals.get("Household Expenses"),
-                "Lifetime Funding Gap": totals.get("Lifetime Funding Gap"),
-                "Total Cash Flow Shortfall": totals.get("Total Cash Flow Shortfall"),
+                cash_label: totals["Total Asset Funding"],
+                expense_label: totals["Household Expenses"],
                 "Fund Expenses": totals.get("Fund Expenses"),
+                "Lifetime Funding Gap": totals.get("Lifetime Funding Gap"),
             },
             {"Lifetime Funding Gap"},
         ),
@@ -676,7 +707,10 @@ def _render_simulation_summary(report_data):
 <section>
     <h2>Simulation Summary</h2>
     <p class="section-intro">
-        These totals summarize the overall simulated outcome across the projection period.
+        These totals summarize financial activity over the entire projection period.
+        Cash from the portfolio or assets includes RMDs, HSA payments and other
+        withdrawals available for household spending. A positive Lifetime Funding
+        Gap indicates funding requirements that could not be met.
     </p>
     <div class="card-grid three-col">
         {''.join(cards)}
@@ -1020,6 +1054,15 @@ def generate_summary_report(report_data: SummaryReportData) -> ReportResult:
 
     .appendix-block {{
         margin-bottom: 14px;
+    }}
+
+    .appendix-block .kv-table th {{
+        font-weight: normal;
+        width: 35%;
+    }}
+
+    .appendix-block .kv-table td {{
+        text-align: left;
     }}
 
     .appendix-subblock {{

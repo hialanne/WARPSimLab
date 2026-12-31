@@ -103,11 +103,15 @@ def test_year_by_year_csv_person_columns_carry_the_matching_persons_values(tmp_p
         records = list(csv.DictReader(f))
 
     assert len(records) == len(summary["year"])
+    # Gross Income is earned outside the portfolio, before employee contributions. RMDs and investment income are excluded.
+    sources = ("wages", "employee_401k_contributions", "hsa_employee_contributions", "social_security", "pensions", "annuities", "special_income")
+    external_income = sum(summary[name] for name in sources)
+    assert not np.allclose(external_income, summary["gross_income"])
     events = []
     for index, record in enumerate(records):
         assert record["Your Age"] == str(68 + index)
         assert record["Spouse's Age"] == str(66 + index)
-        assert float(record["Gross Income"]) == pytest.approx(float(summary["gross_income"][index]), rel=1e-12, abs=1e-8)
+        assert float(record["Gross Income"]) == pytest.approx(float(external_income[index]), rel=1e-12, abs=1e-8)
         if record["Life Event"]:
             events.append((index, record["Life Event"]))
     assert events == [(3, "Your Death"), (4, "Spouse's Death")]

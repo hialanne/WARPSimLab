@@ -120,6 +120,7 @@ def _make_tab_dialog():
         sim_config=SimpleNamespace(
             second_person_enabled=True,
             always_use_expense_mode=True,
+            include_realestate=False,
             calculate_income_taxes=True,
             inflation_mode="nominal",
             market_period_selection=make_market_period_selection(equities=7.0, bonds=3.0, cash=2.0, inflation=2.5),

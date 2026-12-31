@@ -139,8 +139,11 @@ def test_spouses_qcd_and_report_fields_preserve_required_versus_taxable_rmd():
     year_row = run_sim_year_by_year_report._build_year_row(summary, 1, husband, wife, config)
     assert year_row["QCD"] == 20_000
     assert year_row["Taxable RMD"] == 5_000
-    totals = run_sim_summary_report._build_simulation_totals(summary)
+    # The report adds gross household income, which excludes the distributions. These retirees have no other income.
+    report_results = dict(summary, gross_household_income=np.zeros(len(summary["year"])))
+    totals = run_sim_summary_report._build_simulation_totals(report_results)
     assert totals["Total QCDs"] == 20_000
     assert totals["Total Taxable RMDs"] == 5_000
-    milestone = run_sim_summary_report._build_income_milestone(summary, 1)
-    assert milestone["Taxable RMD"] == 5_000
+    milestone = run_sim_summary_report._build_income_milestone(report_results, 1, husband, wife, config)
+    # Only the part of the RMDs that is not given to charity reaches the household.
+    assert milestone["RMDs"] == 5_000

@@ -6,10 +6,12 @@ import os
 from datetime import datetime
 
 from .simulation import run_pipeline
+from .run_sim_year_by_year_report import run_report_projection, _build_year_row
 from src.warpsimlab.plots.plotYearlyIncome import build_income_plot_breakdown, build_cashflow_plot_breakdown
 from src.warpsimlab.reports.report_data import SummaryReportData
 from src.warpsimlab.reports.summary_report import generate_summary_report
 from src.warpsimlab.utils.person_labels import person_display_name
+from src.warpsimlab.utils.utilities import select_summary_years
 from src.warpsimlab.reports.report_plot_helpers import (
     save_cumulative_operating_balance_report_plot,
     save_income_projection_report_plot,
@@ -51,13 +53,6 @@ def _array_value(results, key, index, default=0.0):
         return default
 
 
-def _clamp_index(index, length):
-    if length <= 0:
-        return 0
-
-    return min(max(int(index), 0), length - 1)
-
-
 def _rate_fraction_to_percent(value):
     if value is None:
         return None
@@ -78,7 +73,7 @@ def _build_projection_period_label(results):
     try:
         start_year = int(years[0])
         end_year = int(years[-1])
-        return f"{start_year}-{end_year} ({len(years) - 1} Years)"
+        return f"{start_year}-{end_year}"
     except (TypeError, ValueError):
         return "N/A"
 
@@ -95,7 +90,7 @@ def _build_report_basis_label(sim_config):
     return "N/A"
 
 
-def _build_portfolio_milestone(results, index):
+def _build_portfolio_milestone(results, index, activity_index):
     pre_tax_assets = _array_value(results, "pre_tax_assets", index)
     post_tax_assets = _array_value(results, "post_tax_assets", index)
     roth_assets = _array_value(results, "roth_assets", index)
@@ -103,6 +98,15 @@ def _build_portfolio_milestone(results, index):
     real_estate = _array_value(results, "real_estate", index)
 
     total_portfolio = pre_tax_assets + post_tax_assets + roth_assets + hsa_assets
+
+    activity = {}
+    if activity_index > 0:
+        activity = {
+            "Gains/Losses": float(results["investment_gains"][activity_index]),
+            "Fund Expenses": float(results["fund_expenses"][activity_index]),
+            "Deposits": float(results["portfolio_deposits"][activity_index]),
+            "Withdrawals": float(results["portfolio_withdrawals"][activity_index]),
+        }
 
     return {
         "Year": _array_value(results, "year", index),
@@ -113,97 +117,79 @@ def _build_portfolio_milestone(results, index):
         "Total Portfolio": total_portfolio,
         "Real Estate": real_estate,
         "Total Assets": total_portfolio + real_estate,
+        "Activity Year": int(results["year"][activity_index]),
+        "Activity": activity,
     }
 
 
-def _build_income_milestone(results, index):
-    employee_401k_contribution = _array_value(results, "employee_401k_contributions", index)
-    employee_hsa_contribution = _array_value(results, "hsa_employee_contributions", index)
+def _build_income_milestone(results, index, husband, wife, sim_config):
+    row = _build_year_row(results, index, husband, wife, sim_config)
 
-    gross_wages = _array_value(results, "wages", index) + employee_401k_contribution + employee_hsa_contribution
-    pensions_and_annuities = _array_value(results, "pensions", index) + _array_value(results, "annuities", index)
+    cash_label = "Other Cash from Portfolio"
+    if sim_config.include_realestate:
+        cash_label = "Other Cash from Assets"
 
-    investment_income = (
-        _array_value(results, "bond_interest", index)
-        + _array_value(results, "cash_interest", index)
-        + _array_value(results, "qualified_equity_distributions", index)
-    )
-
-    return {
-        "Year": _array_value(results, "year", index),
-        "Gross Wages": gross_wages,
-        "Special Income": _array_value(results, "special_income", index),
-        "Taxable RMD": _array_value(results, "rmd", index),
-        "Retirement Withdrawals": _array_value(results, "withdrawal", index),
-        "Social Security": _array_value(results, "social_security", index),
-        "Pensions and Annuities": pensions_and_annuities,
-        "Investment Income": investment_income,
-        "Gross Income": _array_value(results, "gross_income", index),
-        "Employee 401k Contribution": employee_401k_contribution,
-        "Taxes": _array_value(results, "taxes", index),
-        "Tax Bracket": _array_value(results, "tax_bracket", index),
-        "Net Income": _array_value(results, "net_income", index),
-
-        "Medicare Cost": _array_value(results, "medicare_cost", index),
-        "IRMAA": _array_value(results, "irmaa", index),
-        "Household Expenses": _array_value(results, "expenses", index),
-        "Net Cash Flow": _array_value(results, "net_cash_flow", index),
-        "Cash Flow Shortfall": _array_value(results, "cash_flow_shortfall", index),
-        "Fund Expenses": _array_value(results, "fund_expenses", index),
+    values = {
+        "Year": row["Year"],
+        "Gross Wages": row["Gross Wages"],
+        "Social Security": row["Social Security"],
+        "Pensions and Annuities": row["Pensions and Annuities"],
+        "Special Income": row["Special Income"],
+        "Gross Household Income": float(results["gross_household_income"][index]),
+        "Employee 401(k) / IRA Contributions": row["Employee 401(k) / IRA"],
+        "Employee HSA Contributions": row["Employee HSA Contribution"],
+        "RMDs": row["RMDs"],
+        "Taxes": row["Taxes"],
+        "Net Household Income": row["Net Household Income"],
     }
 
+    if "Scheduled Withdrawal" in row:
+        values["Scheduled Withdrawal"] = row["Scheduled Withdrawal"]
 
-def _calculate_retirement_index(results, husband, wife, sim_config):
-    years = results.get("year", [])
-    length = len(years)
+    values["HSA Payments"] = row["HSA Payments"]
+    values[cash_label] = row[cash_label]
+    values["Roth Contributions"] = row["Roth IRA Contributions"] + row["Workplace Roth Contributions"]
+    values["Medicare and IRMAA"] = row["Medicare Cost"] + row["IRMAA"]
+    values["Household Expenses"] = row["Household Expenses"]
+    values["Net Cash Flow"] = row["Net Cash Flow"]
+    values["Returned to Savings"] = row["Returned to Savings"]
+    values["Funding Gap"] = row["Funding Gap"]
 
-    if getattr(sim_config, "second_person_enabled", False):
-        retirement_index = max(
-            getattr(husband, "retire_age", 0) - getattr(husband, "age", 0),
-            getattr(wife, "retire_age", 0) - getattr(wife, "age", 0),
-        )
-    else:
-        retirement_index = getattr(husband, "retire_age", 0) - getattr(husband, "age", 0)
-
-    return _clamp_index(retirement_index, length)
+    return values
 
 
 def _build_portfolio_milestones(results, husband, wife, sim_config):
-    years = results.get("year", [])
-    length = len(years)
-    retirement_index = _calculate_retirement_index(results, husband, wife, sim_config)
+    last, retirement, compare, _ = select_summary_years(results, husband, wife, sim_config)
+
+    if compare:
+        middle = retirement
+        title = "Retirement"
+    else:
+        middle = (last + 1) // 2
+        title = "Mid-Simulation"
+
+    first = 0
+    if last > 0:
+        first = 1
+
+    end = len(results["year"]) - 1
 
     return {
-        "Start of Simulation": _build_portfolio_milestone(results, _clamp_index(0, length)),
-        "Retirement": _build_portfolio_milestone(results, retirement_index),
-        "End of Simulation": _build_portfolio_milestone(results, _clamp_index(length - 1, length)),
+        "Start of Simulation": _build_portfolio_milestone(results, 0, first),
+        title: _build_portfolio_milestone(results, middle, middle),
+        "End of Simulation": _build_portfolio_milestone(results, end, last),
     }
 
 
 def _build_income_milestones(results, husband, wife, sim_config):
-    years = results.get("year", [])
-    length = len(years)
-    retirement_index = _calculate_retirement_index(results, husband, wife, sim_config)
+    _, _, _, headings = select_summary_years(results, husband, wife, sim_config)
 
-    start_index = 1 if length > 1 else 0
-    before_retirement_index = _clamp_index(retirement_index - 1, length)
-    after_retirement_index = _clamp_index(retirement_index + 1, length)
-    end_index = _clamp_index(length - 1, length)
+    milestones = {}
+    for index, label in headings.items():
+        title = label.replace("\n", " ")
+        milestones[title] = _build_income_milestone(results, index, husband, wife, sim_config)
 
-    if results.get("terminal_year", -1) >= 0 and end_index > 0:
-        end_index -= 1
-
-    end_label = "End Simulation"
-
-    if results.get("terminal_year", -1) >= 0:
-        end_label = "Last Operating Year"
-
-    return {
-        "First Income Year": _build_income_milestone(results, start_index),
-        "Year Before Retirement": _build_income_milestone(results, before_retirement_index),
-        "Year After Retirement": _build_income_milestone(results, after_retirement_index),
-        end_label: _build_income_milestone(results, end_index),
-    }
+    return milestones
 
 
 def _build_simulation_totals(results, simulated_shortfall_rate=None):
@@ -239,6 +225,10 @@ def _build_simulation_totals(results, simulated_shortfall_rate=None):
         maximum_portfolio = 0.0
         minimum_portfolio = 0.0
 
+    # Include all asset funding available for household spending.
+    cash = build_cashflow_plot_breakdown(results, len(results["year"]))
+    funding = cash["rmd"] + cash["hsa_qualified_withdrawals"] + cash["withdrawal"]
+
     if simulated_shortfall_rate is None:
         simulated_shortfall_rate = results.get("simulated_shortfall_rate")
 
@@ -247,7 +237,7 @@ def _build_simulation_totals(results, simulated_shortfall_rate=None):
         "Portfolio End": portfolio_end,
         "Maximum Portfolio": maximum_portfolio,
         "Minimum Portfolio": minimum_portfolio,
-        "Total Income": float(sum(results.get("gross_income", []))),
+        "Total Income": float(results["gross_household_income"].sum()),
         "Total QCDs": float(sum(results.get("qcd_husband", [])) + sum(results.get("qcd_wife", []))),
         "Total Taxable RMDs": float(sum(results.get("taxable_rmd_husband", []))
                                     + sum(results.get("taxable_rmd_wife", []))),
@@ -256,7 +246,7 @@ def _build_simulation_totals(results, simulated_shortfall_rate=None):
         "Lifetime IRMAA": float(sum(results.get("irmaa", []))),
         "Household Expenses": float(sum(results.get("expenses", []))),
         "Lifetime Funding Gap": float(sum(results.get("funding_gap", []))),
-        "Total Cash Flow Shortfall": float(sum(results.get("cash_flow_shortfall", []))),
+        "Total Asset Funding": float(funding.sum()),
         "Fund Expenses": float(sum(results.get("fund_expenses", []))),
         "Scenarios That Depleted Portfolio": simulated_shortfall_rate,
     }
@@ -265,6 +255,11 @@ def _build_simulation_totals(results, simulated_shortfall_rate=None):
 def _build_simulation_snapshot(sim_config, results):
     years = results.get("year", [])
     effective_years = len(years) - 1 if len(years) > 0 else 0
+
+    # Exclude the terminal death snapshot from operating years.
+    if results["terminal_year"] >= 0 and effective_years > 0:
+        effective_years -= 1
+
     statistics = sim_config.market_period_selection["statistics"]
     inflation = statistics["inflation"]["geometric_mean"] + sim_config.inflation_delta * 100.0
 
@@ -287,7 +282,8 @@ def _build_simulation_snapshot(sim_config, results):
         "State of Residence": getattr(sim_config, "state_of_residence", None),
         "Withdrawal Strategy": _friendly_label(getattr(sim_config, "retirement_withdraw_mode", None)),
         "Rebalance Strategy": getattr(sim_config, "sim_initial_allocation_mode", None),
-        "Fund Expenses Enabled": getattr(sim_config, "use_fund_expenses", None),
+        "Include Real Estate": sim_config.include_realestate,
+        "Expense Mode": sim_config.always_use_expense_mode,
     }
 
 
@@ -417,6 +413,7 @@ def _build_household_retirement_table(husband, wife, sim_config):
         ("Social Security Start Age", "ss_age", _fmt_assumption_number, False),
         ("Pension Amount", "pension", _fmt_assumption_currency, True),
         ("Pension Start Age", "pension_age", _fmt_assumption_number, False),
+        ("Pension COLA (% of Inflation)", "pension_inflation_adjustment_pct", _fmt_assumption_percent, False),
         ("Annuity Amount", "annuity", _fmt_assumption_currency, True),
         ("Annuity Start Age", "annuity_age", _fmt_assumption_number, False),
         ("Employee 401(k) / IRA", "annual_401k_contribution", _fmt_assumption_currency, True),
@@ -506,22 +503,39 @@ def _build_special_income_rows(sim_config):
 
 
 def _build_withdrawal_assumptions(sim_config):
-    if getattr(sim_config, "always_use_expense_mode", False):
-        return None
+    settings = {}
 
-    mode = getattr(sim_config, "retirement_withdraw_mode", None)
-    normalized_mode = str(mode or "").lower()
+    if sim_config.always_use_expense_mode:
+        settings["Spending Mode"] = "Expense Mode"
+        settings["Spending Basis"] = "Entered household expenses throughout the simulation."
+    else:
+        settings["Spending Mode"] = "Withdrawal Mode"
+        settings["Before Retirement"] = "Entered expenses apply until all surviving household members retire."
 
-    assumptions = {"Withdrawal Method": _friendly_label(mode)}
+        mode = sim_config.retirement_withdraw_mode
+        settings["Withdrawal Method"] = _friendly_label(mode)
 
-    if "percent" in normalized_mode or "percentage" in normalized_mode:
-        assumptions["Initial Withdrawal Rate"] = getattr(sim_config, "retirement_withdraw_pct", None)
+        if mode in ("Percentage", "Percentage + Inflation"):
+            settings["Initial Withdrawal Rate"] = float(sim_config.retirement_withdraw_pct)
+            settings["Withdrawal Base"] = "The selected percentage of the opening portfolio in the first withdrawal year."
+        elif mode in ("Fixed Dollar Amount", "Fixed Dollar Amount + Inflation"):
+            settings["Annual Withdrawal Base"] = float(sim_config.retirement_withdraw_dollars)
 
-    if "dollar" in normalized_mode:
-        assumptions["Fixed Annual Withdrawal"] = getattr(sim_config, "retirement_withdraw_dollars", None)
+        if mode == "Percentage + Inflation":
+            settings["Inflation Adjustment"] = "Begins in the first withdrawal year and continues annually."
+        elif mode == "Fixed Dollar Amount + Inflation":
+            settings["Inflation Adjustment"] = "Begins at the start of the simulation, including years before retirement."
+        elif mode == "Off":
+            settings["Withdrawal Schedule"] = "No scheduled withdrawals. Mandatory payments still apply."
+        else:
+            settings["Inflation Adjustment"] = "None. The scheduled dollar amount stays constant."
 
-    return assumptions
+        settings["Gross Withdrawals"] = "RMDs and QCDs count toward the schedule. QCDs provide no spending cash."
+        settings["Mandatory Costs"] = "Taxes and Medicare costs can require additional withdrawals."
 
+    settings["Real Estate Available for Spending"] = sim_config.include_realestate
+
+    return settings
 
 
 def _build_sequence_of_returns_assumptions(sim_config):
@@ -598,8 +612,16 @@ def _build_assumptions_summary(
         },
     }
 
-    if withdrawal_assumptions is not None:
-        assumptions["Withdrawals Automatically Calculated"] = withdrawal_assumptions
+    assumptions["Spending and Withdrawals"] = withdrawal_assumptions
+
+    if sim_config.second_person_enabled:
+        assumptions["Survivor Assumptions"] = {
+            "Household Expenses": "75% of entered expenses starting in the year of first death, while expenses apply.",
+            "Social Security": "The larger benefit applies once the survivor reaches their selected claiming age.",
+            "Pensions and Annuities": "Payments end at the owner's modeled death.",
+            "Financial Assets": "The surviving spouse receives the deceased spouse's financial accounts.",
+            "Tax Filing Status": "Joint in the year of first death. Single beginning the following year.",
+        }
 
     if sequence_assumptions is not None:
         assumptions["Sequence-of-Returns Scenario"] = sequence_assumptions
@@ -1001,6 +1023,13 @@ def _fmt_assumption_sex(value):
     return value.capitalize()
 
 
+def _fmt_assumption_percent(value):
+    if value is None:
+        return "N/A"
+
+    return f"{float(value):g}%"
+
+
 def _fmt_assumption_number(value):
     if value is None:
         return "N/A"
@@ -1019,15 +1048,14 @@ def build_summary_report_data_from_pipeline(
     expenses,
     sim_config,
 ):
-    original_config = sim_config
+    p, results = run_report_projection(
+        husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config
+    )
 
-    sim_config = replace(sim_config, include_realestate=True, calculate_simulated_shortfall_rate=False)
+    # Use the same gross household income calculation as the Income plot.
+    income = build_income_plot_breakdown(results, len(results["year"]))
+    results["gross_household_income"] = sum(income.values())
 
-    p = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, force_num_sims=1)
-
-    sim_config = original_config
-
-    results = p["summary_results"]
     report_options = dict(getattr(sim_config, "report_options", {}) or {})
 
     # Automatic withdrawals replace household expenses during retirement.

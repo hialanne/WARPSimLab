@@ -52,22 +52,22 @@ def test_income_tab_shows_only_external_household_income(income_tab):
         "Social Security": ["$0", "$0", "$30,000", "$30,000"],
         "Pensions and Annuities": ["$0", "$0", "$18,000", "$18,000"],
         "Special Income": ["$1,000", "$2,000", "$3,000", "$4,000"],
-        "Total Income": ["$93,000", "$82,800", "$51,000", "$52,000"],
+        "Gross Household Income": ["$93,000", "$82,800", "$51,000", "$52,000"],
     }
 
 
 def test_income_rows_add_to_the_emphasized_total(income_tab):
     rows = grid_rows(income_tab)
     for column in range(4):
-        amounts = [dollars(cells[column].options["text"]) for label, cells in rows.items() if label != "Total Income"]
-        assert sum(amounts) == dollars(rows["Total Income"][column].options["text"])
-    assert {cell.options["font"] for cell in rows["Total Income"]} == {"bold"}
+        amounts = [dollars(cells[column].options["text"]) for label, cells in rows.items() if label != "Gross Household Income"]
+        assert sum(amounts) == dollars(rows["Gross Household Income"][column].options["text"])
+    assert {cell.options["font"] for cell in rows["Gross Household Income"]} == {"bold"}
     assert {cell.options["font"] for cell in rows["Gross Wages"]} == {"body"}
 
 
 def test_income_note_explains_what_is_excluded(income_tab):
     assert notes(income_tab).splitlines() == [
-        "Total Income includes income from outside your investment portfolio, before taxes.",
+        "Gross Household Income includes income from outside your investment portfolio, before taxes.",
         "Withdrawals, including RMDs, transfer money from your portfolio to your household.",
         "Reinvested interest and equity distributions remain in the portfolio."]
 
@@ -79,4 +79,4 @@ def test_small_negative_income_is_not_negative_zero(monkeypatch, results):
     person = SimpleNamespace(age=70, retire_age=60)
     dialog = make_dialog(results, person, person, SimpleNamespace(second_person_enabled=False))
     rows = grid_texts(build_tab(monkeypatch, build_income_tab, dialog))
-    assert rows["Special Income"] == rows["Total Income"] == ["$0", "$0", "$-1", "$-1,234"]
+    assert rows["Special Income"] == rows["Gross Household Income"] == ["$0", "$0", "$-1", "$-1,234"]
