@@ -84,8 +84,6 @@ class SimulationConfig:
     calculate_simulated_shortfall_rate: bool | None = None
     annotate_plots: bool = False
     constant_y_plots: bool = False
-    output_csv: str = "None"
-    csv_output_dir: str | None = None
     warpsimlab_version: str = "Unknown"
     loaded_data_file: str | None = None
 

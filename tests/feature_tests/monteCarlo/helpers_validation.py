@@ -47,8 +47,6 @@ def make_sim_config(**overrides):
         constant_y_plots=False,
         rebalance_every_year=False,
         include_realestate=True,
-        output_csv="None",
-        csv_output_dir=None,
         retirement_withdraw_mode="None",
         retirement_withdraw_pct=0.04,
         retirement_withdraw_dollars=0,

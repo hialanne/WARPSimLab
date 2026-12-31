@@ -375,11 +375,7 @@ def test_save_cumulative_operating_balance_report_plot_computes_cumulative_balan
     filename = "operating_balance.png"
     years_to_simulate = np.array([2025, 2026, 2027, 2028])
     net_profit = np.array([0.0, 10.0, -5.0, 20.0])
-    portfolio_plot_data = SimpleNamespace(
-        percentiles={
-            "median": np.array([100.0, 110.0, 105.0, 125.0]),
-        }
-    )
+    funding_gap = np.array([0.0, 0.0, 5.0, 0.0])
     husband = SimpleNamespace(name="Husband")
     wife = SimpleNamespace(name="Wife")
     sim_config = SimpleNamespace()
@@ -389,7 +385,7 @@ def test_save_cumulative_operating_balance_report_plot_computes_cumulative_balan
         filename=filename,
         years_to_simulate=years_to_simulate,
         net_profit=net_profit,
-        portfolio_plot_data=portfolio_plot_data,
+        funding_gap=funding_gap,
         husband=husband,
         wife=wife,
         sim_config=sim_config,
@@ -405,7 +401,7 @@ def test_save_cumulative_operating_balance_report_plot_computes_cumulative_balan
     np.testing.assert_allclose(args[1], years_to_simulate)
     np.testing.assert_allclose(args[2], net_profit)
     np.testing.assert_allclose(args[3], np.array([0.0, 10.0, 5.0, 25.0]))
-    np.testing.assert_allclose(args[4], np.array([100.0, 110.0, 105.0, 125.0]))
+    np.testing.assert_allclose(args[4], funding_gap)
     assert args[5] is husband
     assert args[6] is wife
     assert args[7] is sim_config
@@ -431,18 +427,12 @@ def test_save_cumulative_operating_balance_handles_single_year_net_profit(
 
     monkeypatch.setattr(mod, "draw_operating_balance", fake_draw_operating_balance)
 
-    portfolio_plot_data = SimpleNamespace(
-        percentiles={
-            "median": np.array([100.0]),
-        }
-    )
-
     mod.save_cumulative_operating_balance_report_plot(
         output_folder=str(tmp_path),
         filename="operating_balance.png",
         years_to_simulate=np.array([2025]),
         net_profit=np.array([99.0]),
-        portfolio_plot_data=portfolio_plot_data,
+        funding_gap=np.array([0.0]),
         husband=SimpleNamespace(),
         wife=SimpleNamespace(),
         sim_config=SimpleNamespace(),
@@ -468,7 +458,7 @@ def test_save_cumulative_operating_balance_clears_figure_when_draw_raises(
             filename="operating_balance.png",
             years_to_simulate=[2025],
             net_profit=[0.0],
-            portfolio_plot_data=SimpleNamespace(percentiles={"median": [100.0]}),
+            funding_gap=[0.0],
             husband=SimpleNamespace(),
             wife=SimpleNamespace(),
             sim_config=SimpleNamespace(),
@@ -532,7 +522,7 @@ def test_fixed_margins_keep_all_report_plot_text_visible(tmp_path, monkeypatch, 
         breakdown = {"ss": flow / 2, "withdrawal": flow / 2}
         mod.save_income_projection_report_plot(folder, f"{sim_type}.png", 10, flow, flow, breakdown, flow / 5, flow / 2, husband, wife,
                                                make_simulation(sim_type=sim_type, **options))
-    mod.save_cumulative_operating_balance_report_plot(folder, "balance.png", 10, flow, plot_data, husband, wife, config)
+    mod.save_cumulative_operating_balance_report_plot(folder, "balance.png", 10, flow, np.zeros(11), husband, wife, config)
     paths = growth * np.linspace(0.4, 1.6, 6)[:, None]
     mod.save_historical_window_highlight_report_plot(folder, "highlight.png", years, paths, np.arange(1960, 1966), [5, 4], [0, 1])
     rows = _taxable_source_rows((0.0, 45_000.0 * scale, 96_000.0 * scale))

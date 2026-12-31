@@ -215,7 +215,8 @@ def test_render_simulation_highlights_includes_shortfall_and_negative_class():
 
     assert "Portfolio End Value" in html
     assert "Scenarios That Depleted Portfolio" in html
-    assert "12.50%" in html
+    assert "12%" in html
+    assert "12.5" not in html
     assert "negative" in html
 
 

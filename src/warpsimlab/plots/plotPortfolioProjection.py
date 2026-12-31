@@ -105,8 +105,10 @@ def draw_portfolio_projection(
             sim_type_text = "Historical Windows Portfolio"
         else:
             sim_type_text = "Monte Carlo Portfolio"
+        value_label = "Portfolio Value ($)"
     else:
-        sim_type_text = "Portfolio"
+        sim_type_text = simulation_data.total_label
+        value_label = f"{simulation_data.total_label} ($)"
 
     ax.set_title(f"{sim_type_text}  ({spending_mode} - {value_type})")
 
@@ -181,7 +183,7 @@ def draw_portfolio_projection(
 
     ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda x, _: f'{int(x):,}'))
     ax.set_xlabel("Year")
-    ax.set_ylabel("Portfolio Value ($)")
+    ax.set_ylabel(value_label)
     ax.grid(True, axis="y", linestyle="--", alpha=0.7)
 
     ax.figure.subplots_adjust(left=0.15, right=0.98)
@@ -372,7 +374,7 @@ def _plot_monte_carlo_assets(ax, years_list, simulation_data, total_color, sim_c
             ("pct30",  BLUE_CYAN_CMAP(0.70), 2.0, 0.70, "40% of projected results within this range"),
             ("pct40",  BLUE_CYAN_CMAP(0.80), 2.0, 0.80, "20% of projected results within this range"),
 
-            ("median", BLUE_CYAN_CMAP(0.95), 3.5, 1.00, "Median Total Assets"),
+            ("median", BLUE_CYAN_CMAP(0.95), 3.5, 1.00, "Median Portfolio Value"),
 
             ("pct60",  BLUE_CYAN_CMAP(0.80), 2.0, 0.80, None),
             ("pct70",  BLUE_CYAN_CMAP(0.70), 2.0, 0.70, None),
@@ -447,7 +449,7 @@ def _plot_monte_carlo_assets(ax, years_list, simulation_data, total_color, sim_c
         if "median" in percentiles:
             median_values = np.array(percentiles["median"])
             ax.plot(years_list[:len(median_values)], median_values, color=BLUE_CYAN_CMAP(0.95),
-                    linewidth=4, label="Median Total Assets")
+                    linewidth=4, label="Median Portfolio Value")
 
 
 def _plot_monte_carlo_all_lines(ax, years_list, simulation_data, total_color):
@@ -484,7 +486,7 @@ def _plot_monte_carlo_all_lines(ax, years_list, simulation_data, total_color):
     if "median" in simulation_data.percentiles:
         median_values = np.asarray(simulation_data.percentiles["median"])
         ax.plot(years_list[:len(median_values)], median_values, color=total_color,
-                linewidth=3, label="Median Total Assets")
+                linewidth=3, label="Median Portfolio Value")
 
 
 def _plot_sub_category_assets(ax, years_list, simulation_data, sim_config):
@@ -571,9 +573,13 @@ def _plot_baseline_line(ax, years_list, simulation_data, line_color, label_prefi
 
 def _plot_overlays(ax, years_list, simulation_data, sim_config, husband=None, wife=None):
     """
-    Plot optional overlays above the baseline.
-    Assumes baseline is already net of taxes and fund expenses.
-    Each overlay represents the portfolio value including the given deduction.
+    Plot optional tax, fund expense and retirement year overlays.
+
+    Shaded areas show the cumulative impact of taxes and fund expenses
+    on portfolio balances, including the effects of compounding.
+
+    When both overlays are selected, taxes are removed first, followed
+    by fund expenses, so the combined impacts are not double counted.
     """
 
     median = simulation_data.percentiles["median"]
@@ -586,7 +592,7 @@ def _plot_overlays(ax, years_list, simulation_data, sim_config, husband=None, wi
             simulation_data.median_without_taxes,
             color=COLOR_OVERLAY_TAXES,
             alpha=ALPHA_OVERLAY,
-            label="With Taxes"
+            label="Tax Impacts"
         )
 
     # Fund expenses overlay
@@ -597,27 +603,27 @@ def _plot_overlays(ax, years_list, simulation_data, sim_config, husband=None, wi
             simulation_data.median_without_fund_expenses,
             color=COLOR_OVERLAY_FEES,
             alpha=ALPHA_OVERLAY,
-            label="With Fund Expenses"
+            label="Fund Expense Impacts"
         )
 
     # Taxes + Fund Expenses overlay
     if sim_config.overlay_tax_impacts and sim_config.overlay_fund_expense_impacts:
-            ax.fill_between(
-                years_list,
-                median,
-                simulation_data.median_without_taxes,
-                color=COLOR_OVERLAY_TAXES_FEES,
-                alpha=ALPHA_OVERLAY,
-                label="Taxes Impacts"
-            )
-            ax.fill_between(
-                years_list,
-                simulation_data.median_without_taxes,
-                simulation_data.median_without_taxes_or_fund_expenses,
-                color=COLOR_OVERLAY_FEES,
-                alpha=ALPHA_OVERLAY,
-                label="Fund Expense Impacts"
-            )
+        ax.fill_between(
+            years_list,
+            median,
+            simulation_data.median_without_taxes,
+            color=COLOR_OVERLAY_TAXES_FEES,
+            alpha=ALPHA_OVERLAY,
+            label="Tax Impacts"
+        )
+        ax.fill_between(
+            years_list,
+            simulation_data.median_without_taxes,
+            simulation_data.median_without_taxes_or_fund_expenses,
+            color=COLOR_OVERLAY_FEES,
+            alpha=ALPHA_OVERLAY,
+            label="Fund Expense Impacts"
+        )
 
     # Retirement year overlay
     if sim_config.overlay_retirement_age and husband is not None:

@@ -19,7 +19,7 @@ def build_summary_tab(dialog, notebook):
     def fmt_pct(value):
         if value is None:
             return "N/A"
-        return f"{value:.1f}%"
+        return f"{value:.0f}%"
 
 
     def funding_gap_color(value):

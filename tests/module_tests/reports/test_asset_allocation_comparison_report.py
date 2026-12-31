@@ -49,7 +49,7 @@ def test_format_helpers():
     assert mod._fmt_currency(1234.0) == "$1,234"
     assert mod._fmt_currency(-1234.0) == "-$1,234"
 
-    assert mod._fmt_percent(12.34) == "12.3%"
+    assert mod._fmt_percent(12.34) == "12%"
 
     assert mod._fmt_allocation_percent(60.0) == "60%"
     assert mod._fmt_allocation_percent(62.5) == "62.5%"
@@ -160,7 +160,7 @@ def test_render_portfolio_results_marks_current_and_zero():
                 60.0,
                 current=True,
                 ending_portfolio=0.0,
-                depletion_percent=12.5,
+                depletion_percent=12.6,
             ),
             make_case(80.0, depletion_percent=20.0),
         ]
@@ -171,9 +171,8 @@ def test_render_portfolio_results_marks_current_and_zero():
     )
 
     # Each row shows its Monte Carlo depletion percentage.
-    assert "3.0%" in html
-    assert "12.5%" in html
-    assert "20.0%" in html
+    for depletion in ("3%", "13%", "20%"):
+        assert f">{depletion}<" in "".join(html.split())
 
     assert "Portfolio Results by Allocation" in html
     assert "60% - Current" in html

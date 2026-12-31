@@ -35,18 +35,7 @@ class ExecutiveSummaryReportFrame(ScalableFrameMixin, ttk.Frame):
         "open_report_in_browser": False,
     }
 
-    OLD_TO_NEW_OPTION_PATHS = {
-        "include_portfolio_plot": (["portfolio_visuals", "include_normal_projection"], True),
-        "include_income_plot": (["income_visuals", "include_normal_income"], True),
-        "include_operating_balance_plot": (["cash_flow_visuals", "include_cumulative_operating_balance"], False),
-        "include_historical_windows": (["portfolio_visuals", "include_historical_windows_analysis"], False),
-        "include_monte_carlo": (["portfolio_visuals", "include_monte_carlo_analysis"], False),
-        "include_simulation_summary": (["include_simulation_summary"], True),
-        "include_assumptions_appendix": (["include_assumptions_appendix"], True),
-        "output_format": (["output_format"], "HTML"),
-    }
-
-
+    
     def __init__(self, parent, report_options, parent_gui, title="Executive Summary"):
         super().__init__(parent, padding=10)
 
@@ -239,15 +228,16 @@ class ExecutiveSummaryReportFrame(ScalableFrameMixin, ttk.Frame):
             "Include cash flow separated into its component sources.",
         )
 
-        row += 1
-        row = self._add_section_label_to_frame(parent, "Operating Balance Visuals", row)
-        row = self._add_check_path_to_frame(
-            parent,
-            "Include cumulative operating balance",
-            ["operating_balance_visuals", "include_cumulative_operating_balance"],
-            row,
-            "Include the accumulated difference between cash inflows and outflows over time.",
-        )
+        if self.parent_gui.simulation_controls.get("always_use_expense_mode", False):
+            row += 1
+            row = self._add_section_label_to_frame(parent, "Operating Balance Visuals", row)
+            row = self._add_check_path_to_frame(
+                parent,
+                "Include cumulative operating balance",
+                ["operating_balance_visuals", "include_cumulative_operating_balance"],
+                row,
+                "Show accumulated household net cash flow and identify years with unpaid obligations.",
+            )
 
         row += 1
         row = self._add_section_label_to_frame(parent, "Portfolio Visuals", row)
@@ -326,10 +316,6 @@ class ExecutiveSummaryReportFrame(ScalableFrameMixin, ttk.Frame):
 
             if key in scalar_options:
                 normalized[key] = value
-
-        for old_key, (new_path, _default_value) in self.OLD_TO_NEW_OPTION_PATHS.items():
-            if old_key in report_options:
-                self._set_option_path_in_dict(normalized, new_path, report_options[old_key])
 
         return normalized
 

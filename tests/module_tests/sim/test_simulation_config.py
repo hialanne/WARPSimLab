@@ -25,6 +25,8 @@ def test_schema_and_required_inputs_match_approved_design(scenario_builders):
     # 4.7.0: 77 former fields, less 13 legacy market inputs, plus market_period_selection.
     removed = {"inflation_rate", "eq_mean", "bd_mean", "cs_mean", "re_mean", "eq_std", "bd_std", "cs_std", "re_std",
                "return_correlation_matrix", "return_asset_order", "post_tax_bond_interest_yield", "post_tax_cash_interest_yield"}
+    # CSV export became a reporting feature, so the simulation no longer carries its settings.
+    removed |= {"output_csv", "csv_output_dir"}
     assert len(fields(SimulationConfig)) == 77 - len(removed) + 1
     for config_field in fields(SimulationConfig):
         assert config_field.name not in removed

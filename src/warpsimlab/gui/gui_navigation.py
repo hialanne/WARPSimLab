@@ -138,6 +138,17 @@ class PortfolioSimulatorGUI_NavigationMixin(ScalableClientMixin):
             )
 
 
+    def _update_operating_balance_menu(self):
+        if not self._advanced_only():
+            return
+
+        state = "disabled"
+        if self.simulation_controls.get("always_use_expense_mode", False):
+            state = "normal"
+
+        self.results_menu.entryconfigure("Cumulative Operating Balance", state=state)
+
+
     def _apply_mode_to_results_button(self):
         if not hasattr(self, "results_button"):
             return
@@ -417,7 +428,7 @@ class PortfolioSimulatorGUI_NavigationMixin(ScalableClientMixin):
             row=0, column=6, padx=(25, 15), pady=2
         )
         self.results_button.configure(font=self._navigation_font)
-        self.results_menu.configure(font=self._menu_font)
+        self.results_menu.configure(font=self._menu_font, postcommand=self._update_operating_balance_menu)
 
         self.reports_button, self.reports_menu, self._show_reports_menu = create_dropdown_button(
             self.button_frame, text="Reports \u25BE", menu_labels_and_commands=[],

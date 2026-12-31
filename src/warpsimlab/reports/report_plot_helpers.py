@@ -214,9 +214,8 @@ def save_income_projection_report_plot(
 
 
 def save_cumulative_operating_balance_report_plot(output_folder, filename, years_to_simulate,
-                                                  net_profit, portfolio_plot_data, husband, wife,
+                                                  net_profit, funding_gap, husband, wife,
                                                   sim_config):
-
     """
     Save a cumulative operating balance plot for report use.
 
@@ -236,18 +235,13 @@ def save_cumulative_operating_balance_report_plot(output_folder, filename, years
     if len(net_profit) > 1:
         operating_balance[1:] = np.cumsum(net_profit[1:])
 
-    portfolio_value = np.array(
-        portfolio_plot_data.percentiles["median"],
-        dtype=float,
-    )
-
     fig = Figure(figsize=(16, 9))
     FigureCanvasAgg(fig)
     ax = fig.subplots()
 
     try:
         draw_operating_balance(ax, years_to_simulate, net_profit, operating_balance,
-                               portfolio_value, husband, wife, sim_config)
+                               funding_gap, husband, wife, sim_config)
 
         fig.savefig(image_path, dpi=200,
                     pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})

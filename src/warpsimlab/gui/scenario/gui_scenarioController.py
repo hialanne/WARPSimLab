@@ -11,13 +11,13 @@ SCENARIO_MODE_CASHFLOW_COMPARE = "cashflow_compare"
 SCENARIO_MODE_PORTFOLIO_COMPARE = "portfolio_compare"
 
 SCENARIO_PLOT_STYLE_FILL = "fill"
-SCENARIO_PLOT_STYLE_HISTORICAL_RISK = "historical_risk"
+SCENARIO_PLOT_STYLE_MONTE_CARLO = "monte_carlo"
 SCENARIO_PLOT_STYLE_SUB_CATEGORIES = "sub_categories"
 SCENARIO_PLOT_STYLE_PRE_POST_TAX = "pre_post_tax"
 
 SCENARIO_PLOT_STYLE_OPTIONS = [
     ("Fill", SCENARIO_PLOT_STYLE_FILL),
-    ("Historical Risk", SCENARIO_PLOT_STYLE_HISTORICAL_RISK),
+    ("Monte Carlo Risk", SCENARIO_PLOT_STYLE_MONTE_CARLO),
     ("Sub Categories", SCENARIO_PLOT_STYLE_SUB_CATEGORIES),
     ("Tax-Deferred / Taxable Savings", SCENARIO_PLOT_STYLE_PRE_POST_TAX),
 ]
@@ -72,7 +72,7 @@ class ScenarioController(ScalableClientMixin):
         self._pending_job_id = None
 
         self._deterministic_debounce_ms = 20
-        self._historical_debounce_ms = 200
+        self._monte_carlo_debounce_ms = 200
 
         self._is_redrawing = False
         self._needs_redraw = False
@@ -585,8 +585,8 @@ class ScenarioController(ScalableClientMixin):
             self._pending_job_id = None
             self.run_and_redraw()
 
-        if self.plot_style == SCENARIO_PLOT_STYLE_HISTORICAL_RISK:
-            delay_ms = self._historical_debounce_ms
+        if self.plot_style == SCENARIO_PLOT_STYLE_MONTE_CARLO:
+            delay_ms = self._monte_carlo_debounce_ms
         else:
             delay_ms = self._deterministic_debounce_ms
 
@@ -641,7 +641,7 @@ class ScenarioController(ScalableClientMixin):
 
 
     def _update_include_realestate_visibility(self):
-        if self.plot_style == SCENARIO_PLOT_STYLE_HISTORICAL_RISK:
+        if self.plot_style == SCENARIO_PLOT_STYLE_MONTE_CARLO:
             self.include_realestate_cb.configure(state="disabled")
         else:
             self.include_realestate_cb.configure(state="normal")
@@ -661,6 +661,14 @@ class ScenarioController(ScalableClientMixin):
         self.plot_style_dropdown.selection_clear()
         self.window.focus_set()
 
+        self._recompute_baseline_and_scenario()
+
+
+    def _recompute_baseline_and_scenario(self):
+        """
+        Plot style and real estate inclusion must apply equally to the
+        baseline and scenario so their results remain comparable.
+        """
         if self.session_active:
             self._cancel_pending_update()
             self._needs_redraw = False
@@ -836,7 +844,7 @@ class ScenarioController(ScalableClientMixin):
         self.include_realestate_var = tk.BooleanVar(value=bool(controls.get("include_realestate", False)))
         self.include_realestate_cb = ttk.Checkbutton(
             controls_frame, text="Include Real Estate", variable=self.include_realestate_var,
-            command=self.schedule_update, style="Scenario.TCheckbutton"
+            command=self._recompute_baseline_and_scenario, style="Scenario.TCheckbutton"
         )
         self.include_realestate_cb.grid(row=6, column=0, sticky="w")
         self._update_include_realestate_visibility()
@@ -962,7 +970,7 @@ class ScenarioController(ScalableClientMixin):
 
 
     def _compute_baseline_results(self):
-        include_realestate = bool(self.main_gui.simulation_controls.get("include_realestate", False))
+        include_realestate = self.include_realestate_var.get()
         self.state_manager.compute_baseline_results(include_realestate, self.plot_style)
 
 

@@ -4,7 +4,6 @@ from dataclasses import replace
 
 from .simulation import run_pipeline
 from src.warpsimlab.plots.plotPortfolioProjection import plot_portfolio_projection
-from src.warpsimlab.plots import io  # ensure io.py is imported
 
 
 def run_sim_portfolio(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, *, root=None):
@@ -32,10 +31,3 @@ def run_sim_portfolio(husband_portfolio, wife_portfolio, husband, wife, expenses
         husband=husband,
         wife=wife, root=root)
 
-    # --------------------------
-    # Optional CSV output
-    # --------------------------
-    if sim_config.output_csv == "Output":
-        csv_file = io.write_portfolio_results_csv(years_list, simulation_data, sim_config, prefix='portfolio_simulation')
-        if csv_file:
-            print(f"Portfolio simulation results written to: {csv_file}")

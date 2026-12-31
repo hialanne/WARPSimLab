@@ -32,6 +32,7 @@ def parent_gui():
 
     return SimpleNamespace(
         calls=calls,
+        simulation_controls={"always_use_expense_mode": True},
         edit_blank=edit_blank,
         run_simulation_from_gui=run_simulation_from_gui,
     )
@@ -213,3 +214,10 @@ def test_cancel_changes_restores_vars_from_original_options(tk_root, parent_gui,
     assert frame.working_options["portfolio_visuals"]["include_normal_projection"] is True
     assert frame.working_options["output_format"] == "HTML"
     assert parent_gui.calls == [("edit_blank", None)]
+
+
+@pytest.mark.parametrize("expense_mode", [False, True])
+def test_operating_balance_option_is_offered_only_in_expense_mode(tk_root, parent_gui, mod, expense_mode):
+    parent_gui.simulation_controls["always_use_expense_mode"] = expense_mode
+    frame = mod.ExecutiveSummaryReportFrame(tk_root, report_options={}, parent_gui=parent_gui)
+    assert ("operating_balance_visuals.include_cumulative_operating_balance" in frame.vars) is expense_mode

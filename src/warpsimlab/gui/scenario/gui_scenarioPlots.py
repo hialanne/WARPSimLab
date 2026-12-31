@@ -4,6 +4,7 @@ from dataclasses import replace
 import tkinter as tk
 import matplotlib.pyplot as plt
 
+from src.warpsimlab.plots.plotYearlyIncome import build_income_plot_breakdown, build_cashflow_plot_breakdown
 from src.warpsimlab.plots.plotYearlyIncome import draw_yearly_income
 from src.warpsimlab.plots.plotPortfolioProjection import draw_portfolio_projection
 from src.warpsimlab.gui.gui_settings import SCENARIO_LAYOUT_REMEMBER, geometry_is_visible, save_display_settings
@@ -322,7 +323,11 @@ class ScenarioPlotManager:
         """
         Return a display-only sim_config copy for plot rendering tweaks.
         """
-        sim_config = result["sim_config"]
+        if panel["plot_family"] == PLOT_FAMILY_PORTFOLIO:
+            sim_config = result["portfolio_config"]
+        else:
+            sim_config = result["sim_config"]
+
         sim_config = replace(sim_config, use_snapshot_annotations=bool(annotations_enabled), scenario_explorer_annotations=[])
 
         if panel["plot_family"] == PLOT_FAMILY_INCOME:
@@ -384,30 +389,16 @@ class ScenarioPlotManager:
         ax.clear()
 
         if panel["plot_family"] == PLOT_FAMILY_INCOME:
-            breakdown = {
-                key: values[:flow_end]
-                for key, values in p["breakdown_by_class"].items()
-            }
-            income_keys = ["work", "pension", "annuity", "ss", "special_income"]
-            income_total = sum(breakdown[key] for key in income_keys)
+            breakdown = build_income_plot_breakdown(p["summary_results"], flow_end)
+            income_total = sum(breakdown.values())
 
             draw_yearly_income(ax, flow_years, p["net_profit"][:flow_end], income_total,
                                breakdown, p["taxes"][:flow_end], p["expense_amt"][:flow_end],
                                husband, wife, sim_config, show_subtitle=False)
 
         elif panel["plot_family"] == PLOT_FAMILY_CASHFLOW:
-            breakdown = {
-                key: values[:flow_end]
-                for key, values in p["breakdown_by_class"].items()
-            }
-
-            income_keys = ["work", "pension", "annuity", "ss", "special_income"]
-            breakdown["income"] = sum(breakdown[key] for key in income_keys)
-
-            cashflow_keys = [
-                "income", "rmd", "withdrawal", "cash_interest", "bond_interest", "qualified_equity_distributions",
-            ]
-            cashflow_total = sum(breakdown[key] for key in cashflow_keys)
+            breakdown = build_cashflow_plot_breakdown(p["summary_results"], flow_end)
+            cashflow_total = sum(breakdown.values())
 
             draw_yearly_income(ax, flow_years, p["net_profit"][:flow_end], cashflow_total,
                                breakdown, p["taxes"][:flow_end], p["expense_amt"][:flow_end],

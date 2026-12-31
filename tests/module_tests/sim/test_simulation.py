@@ -42,6 +42,7 @@ class DummyExpenses:
 class FakePortfolioPlotData:
     years: Any
     percentiles: Any
+    total_label: Any = None
     cash: Any = None
     bonds: Any = None
     realestate: Any = None

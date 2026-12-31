@@ -6,6 +6,7 @@ import os
 from datetime import datetime
 
 from .simulation import run_pipeline
+from src.warpsimlab.plots.plotYearlyIncome import build_income_plot_breakdown, build_cashflow_plot_breakdown
 from src.warpsimlab.reports.report_data import SummaryReportData
 from src.warpsimlab.reports.summary_report import generate_summary_report
 from src.warpsimlab.utils.person_labels import person_display_name
@@ -700,25 +701,16 @@ def _save_income_plot(
 
     flow_end = flow_years + 1
 
-    breakdown = {key: values[:flow_end] for key, values in p['breakdown_by_class'].items()}
-
-    income_keys = ["work", "pension", "annuity", "ss", "special_income"]
-
-    cashflow_extra_keys = ['rmd', 'withdrawal', 'tax_funding_withdrawal', 'bond_interest', 'cash_interest', 'qualified_equity_distributions']
-
     if sim_type == "income_sim":
-        plot_breakdown = {key: breakdown[key].copy() for key in income_keys}
+        plot_breakdown = build_income_plot_breakdown(p["summary_results"], flow_end)
 
     elif sim_type == "cashflow_sim":
-        plot_breakdown = {"income": sum(breakdown[key] for key in income_keys)}
-
-        for key in cashflow_extra_keys:
-            plot_breakdown[key] = breakdown[key].copy()
+        plot_breakdown = build_cashflow_plot_breakdown(p["summary_results"], flow_end)
 
     else:
         raise ValueError(f"Unsupported report income plot sim_type: {sim_type}")
 
-    plot_total = sum(plot_breakdown[key] for key in plot_breakdown)
+    plot_total = sum(plot_breakdown.values())
 
     return save_income_projection_report_plot(
         output_folder=output_folder,
@@ -972,7 +964,7 @@ def _build_report_plot_assets(
                 filename="cumulative_operating_balance.png",
                 years_to_simulate=flow_years,
                 net_profit=p["net_profit"][:flow_end],
-                portfolio_plot_data=p["portfolio_plot_data"],
+                funding_gap=p["summary_results"]["funding_gap"][:flow_end],
                 husband=husband,
                 wife=wife,
                 sim_config=sim_config,
@@ -1038,7 +1030,13 @@ def build_summary_report_data_from_pipeline(
     results = p["summary_results"]
     report_options = dict(getattr(sim_config, "report_options", {}) or {})
 
+    # Automatic withdrawals replace household expenses during retirement.
+    # Suppress the operating balance plot without changing saved report preferences.
+    if not sim_config.always_use_expense_mode:
+        report_options["operating_balance_visuals"] = {"include_cumulative_operating_balance": False}
+
     generated_timestamp = datetime.now()
+
     visible_report_id = generated_timestamp.strftime("%Y-%m-%d %H:%M:%S")
 
     warnings = _build_report_warnings(report_options)

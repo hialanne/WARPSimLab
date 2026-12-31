@@ -1,20 +1,5 @@
 # gui_annotations.py
 
-def _multi_path_mode_label(simulation_controls):
-    results_mode = simulation_controls.get("results_mode", "")
-    if results_mode != "risk_analysis":
-        return None
-
-    risk_analysis_mode = simulation_controls.get(
-        "risk_analysis_mode",
-        "monte_carlo"
-    )
-
-    if risk_analysis_mode == "historical_windows":
-        return "Historical Windows"
-
-    return "Monte Carlo"
-
 
 def build_scenario_explorer_annotations(
     *,
@@ -102,20 +87,6 @@ def build_scenario_explorer_annotations(
             {"text": f"Withdrawal %: {withdraw_pct:.2f}%", "color": wd_color}
         ])
 
-    multi_path_label = _multi_path_mode_label(main_gui.simulation_controls)
-    if multi_path_label is not None:
-
-        annotation_list.append([{"text": "", "color": "black"}])
-
-        annotation_list.append([{"text": f"Percentile Bands ({multi_path_label})", "color": "black"}])
-
     return annotation_list
 
-def build_normal_run_annotations(simulation_controls):
-    annotation_list = []
 
-    multi_path_label = _multi_path_mode_label(simulation_controls)
-    if multi_path_label is not None:
-        annotation_list.append([{"text": f"Percentile Bands ({multi_path_label})", "color": "black"}])
-
-    return annotation_list

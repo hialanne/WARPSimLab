@@ -9,6 +9,9 @@ import numpy as np
 import pytest
 
 from src.warpsimlab.plots.plotPortfolioProjection import draw_portfolio_projection
+from src.warpsimlab.plots.portfolioPlotData import PortfolioPlotData
+from src.warpsimlab.sim.engines.statsCollector import compute_portfolio_statistics
+from tests.architectural_helpers import make_simulation
 
 
 def make_person(age, retire_age):
@@ -60,7 +63,11 @@ class DummySimulationData:
         median_without_taxes=None,
         median_without_fund_expenses=None,
         median_without_taxes_or_fund_expenses=None,
+        total_label="Total Portfolio",
+        simulated_shortfall_rate=None,
     ):
+        self.total_label = total_label
+        self.simulated_shortfall_rate = simulated_shortfall_rate
         self.percentiles = {"median": np.array(median)}
         self.pre_tax_assets = None if pre_tax_assets is None else np.array(pre_tax_assets)
         self.post_tax_assets = None if post_tax_assets is None else np.array(post_tax_assets)
@@ -207,3 +214,44 @@ def test_draw_portfolio_projection_sub_categories_handles_missing_cash_bonds_rea
 
     # should draw stacked areas => at least one collection
     assert len(ax.collections) >= 1
+
+
+@pytest.mark.parametrize("taxes,fund_expenses,expected", [
+    (True, False, ["Tax Impacts"]), (False, True, ["Fund Expense Impacts"]), (True, True, ["Tax Impacts", "Fund Expense Impacts"]),
+    (False, False, [])])
+def test_overlay_legend_names_only_the_selected_impacts(taxes, fund_expenses, expected):
+    sim = DummySimulationData(median=[100, 110, 120], post_tax_assets=[60, 60, 60], pre_tax_assets=[40, 50, 60],
+                              median_without_taxes=np.array([100, 115, 130]), median_without_fund_expenses=np.array([100, 112, 125]),
+                              median_without_taxes_or_fund_expenses=np.array([100, 118, 136]))
+    cfg = make_config(years_to_simulate=2, overlay_tax_impacts=taxes, overlay_fund_expense_impacts=fund_expenses)
+    fig, ax = plt.subplots()
+    draw_portfolio_projection(ax, [0, 1, 2], sim, sim_config=cfg)
+    impacts = [text.get_text() for text in ax.get_legend().get_texts() if "Impacts" in text.get_text()]
+    assert sorted(impacts) == sorted(expected)
+
+
+@pytest.mark.parametrize("total_label", ["Total Portfolio", "Total Assets"])
+def test_projection_title_and_axis_name_the_plotted_total(total_label):
+    sim = DummySimulationData(median=[100, 110], post_tax_assets=[60, 60], pre_tax_assets=[40, 50], total_label=total_label)
+    fig, ax = plt.subplots()
+    draw_portfolio_projection(ax, [0, 1], sim, sim_config=make_config(years_to_simulate=1))
+    assert ax.get_title() == f"{total_label}  (Expense Mode - Nominal)"
+    assert ax.get_ylabel() == f"{total_label} ($)"
+
+
+@pytest.mark.parametrize("market_mode,title,population", [
+    ("monte_carlo", "Monte Carlo Portfolio", "scenarios"), ("historical_windows", "Historical Windows Portfolio", "historical windows")])
+@pytest.mark.parametrize("rate,shown", [(0.0, "0%"), (0.4, "0%"), (12.3, "12%"), (55.6, "56%"), (100.0, "100%")])
+def test_risk_projection_shows_whole_number_depletion(market_mode, title, population, rate, shown):
+    paths = np.linspace(100.0, 200.0, 12).reshape(4, 3)
+    data = PortfolioPlotData(years=np.arange(3), percentiles=compute_portfolio_statistics(paths), raw_total_assets=paths,
+                             simulated_shortfall_rate=rate, total_label="Total Portfolio")
+    cfg = make_simulation(years_to_simulate=2, results_mode="risk_analysis", risk_analysis_mode=market_mode,
+                          show_simulated_shortfall_rate=True)
+    fig, ax = plt.subplots()
+    draw_portfolio_projection(ax, [0, 1, 2], data, sim_config=cfg)
+    assert ax.get_title().startswith(f"{title}  (")
+    assert ax.get_ylabel() == "Portfolio Value ($)"
+    assert "Median Portfolio Value" in [text.get_text() for text in ax.get_legend().get_texts()]
+    # No other text is added automatically, such as the removed Percentile Bands annotation.
+    assert [text.get_text() for text in ax.texts] == [f"{shown} of {population} depleted the portfolio"]

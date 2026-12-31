@@ -8,9 +8,10 @@ import pytest
 
 from src.warpsimlab.gui.scenario import gui_scenarioState as mod
 from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
-from src.warpsimlab.sim.engines import monteCarloEngine, portfolioEngine
+from src.warpsimlab.sim.engines import portfolioEngine
 from src.warpsimlab.sim.simulation import run_pipeline
-from tests.architectural_helpers import assert_tree_equal, make_person, make_portfolio
+from src.warpsimlab.utils.constants import MONTE_CARLO_COMPARISON_RUNS
+from tests.architectural_helpers import assert_tree_equal, make_market_period_selection, make_person, make_portfolio
 from tests.feature_tests.workflow_helpers import inputs_from_gui, make_gui
 from tests.module_tests.gui.scenario.test_scenario_allocation_redesign import BUCKETS, STATE_BUCKETS, asset_values
 
@@ -53,7 +54,7 @@ def test_slider_roundtrips_use_fresh_original_holdings_and_preserve_original_res
     gui_before = copy.deepcopy((vars(gui.husband_portfolio), vars(gui.wife_portfolio)))
     calls = []
 
-    def capture(husband_portfolio, wife_portfolio, husband, wife, expenses, config):
+    def capture(husband_portfolio, wife_portfolio, husband, wife, expenses, config, *, build_plot_data):
         portfolios = {"husband": husband_portfolio, "wife": wife_portfolio}
         assert config.sim_initial_allocation_mode == "original-allocation"
         assert config.rebalance_every_year is rebalance
@@ -109,39 +110,37 @@ def test_slider_boundary_with_unchanged_exact_other_asset_has_valid_target(tmp_p
     values.cash = 100 - values.stocks - values.bonds
     assert values.cash == 0
     manager.apply_control_values(values)
-    monkeypatch.setattr(mod, "run_pipeline", lambda *args: {})
+    monkeypatch.setattr(mod, "run_pipeline", lambda *args, **kwargs: {})
     manager.compute_scenario_results(False, "fill")
     assert state.scenario_results["sim_config"].sim_initial_allocation_mode == "original-allocation"
 
 
 @pytest.mark.parametrize("rebalance", [False, True])
-def test_normal_and_unchanged_explorer_historical_windows_match(tmp_path, monkeypatch, rebalance):
+def test_normal_and_unchanged_explorer_monte_carlo_match(tmp_path, rebalance):
     manager, gui, state, _ = allocation_session(tmp_path, rebalance)
-    years = np.arange(2000, 2010)
-    returns = dict(years=years, eq=np.array([-0.4, 0.2, 0.1, -0.1, 0.3, 0.04, -0.2, 0.1, 0.05, 0.02]),
-                   bd=np.linspace(-0.03, 0.05, 10), cs=np.linspace(0, 0.02, 10), re=np.zeros(10))
-    inflation = dict(years=years.copy(), inflation=np.full(10, 0.025))
-    monkeypatch.setattr(monteCarloEngine, "load_historical_asset_returns_json", lambda filename: returns)
-    monkeypatch.setattr(monteCarloEngine, "load_historical_inflation_json", lambda filename: inflation)
-    gui.simulation_controls.update(results_mode="risk_analysis", risk_analysis_mode="historical_windows",
+    gui.simulation_controls.update(results_mode="risk_analysis", risk_analysis_mode="monte_carlo", include_realestate=False,
         inflation_mode="nominal", calculate_simulated_shortfall_rate=True)
+    gui.simulation_settings["num_sims"] = MONTE_CARLO_COMPARISON_RUNS
+    gui.market_period_selection = make_market_period_selection(equities=7.0, bonds=3.0, cash=2.0, inflation=2.5,
+        standard_deviations=dict(equities=18.0, bonds=6.0))
     gui.expensesDict = DynamicExpenses()
     gui.expensesDict.add_expense(2027, 240)
     gui.special_income_streams, gui.roth_flows = [], []
     normal_inputs = inputs_from_gui(gui)
     assert normal_inputs["sim_config"].sim_initial_allocation_mode == "original-allocation"
-    normal = run_pipeline(**normal_inputs)
-    assert not np.array_equal(normal["core"]["total_assets"][0], normal["core"]["total_assets"][1])
-    manager.compute_baseline_results(False, "historical_risk")
-    changed = manager.compute_scenario_results(False, "historical_risk")["p"]
+    normal = run_pipeline(**normal_inputs)["portfolio_plot_data"]
+    assert normal.raw_total_assets.shape[0] == MONTE_CARLO_COMPARISON_RUNS
+    assert not np.array_equal(normal.raw_total_assets[0], normal.raw_total_assets[1])
+    depleted = np.count_nonzero(np.any(normal.raw_total_assets <= 0, axis=1))
+    assert 0 < depleted < MONTE_CARLO_COMPARISON_RUNS
+    manager.compute_baseline_results(False, "monte_carlo")
+    changed = manager.compute_scenario_results(False, "monte_carlo")["p"]
     for candidate in (state.baseline_results["p"], changed):
-        assert normal["core"]["historical_window_start_year"].tolist() == [2000, 2001, 2002]
-        assert_tree_equal(candidate["core"], normal["core"])
-        assert_tree_equal(candidate["portfolio_plot_data"].percentiles, normal["portfolio_plot_data"].percentiles)
-        assert candidate["summary_results"]["simulated_shortfall_rate"] == normal["summary_results"]["simulated_shortfall_rate"]
-        expected_depleted = np.count_nonzero(np.any(normal["core"]["total_assets"] <= 0, axis=1))
-        actual_depleted = np.count_nonzero(np.any(candidate["core"]["total_assets"] <= 0, axis=1))
-        assert actual_depleted == expected_depleted
+        np.testing.assert_array_equal(candidate["portfolio_plot_data"].raw_total_assets, normal.raw_total_assets)
+        assert_tree_equal(candidate["portfolio_plot_data"].percentiles, normal.percentiles)
+        # Scenario Explorer never requests the separate depletion calculation.
+        assert candidate["portfolio_plot_data"].simulated_shortfall_rate is None
+        assert candidate["summary_results"]["simulated_shortfall_rate"] is None
 
 
 @pytest.mark.parametrize("expense_mode", [False, True])

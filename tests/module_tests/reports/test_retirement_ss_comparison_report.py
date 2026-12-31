@@ -80,7 +80,7 @@ def test_format_helpers():
     assert mod._fmt_currency(-1234.0) == "-$1,234"
 
     assert mod._fmt_percent(None) == "N/A"
-    assert mod._fmt_percent(12.34) == "12.3%"
+    assert mod._fmt_percent(12.34) == "12%"
 
     assert mod._fmt_age(None) == "N/A"
     assert mod._fmt_age(67.9) == "67"
@@ -190,7 +190,8 @@ def test_render_retirement_comparison_marks_current_and_zero():
 
     assert "Scenarios That Depleted Portfolio" in html
     assert "percentage of Monte Carlo scenarios in which the portfolio" in html
-    assert "10.0%" in html
+    assert "10%" in html
+    assert "10.0%" not in html
 
 
 def test_render_social_security_comparison_uses_monthly_values():
@@ -335,7 +336,7 @@ def test_interaction_matrix_marks_positive_portfolio():
 
     assert "matrix-portfolio-positive" in html
     assert "$100,000" in html
-    assert "<div class='matrix-depletion'>10.0%</div>" in html
+    assert "<div class='matrix-depletion'>10%</div>" in html
 
 
 def test_interaction_matrix_missing_case_renders_na():

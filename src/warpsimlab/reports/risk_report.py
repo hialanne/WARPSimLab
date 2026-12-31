@@ -82,6 +82,9 @@ def _fmt_value(value, key=None):
 
         if "Percentile" not in key_text:
             try:
+                if key_text in ("Simulated Shortfall Rate", "Portfolio Depletion Rate", "Portfolio Survival Rate",
+                                "Standard Portfolio Depletion Rate"):
+                    return f"{float(value):.0f}%"
                 return f"{float(value):.2f}%"
             except (TypeError, ValueError):
                 return str(value)
@@ -375,13 +378,13 @@ def _render_sustainability_interpretation(report_data):
     if "historical" in method:
         heading = "Historical Outcome Summary"
         message = (
-            f"{shortfall_rate:.1f}% of the evaluated historical windows depleted "
+            f"{shortfall_rate:.0f}% of the evaluated historical windows depleted "
             "the portfolio before the end of the modeled period."
         )
     elif "monte" in method:
         heading = "Monte Carlo Outcome Summary"
         message = (
-            f"{shortfall_rate:.1f}% of the analyzed Monte Carlo paths depleted "
+            f"{shortfall_rate:.0f}% of the analyzed Monte Carlo paths depleted "
             "the portfolio before the end of the modeled period."
         )
     else:

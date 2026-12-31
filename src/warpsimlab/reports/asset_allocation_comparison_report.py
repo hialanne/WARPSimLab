@@ -35,7 +35,7 @@ def _fmt_percent(value):
     if value is None:
         return "N/A"
 
-    return f"{float(value):.1f}%"
+    return f"{float(value):.0f}%"
 
 
 def _fmt_allocation_percent(value):

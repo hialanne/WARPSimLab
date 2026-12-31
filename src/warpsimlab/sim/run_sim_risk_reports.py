@@ -241,7 +241,7 @@ def _generate_historical_commentary(failure_statistics, ending_values):
         )
     else:
         comments.append(
-            f"{shortfall_rate:.1f}% of the evaluated historical windows depleted the "
+            f"{shortfall_rate:.0f}% of the evaluated historical windows depleted the "
             "portfolio before the end of the projection period."
         )
 

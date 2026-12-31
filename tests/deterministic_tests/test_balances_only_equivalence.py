@@ -8,10 +8,11 @@ import numpy as np
 import pytest
 
 from src.warpsimlab.sim import simulation
-from src.warpsimlab.sim.engines import monteCarloEngine
+from src.warpsimlab.sim.engines import medicareEngine, monteCarloEngine
 from src.warpsimlab.sim.engines.statsCollector import compute_depletion_statistics
 from src.warpsimlab.sim.run_sim_core import simulate_yearly_portfolios
 from src.warpsimlab.sim.simulationObject import RunContext
+from tests.architectural_helpers import make_execution_case, make_person, make_portfolio
 from tests.numerical_reference_scenarios import CASES, SEED, build_case
 
 REDUCED_CORE_KEYS = {"year", "total_assets", "effective_end_index"}
@@ -121,3 +122,82 @@ def test_deterministic_projection_adds_one_reduced_depletion_run(monkeypatch):
     assert calls == [(1, False), (DEPLETION_SIMS, True)]
     assert result["depletion_statistics"]["scenario_count"] == DEPLETION_SIMS
     assert result["summary_results"] is not None
+
+
+# Each execution case spans the first death in 2030 and the last in 2034, the projection's final year.
+MARKET_MODES = {
+    "deterministic": dict(num_sims=1),
+    "correlated": dict(num_sims=20, results_mode="risk_analysis", risk_analysis_mode="monte_carlo", use_correlated_returns=True),
+    "uncorrelated": dict(num_sims=20, results_mode="risk_analysis", risk_analysis_mode="monte_carlo", use_correlated_returns=False),
+    "historical": dict(num_sims=1, results_mode="risk_analysis", risk_analysis_mode="historical_windows")}
+
+
+def household_case(market, expense_mode, dollars, married, irmaa, sequence_risk):
+    case = make_execution_case(
+        **MARKET_MODES[market], always_use_expense_mode=expense_mode, inflation_mode=dollars, second_person_enabled=married,
+        irmaa_enabled=irmaa, sequence_risk_enabled=sequence_risk, sequence_risk_timing="Early downturn", sequence_risk_depth="Severe")
+    if not married:
+        case["wife"], case["wife_portfolio"] = make_person(), make_portfolio()
+        case["sim_config"] = replace(case["sim_config"], special_income_streams=[])
+    return case
+
+
+@pytest.mark.parametrize("market,expense_mode,dollars,married,irmaa,sequence_risk", [
+    ("deterministic", True, "nominal", True, True, True), ("deterministic", False, "real", True, True, False),
+    ("deterministic", True, "real", False, False, False), ("correlated", False, "real", True, True, True),
+    ("correlated", True, "nominal", False, True, False), ("uncorrelated", False, "nominal", True, True, False),
+    ("uncorrelated", True, "real", True, False, True), ("historical", False, "real", True, True, False),
+    ("historical", True, "nominal", False, True, False)])
+def test_reduced_collection_preserves_every_balance_through_deaths_and_downturns(market, expense_mode, dollars, married, irmaa,
+                                                                                 sequence_risk):
+    case = household_case(market, expense_mode, dollars, married, irmaa, sequence_risk)
+    num_sims = case["sim_config"].num_sims
+    full = seeded(simulate_yearly_portfolios, case, num_sims=num_sims)
+    reduced = seeded(simulate_yearly_portfolios, case, num_sims=num_sims, balances_only=True)
+
+    for key in reduced:
+        np.testing.assert_array_equal(reduced[key], full[key], err_msg=key, strict=True)
+    # Every path keeps its initial and terminal balances.
+    assert reduced["total_assets"].shape == (full["total_assets"].shape[0], 9)
+    assert np.all(reduced["total_assets"][:, 0] > 0)
+
+    # The compared paths exercise the behavior that the case names.
+    assert np.any(full["husband_death_event"]) and np.any(full["wife_death_event"]) == married
+    assert np.any(full["survivor_state"]) == married
+    assert np.all(full["terminal_year"] >= 0)
+    assert np.any(full["irmaa"] > 0) == irmaa
+    assert np.all(full["sequence_risk_active"] == sequence_risk)
+    if market == "historical":
+        assert set(reduced) == REDUCED_CORE_KEYS | HISTORICAL_KEYS
+        assert np.all(np.diff(reduced["historical_window_start_year"]) == 1)
+    else:
+        assert set(reduced) == REDUCED_CORE_KEYS
+
+
+def test_reduced_collection_keeps_the_magi_history_without_the_reporting_arrays(monkeypatch):
+    # Spending above household income makes every IRMAA surcharge reduce the balances.
+    case = household_case("correlated", True, "nominal", True, True, False)
+    case["expenses"].add_expense(2027, 150_000)
+    real_lookback = medicareEngine.get_irmaa_lookback_magi
+    expected = seeded(simulate_yearly_portfolios, case, num_sims=20, balances_only=True)["total_assets"]
+    allocated = []
+
+    def recorded_lookback(year, sim_index, results, sim_config):
+        allocated.append(frozenset(results))
+        return real_lookback(year, sim_index, results, sim_config)
+
+    monkeypatch.setattr(medicareEngine, "get_irmaa_lookback_magi", recorded_lookback)
+    seeded(simulate_yearly_portfolios, case, num_sims=20, balances_only=True)
+    # MAGI is the only working array beyond the returned balances.
+    assert set(allocated) == {frozenset(REDUCED_CORE_KEYS | {"magi"})}
+
+    def forgotten_history(year, sim_index, results, sim_config):
+        if year > 2:
+            return 0.0, True
+        return real_lookback(year, sim_index, results, sim_config)
+
+    monkeypatch.setattr(medicareEngine, "get_irmaa_lookback_magi", forgotten_history)
+    changed = seeded(simulate_yearly_portfolios, case, num_sims=20, balances_only=True)["total_assets"]
+    # Losing the simulated MAGI would remove surcharges from the third year, so the equality above depends on it.
+    np.testing.assert_array_equal(changed[:, :3], expected[:, :3])
+    assert np.any(changed[:, 3:] > expected[:, 3:])

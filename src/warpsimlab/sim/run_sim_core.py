@@ -173,7 +173,8 @@ def _build_household_schedule(sim_config, husband, wife, years_to_simulate):
     return schedule
 
 
-def _store_terminal_portfolio_state(results, sim_index, year, h_port, w_port, second_person_enabled, sim_config):
+def _store_terminal_portfolio_state(results, sim_index, year, h_port, w_port, second_person_enabled, sim_config,
+                                    balances_only=False):
     total_assets = h_port.total_value
     pre_tax = h_port.total_value_pre
     post_tax = h_port.total_value_post
@@ -232,6 +233,10 @@ def _store_terminal_portfolio_state(results, sim_index, year, h_port, w_port, se
 
     results["year"][sim_index,year] = sim_config.start_year + year
     results["total_assets"][sim_index,year] = total_assets
+
+    if balances_only:
+        return
+
     results["pre_tax_assets"][sim_index,year] = pre_tax
     results["post_tax_assets"][sim_index,year] = post_tax
     results["roth_assets"][sim_index,year] = roth
@@ -362,146 +367,168 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
     # --------------------------
     # Initialize results containers
     # --------------------------
-    results = {
-        "year": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "total_assets": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "pre_tax_assets": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "post_tax_assets": np.zeros((effective_num_sims, years_to_simulate + 1)),
+    if DEBUG_SIMULATION:
+        balances_only = False
+
+    if balances_only:
+        # Portfolio projections require annual balances for every simulation.
+        # MAGI history is also required for the two-year IRMAA lookback.
+        # Avoid allocating the detailed reporting arrays.
+
+        shape = (effective_num_sims, years_to_simulate + 1)
+
+        results = {
+            "year": np.zeros(shape),
+            "total_assets": np.zeros(shape),
+            "magi": np.zeros(shape),
+            "effective_end_index": np.full(effective_num_sims, years_to_simulate, dtype=int),
+        }
+
+        if historical_window_mode_active:
+            results["historical_window_start_year"] = np.full(effective_num_sims, -1, dtype=int)
+            results["historical_window_end_year"] = np.full(effective_num_sims, -1, dtype=int)
+    else:
+        results = {
+            "year": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "total_assets": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "pre_tax_assets": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "post_tax_assets": np.zeros((effective_num_sims, years_to_simulate + 1)),
         
-        "pre_tax_equity": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "pre_tax_bonds": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "pre_tax_cash": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "pre_tax_equity": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "pre_tax_bonds": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "pre_tax_cash": np.zeros((effective_num_sims, years_to_simulate + 1)),
 
-        "post_tax_equity": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "post_tax_bonds": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "post_tax_cash": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "post_tax_equity": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "post_tax_bonds": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "post_tax_cash": np.zeros((effective_num_sims, years_to_simulate + 1)),
 
-        "roth_equity": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "roth_bonds": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "roth_cash": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "roth_equity": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "roth_bonds": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "roth_cash": np.zeros((effective_num_sims, years_to_simulate + 1)),
 
-        "hsa_equity": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "hsa_bonds": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "hsa_cash": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "hsa_equity": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "hsa_bonds": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "hsa_cash": np.zeros((effective_num_sims, years_to_simulate + 1)),
 
-        "cash": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "bonds": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "real_estate": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "gross_income": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "net_income": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "net_profit": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "taxes": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "tax_bracket": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "taxable_ordinary_income": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "taxable_social_security": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "federal_agi": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "taxable_special_income": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "federal_bracket_lower_threshold": np.full((effective_num_sims, years_to_simulate + 1), -1.0),
-        "federal_bracket_upper_threshold": np.full((effective_num_sims, years_to_simulate + 1), -1.0),
-        "pre_tax_withdrawals": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "roth_withdrawals": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "hsa_qualified_withdrawals": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "hsa_taxable_withdrawals": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "hsa_withdrawals": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "expense_amt": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "uncovered_expense": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "funding_gap": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "scheduled_withdrawal": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "reinvested_rmd": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "cash_flow_shortfall": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "ira_401k": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "rmd_husband": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "rmd_wife": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "qcd_husband": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "qcd_wife": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "qcd_rmd_offset_husband": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "qcd_rmd_offset_wife": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "taxable_rmd_husband": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "taxable_rmd_wife": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "employee_401k_contributions": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "hsa_employee_contributions": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "hsa_employer_contributions": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "hsa_total_contributions": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "roth_ira_contributions": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "roth_workplace_contributions": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "roth_conversions": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "roth_total_flows": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "roth_assets": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "hsa_assets": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "fund_expenses": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "investment_gains": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "portfolio_deposits": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "portfolio_withdrawals": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "breakdown_by_class": {
-            k: np.zeros((effective_num_sims, years_to_simulate + 1))
-            for k in [
-                "work",
-                "pension",
-                "annuity",
-                "ss",
-                "rmd",
-                "withdrawal",
-                "tax_funding_withdrawal",
-                "bond_interest",
-                "cash_interest",
-                "qualified_equity_distributions",
-                "special_income",
-                "roth_conversion",
-            ]
-        },
+            "cash": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "bonds": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "real_estate": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "gross_income": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "net_income": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "net_profit": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "taxes": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "tax_bracket": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "taxable_ordinary_income": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "taxable_social_security": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "federal_agi": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "taxable_special_income": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "federal_bracket_lower_threshold": np.full((effective_num_sims, years_to_simulate + 1), -1.0),
+            "federal_bracket_upper_threshold": np.full((effective_num_sims, years_to_simulate + 1), -1.0),
+            "pre_tax_withdrawals": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "roth_withdrawals": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "hsa_qualified_withdrawals": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "hsa_taxable_withdrawals": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "hsa_withdrawals": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "expense_amt": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "uncovered_expense": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "funding_gap": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "scheduled_withdrawal": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "reinvested_rmd": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "cash_flow_shortfall": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "ira_401k": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "rmd_husband": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "rmd_wife": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "qcd_husband": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "qcd_wife": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "qcd_rmd_offset_husband": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "qcd_rmd_offset_wife": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "taxable_rmd_husband": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "taxable_rmd_wife": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "employee_401k_contributions": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "hsa_employee_contributions": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "hsa_employer_contributions": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "hsa_total_contributions": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "roth_ira_contributions": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "roth_workplace_contributions": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "roth_conversions": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "roth_total_flows": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "roth_assets": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "hsa_assets": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "fund_expenses": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "investment_gains": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "portfolio_deposits": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "portfolio_withdrawals": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "breakdown_by_class": {
+                k: np.zeros((effective_num_sims, years_to_simulate + 1))
+                for k in [
+                    "work",
+                    "pension",
+                    "annuity",
+                    "ss",
+                    "rmd",
+                    "withdrawal",
+                    "tax_funding_withdrawal",
+                    "bond_interest",
+                    "cash_interest",
+                    "qualified_equity_distributions",
+                    "special_income",
+                    "roth_conversion",
+                ]
+            },
 
-        "net_income_husband": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "net_income_wife": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "bond_interest": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "cash_interest": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "qualified_equity_distributions": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "federal_ordinary_tax": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "federal_qualified_dividend_tax": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "payroll_tax": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "social_security_payroll_tax": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "medicare_tax": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "additional_medicare_tax": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "medicare_cost_husband": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "medicare_cost_wife": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "medicare_cost": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "magi": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "irmaa_husband": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "irmaa_wife": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "irmaa": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "irmaa_lookback_magi": np.full((effective_num_sims, years_to_simulate + 1), np.nan),
-        "irmaa_lookback_available": np.zeros((effective_num_sims, years_to_simulate + 1), dtype=bool),
-        "irmaa_level": np.full((effective_num_sims, years_to_simulate + 1), -1, dtype=int),
-        "irmaa_lower_threshold": np.full((effective_num_sims, years_to_simulate + 1), np.nan),
-        "irmaa_upper_threshold": np.full((effective_num_sims, years_to_simulate + 1), np.nan),
-        "irmaa_filing_status_single": np.zeros((effective_num_sims, years_to_simulate + 1), dtype=bool),
-        "husband_alive": np.zeros((effective_num_sims, years_to_simulate + 1), dtype=bool),
-        "wife_alive": np.zeros((effective_num_sims, years_to_simulate + 1), dtype=bool),
-        "husband_death_event": np.zeros((effective_num_sims, years_to_simulate + 1), dtype=bool),
-        "wife_death_event": np.zeros((effective_num_sims, years_to_simulate + 1), dtype=bool),
-        "survivor_state": np.zeros((effective_num_sims, years_to_simulate + 1), dtype=bool),
-        "survivor_expense_factor": np.ones((effective_num_sims, years_to_simulate + 1)),
-        "filing_status_single": np.zeros((effective_num_sims, years_to_simulate + 1), dtype=bool),
-        "terminal_year": np.full((effective_num_sims,), -1, dtype=int),
-        "effective_end_index": np.full((effective_num_sims,), years_to_simulate, dtype=int),
-        "state_income_tax": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "emergency_pre_tax_used": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "final_tax_delta": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "final_tax_delta_deducted": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "final_tax_delta_uncovered": np.zeros((effective_num_sims, years_to_simulate + 1)),
-        "sequence_risk_active": np.zeros((effective_num_sims,), dtype=bool),
-        "sequence_risk_start_year": np.full((effective_num_sims,), -1, dtype=int),
-        "sequence_risk_end_year": np.full((effective_num_sims,), -1, dtype=int), 
+            "net_income_husband": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "net_income_wife": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "bond_interest": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "cash_interest": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "qualified_equity_distributions": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "federal_ordinary_tax": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "federal_qualified_dividend_tax": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "payroll_tax": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "social_security_payroll_tax": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "medicare_tax": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "additional_medicare_tax": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "medicare_cost_husband": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "medicare_cost_wife": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "medicare_cost": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "magi": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "irmaa_husband": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "irmaa_wife": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "irmaa": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "irmaa_lookback_magi": np.full((effective_num_sims, years_to_simulate + 1), np.nan),
+            "irmaa_lookback_available": np.zeros((effective_num_sims, years_to_simulate + 1), dtype=bool),
+            "irmaa_level": np.full((effective_num_sims, years_to_simulate + 1), -1, dtype=int),
+            "irmaa_lower_threshold": np.full((effective_num_sims, years_to_simulate + 1), np.nan),
+            "irmaa_upper_threshold": np.full((effective_num_sims, years_to_simulate + 1), np.nan),
+            "irmaa_filing_status_single": np.zeros((effective_num_sims, years_to_simulate + 1), dtype=bool),
+            "husband_alive": np.zeros((effective_num_sims, years_to_simulate + 1), dtype=bool),
+            "wife_alive": np.zeros((effective_num_sims, years_to_simulate + 1), dtype=bool),
+            "husband_death_event": np.zeros((effective_num_sims, years_to_simulate + 1), dtype=bool),
+            "wife_death_event": np.zeros((effective_num_sims, years_to_simulate + 1), dtype=bool),
+            "survivor_state": np.zeros((effective_num_sims, years_to_simulate + 1), dtype=bool),
+            "survivor_expense_factor": np.ones((effective_num_sims, years_to_simulate + 1)),
+            "filing_status_single": np.zeros((effective_num_sims, years_to_simulate + 1), dtype=bool),
+            "terminal_year": np.full((effective_num_sims,), -1, dtype=int),
+            "effective_end_index": np.full((effective_num_sims,), years_to_simulate, dtype=int),
+            "state_income_tax": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "emergency_pre_tax_used": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "final_tax_delta": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "final_tax_delta_deducted": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "final_tax_delta_uncovered": np.zeros((effective_num_sims, years_to_simulate + 1)),
+            "sequence_risk_active": np.zeros((effective_num_sims,), dtype=bool),
+            "sequence_risk_start_year": np.full((effective_num_sims,), -1, dtype=int),
+            "sequence_risk_end_year": np.full((effective_num_sims,), -1, dtype=int), 
         
-        "historical_window_start_year": np.full((effective_num_sims,), -1, dtype=int),
-        "historical_window_end_year": np.full((effective_num_sims,), -1, dtype=int),
-    }
+            "historical_window_start_year": np.full((effective_num_sims,), -1, dtype=int),
+            "historical_window_end_year": np.full((effective_num_sims,), -1, dtype=int),
+        }
 
     run_context.post_tax_equity_dividend_yield_normalized = max(0.0, float(getattr(sim_config, 'post_tax_equity_dividend_yield', 0.0)))
 
     taxEngine.prepare_tax_run_context(sim_config, run_context)
     medicareEngine.prepare_medicare_run_context(sim_config, run_context)
 
-    real_discount_factors = np.ones((effective_num_sims, years_to_simulate + 1), dtype=float)
+    if sim_config.inflation_mode == "real":
+        real_discount_factors = np.empty((effective_num_sims, years_to_simulate + 1))
 
     if PROFILE_SIMULATION:
         import cProfile
@@ -530,6 +557,10 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
         filing_status_single = schedule_row[4]
 
         results["year"][:, year] = sim_config.start_year + year
+
+        if balances_only:
+            continue
+
         results["husband_alive"][:, year] = mortality_state["husband_alive"]
         results["wife_alive"][:, year] = mortality_state["wife_alive"]
         results["survivor_state"][:, year] = mortality_state["survivor_state"]
@@ -557,9 +588,6 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
             "upper_threshold": None,
             "filing_status_single": False,
         }
-
-    if DEBUG_SIMULATION:
-        balances_only = False
 
     # --------------------------
     # Simulation loop
@@ -633,15 +661,16 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
             results["historical_window_start_year"][s] = int(run_context.hist_years[start_idx])
             results["historical_window_end_year"][s] = int(run_context.hist_years[end_idx])
 
-        results["sequence_risk_active"][s] = sequence_risk_meta["applied"]
-        results["sequence_risk_start_year"][s] = (
-            sequence_risk_meta["start_year"]
-            if sequence_risk_meta["start_year"] is not None else -1
-        )
-        results["sequence_risk_end_year"][s] = (
-            sequence_risk_meta["end_year"]
-            if sequence_risk_meta["end_year"] is not None else -1
-        )
+        if not balances_only:
+            results["sequence_risk_active"][s] = sequence_risk_meta["applied"]
+            results["sequence_risk_start_year"][s] = (
+                sequence_risk_meta["start_year"]
+                if sequence_risk_meta["start_year"] is not None else -1
+            )
+            results["sequence_risk_end_year"][s] = (
+                sequence_risk_meta["end_year"]
+                if sequence_risk_meta["end_year"] is not None else -1
+            )
 
         if sim_config.inflation_mode == "real":
             if historical_window_mode_active:
@@ -650,45 +679,46 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
                     years_to_simulate=years_to_simulate,
                     sim_index=s, run_context=run_context)
             else:
-                real_discount_factors[s, :] = np.zeros(years_to_simulate + 1, dtype=float)
-
                 for t in range(years_to_simulate + 1):
                     real_discount_factors[s, t] = (1.0 + run_context.constant_inflation_rate) ** t
 
         # Year 0 - initial state
         results["total_assets"][s,0] = h_port.total_value + (w_port.total_value if second_person_enabled else 0) + \
                                        (h_port.re_post + (w_port.re_post if second_person_enabled else 0) if sim_config.include_realestate else 0)
-        results["pre_tax_assets"][s,0] = h_port.total_value_pre + (w_port.total_value_pre if second_person_enabled else 0)
+        if not balances_only:
+            results["pre_tax_assets"][s,0] = h_port.total_value_pre + (w_port.total_value_pre if second_person_enabled else 0)
 
-        results["pre_tax_equity"][s,0] = (h_port.eq_pre + (w_port.eq_pre if second_person_enabled else 0))
-        results["pre_tax_bonds"][s,0] = (h_port.bd_pre + (w_port.bd_pre if second_person_enabled else 0))
-        results["pre_tax_cash"][s,0] = (h_port.cs_pre + (w_port.cs_pre if second_person_enabled else 0))
+            results["pre_tax_equity"][s,0] = (h_port.eq_pre + (w_port.eq_pre if second_person_enabled else 0))
+            results["pre_tax_bonds"][s,0] = (h_port.bd_pre + (w_port.bd_pre if second_person_enabled else 0))
+            results["pre_tax_cash"][s,0] = (h_port.cs_pre + (w_port.cs_pre if second_person_enabled else 0))
 
-        results["post_tax_equity"][s,0] = (h_port.eq_post + (w_port.eq_post if second_person_enabled else 0))
-        results["post_tax_bonds"][s,0] = (h_port.bd_post + (w_port.bd_post if second_person_enabled else 0))
-        results["post_tax_cash"][s,0] = (h_port.cs_post + (w_port.cs_post if second_person_enabled else 0))
+            results["post_tax_equity"][s,0] = (h_port.eq_post + (w_port.eq_post if second_person_enabled else 0))
+            results["post_tax_bonds"][s,0] = (h_port.bd_post + (w_port.bd_post if second_person_enabled else 0))
+            results["post_tax_cash"][s,0] = (h_port.cs_post + (w_port.cs_post if second_person_enabled else 0))
 
-        results["roth_equity"][s,0] = (h_port.eq_roth + (w_port.eq_roth if second_person_enabled else 0))
-        results["roth_bonds"][s,0] = (h_port.bd_roth + (w_port.bd_roth if second_person_enabled else 0))
-        results["roth_cash"][s,0] = (h_port.cs_roth+ (w_port.cs_roth if second_person_enabled else 0)) 
+            results["roth_equity"][s,0] = (h_port.eq_roth + (w_port.eq_roth if second_person_enabled else 0))
+            results["roth_bonds"][s,0] = (h_port.bd_roth + (w_port.bd_roth if second_person_enabled else 0))
+            results["roth_cash"][s,0] = (h_port.cs_roth+ (w_port.cs_roth if second_person_enabled else 0)) 
 
-        results["hsa_equity"][s,0] = (h_port.hsa_eq + (w_port.hsa_eq if second_person_enabled else 0))
-        results["hsa_bonds"][s,0] = (h_port.hsa_bd + (w_port.hsa_bd if second_person_enabled else 0))
-        results["hsa_cash"][s,0] = (h_port.hsa_cs + (w_port.hsa_cs if second_person_enabled else 0))
+            results["hsa_equity"][s,0] = (h_port.hsa_eq + (w_port.hsa_eq if second_person_enabled else 0))
+            results["hsa_bonds"][s,0] = (h_port.hsa_bd + (w_port.hsa_bd if second_person_enabled else 0))
+            results["hsa_cash"][s,0] = (h_port.hsa_cs + (w_port.hsa_cs if second_person_enabled else 0))
         
-        results["post_tax_assets"][s,0] = h_port.total_value_post + (w_port.total_value_post if second_person_enabled else 0)
+            results["post_tax_assets"][s,0] = h_port.total_value_post + (w_port.total_value_post if second_person_enabled else 0)
 
-        results["roth_assets"][s,0] = h_port.total_value_roth + (w_port.total_value_roth if second_person_enabled else 0)
-        results["hsa_assets"][s,0] = h_port.total_value_hsa + (w_port.total_value_hsa if second_person_enabled else 0)
-        results["cash"][s,0] = h_port.total_value_cash + (w_port.total_value_cash if second_person_enabled else 0)
-        results["bonds"][s,0] = h_port.total_value_bonds + (w_port.total_value_bonds if second_person_enabled else 0)
-        results["real_estate"][s,0] = h_port.re_post + (w_port.re_post if second_person_enabled else 0)
+            results["roth_assets"][s,0] = h_port.total_value_roth + (w_port.total_value_roth if second_person_enabled else 0)
+            results["hsa_assets"][s,0] = h_port.total_value_hsa + (w_port.total_value_hsa if second_person_enabled else 0)
+            results["cash"][s,0] = h_port.total_value_cash + (w_port.total_value_cash if second_person_enabled else 0)
+            results["bonds"][s,0] = h_port.total_value_bonds + (w_port.total_value_bonds if second_person_enabled else 0)
+            results["real_estate"][s,0] = h_port.re_post + (w_port.re_post if second_person_enabled else 0)
 
         (curr_h_age, curr_w_age, mortality_state, death_events, filing_status_single, 
          use_expenses, lookback_filing_status_single, age_65_count) = household_schedule[0]
 
         if mortality_state["household_members_alive"] == 0:
-            results["terminal_year"][s] = sim_config.start_year
+            if not balances_only:
+                results["terminal_year"][s] = sim_config.start_year
+
             results["effective_end_index"][s] = 0
             continue
 
@@ -706,10 +736,12 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
                     portfolioEngine.transfer_portfolio_to_survivor(w_port, h_port)
 
             if mortality_state["household_members_alive"] == 0:
-                results["terminal_year"][s] = sim_config.start_year + year
+                if not balances_only:
+                    results["terminal_year"][s] = sim_config.start_year + year
+
                 results["effective_end_index"][s] = year
                 _store_terminal_portfolio_state(
-                    results, s, year, h_port, w_port, second_person_enabled, sim_config)
+                    results, s, year, h_port, w_port, second_person_enabled, sim_config, balances_only)
                 break
 
             year_cache = taxEngine.prepare_tax_year_cache(

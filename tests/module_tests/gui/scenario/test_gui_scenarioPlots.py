@@ -1,4 +1,6 @@
-from tests.architectural_helpers import make_execution_case, make_simulation
+import copy
+
+from tests.architectural_helpers import assert_tree_equal, make_execution_case, make_simulation
 
 from types import SimpleNamespace
 
@@ -75,7 +77,7 @@ def _make_manager():
 
 
 def _make_result():
-    return {
+    result = {
         "p": {
             "years": 1,
             "years_list": [2026, 2027],
@@ -85,19 +87,20 @@ def _make_result():
             "portfolio_plot_data": {"total": [100, 110]},
             "summary_results": {
                 "terminal_year": -1,
-            },
-            "breakdown_by_class": {
-                "work": np.array([1, 1]),
-                "pension": np.array([2, 2]),
-                "annuity": np.array([3, 3]),
-                "ss": np.array([4, 4]),
+                "wages": np.array([1, 1]),
+                "employee_401k_contributions": np.array([20, 20]),
+                "hsa_employee_contributions": np.array([30, 30]),
+                "pensions": np.array([2, 2]),
+                "annuities": np.array([3, 3]),
+                "social_security": np.array([4, 4]),
                 "special_income": np.array([5, 5]),
-                "rmd": np.array([6, 6]),
-                "withdrawal": np.array([7, 7]),
-                "cash_interest": np.array([8, 8]),
-                "bond_interest": np.array([9, 9]),
-                "qualified_equity_distributions": np.array([10, 10]),
-            }, 
+                "rmd": np.array([9, 9]),
+                "reinvested_rmd": np.array([3, 3]),
+                "hsa_qualified_withdrawals": np.array([8, 8]),
+                "cash_flow_shortfall": np.array([7, 7]),
+                "withdrawal": np.array([10, 10]),
+                "tax_funding_withdrawal": np.array([11, 11]),
+            },
         },
         "sim_config": make_simulation(
             sim_type="portfolio_sim",
@@ -108,6 +111,13 @@ def _make_result():
         "husband": SimpleNamespace(),
         "wife": None,
     }
+    result["portfolio_config"] = result["sim_config"]
+    return result
+
+
+def _real_result(case):
+    config = case["sim_config"]
+    return dict(p=run_pipeline(**case), sim_config=config, portfolio_config=config, husband=case["husband"], wife=case["wife"])
 
 
 @pytest.mark.parametrize(
@@ -178,6 +188,17 @@ def test_display_sim_config_sets_annotation_state_from_explicit_argument():
 
     assert display_config.use_snapshot_annotations is True
     assert result["sim_config"].use_snapshot_annotations is False
+
+
+def test_monte_carlo_settings_apply_only_to_the_portfolio_panel():
+    manager = _make_manager()
+    result = _make_result()
+    result["portfolio_config"] = make_simulation(results_mode="risk_analysis", risk_analysis_mode="monte_carlo")
+    modes = {}
+    for family in (mod.PLOT_FAMILY_INCOME, mod.PLOT_FAMILY_CASHFLOW, mod.PLOT_FAMILY_PORTFOLIO):
+        panel = {"result_source": mod.RESULT_SOURCE_SCENARIO, "plot_family": family}
+        modes[family] = manager.display_sim_config(result, panel, False).results_mode
+    assert modes == {mod.PLOT_FAMILY_INCOME: "fill", mod.PLOT_FAMILY_CASHFLOW: "fill", mod.PLOT_FAMILY_PORTFOLIO: "risk_analysis"}
 
 
 def test_display_sim_config_sets_income_sim_type():
@@ -322,14 +343,12 @@ def test_draw_panel_income_calls_income_plot(monkeypatch):
     assert received["ax"] is ax
     assert received["years"] == 1
     np.testing.assert_allclose(received["net_profit"], [1, 2])
-    np.testing.assert_allclose(received["income_total"], [15, 15])
-    assert received["breakdown"].keys() == result["p"]["breakdown_by_class"].keys()
-
-    for key in received["breakdown"]:
-        np.testing.assert_allclose(
-            received["breakdown"][key],
-            result["p"]["breakdown_by_class"][key],
-        )
+    np.testing.assert_allclose(received["income_total"], [65, 65])
+    # Household income restores employee contributions and excludes every portfolio source.
+    expected = {"work": 51, "pension": 2, "annuity": 3, "ss": 4, "special_income": 5}
+    assert received["breakdown"].keys() == expected.keys()
+    for key, amount in expected.items():
+        np.testing.assert_allclose(received["breakdown"][key], [amount, amount])
     assert received["sim_config"].sim_type == "income_sim"
     assert received["sim_config"].use_snapshot_annotations is True
     assert ax.get_title() == "Changed Income"
@@ -369,8 +388,11 @@ def test_draw_panel_cashflow_calls_income_plot(monkeypatch):
     assert received["ax"] is ax
     assert received["years"] == 1
     np.testing.assert_allclose(received["net_profit"], [1, 2])
-    np.testing.assert_allclose(received["breakdown"]["income"], [15, 15])
-    np.testing.assert_allclose(received["cashflow_total"], [55, 55])
+    expected = {"income": 15, "rmd": 6, "hsa_qualified_withdrawals": 8, "withdrawal": 28}
+    assert received["breakdown"].keys() == expected.keys()
+    for key, amount in expected.items():
+        np.testing.assert_allclose(received["breakdown"][key], [amount, amount])
+    np.testing.assert_allclose(received["cashflow_total"], [57, 57])
     assert received["sim_config"].sim_type == "cashflow_sim"
     assert received["sim_config"].use_snapshot_annotations is False
     assert ax.get_title() == "Changed Cash Flow"
@@ -380,13 +402,14 @@ def test_draw_panel_cashflow_calls_income_plot(monkeypatch):
     assert received["show_subtitle"] is False
 
 
-def test_draw_panel_does_not_modify_original_breakdown(monkeypatch):
+@pytest.mark.parametrize("plot_family", [mod.PLOT_FAMILY_INCOME, mod.PLOT_FAMILY_CASHFLOW])
+def test_draw_panel_does_not_modify_the_summary_results(monkeypatch, plot_family):
     manager = _make_manager()
     result = _make_result()
-    original_breakdown = dict(result["p"]["breakdown_by_class"])
+    original = copy.deepcopy(result["p"]["summary_results"])
     ax = DummyAxis(title="Cash Flow")
     fig = DummyFigure()
-    panel = {"result_source": mod.RESULT_SOURCE_SCENARIO, "plot_family": mod.PLOT_FAMILY_CASHFLOW}
+    panel = {"result_source": mod.RESULT_SOURCE_SCENARIO, "plot_family": plot_family}
 
     monkeypatch.setattr(mod, "draw_yearly_income", lambda *args, **kwargs: None)
 
@@ -395,8 +418,7 @@ def test_draw_panel_does_not_modify_original_breakdown(monkeypatch):
         mode="cashflow_compare", annotations_enabled=False
     )
 
-    assert result["p"]["breakdown_by_class"] == original_breakdown
-    assert "income" not in result["p"]["breakdown_by_class"]
+    assert_tree_equal(result["p"]["summary_results"], original)
 
 
 def test_draw_panel_portfolio_calls_portfolio_plot(monkeypatch):
@@ -556,11 +578,11 @@ def test_render_panels_does_not_sync_axes_when_not_requested(monkeypatch):
 
 
 @pytest.mark.parametrize("family,title", [
-    (mod.PLOT_FAMILY_INCOME, "Income"), (mod.PLOT_FAMILY_CASHFLOW, "Cash Flow"), (mod.PLOT_FAMILY_PORTFOLIO, "Portfolio"),
+    (mod.PLOT_FAMILY_INCOME, "Household Income"), (mod.PLOT_FAMILY_CASHFLOW, "Cash Flow"), (mod.PLOT_FAMILY_PORTFOLIO, "Total Assets"),
 ])
 def test_real_panels_draw_only_on_their_own_axes(monkeypatch, family, title):
     case = make_execution_case(annotate_plots=True, overlay_retirement_age=True, user_annotation_strings=[[{"text": "panel note"}]])
-    result = dict(p=run_pipeline(**case), sim_config=case["sim_config"], husband=case["husband"], wife=case["wife"])
+    result = _real_result(case)
     panel = {"plot_family": family, "result_source": mod.RESULT_SOURCE_SCENARIO}
     mod.plt.switch_backend("Agg")
     monkeypatch.setattr(mod.plt, "show", lambda **kwargs: None)
@@ -591,7 +613,7 @@ def test_real_panels_stay_readable_across_redraws_and_plot_family_changes(monkey
     results = []
     for inflation_delta in (0.0, 0.01):
         case = make_execution_case(annotate_plots=True, overlay_retirement_age=True, inflation_delta=inflation_delta)
-        results.append(dict(p=run_pipeline(**case), sim_config=case["sim_config"], husband=case["husband"], wife=case["wife"]))
+        results.append(_real_result(case))
     mod.plt.switch_backend("Agg")
     monkeypatch.setattr(mod.plt, "show", lambda **kwargs: None)
     manager = _make_manager()

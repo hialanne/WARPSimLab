@@ -152,6 +152,10 @@ def _effective_market_inputs(config):
                 monte_carlo_correlations=correlations, constant_inflation=inflation)
 
 
+# CSV export became a reporting feature in 4.7.0. Every capture used the neutral values, which never reached the core.
+REMOVED_CSV_FIELDS = {"output_csv": "None", "csv_output_dir": None}
+
+
 def _without_legacy_allocation_defaults(value, portfolio_inputs=None):
     """Project approved ownership removals after checking their frozen redundant values."""
     if portfolio_inputs is None:
@@ -172,6 +176,8 @@ def _without_legacy_allocation_defaults(value, portfolio_inputs=None):
             elif key == "historical_data_multiplier":
                 # Removed with the market assumptions redesign; frozen sessions used only the neutral value.
                 assert item == 100.0, f"Unexpected frozen historical data multiplier: {item}"
+            elif is_config and key in REMOVED_CSV_FIELDS:
+                assert item == REMOVED_CSV_FIELDS[key], f"Unexpected frozen CSV export setting: {key}={item}"
             elif key in {"annotation_strings", "scenario_explorer_annotations"}:
                 # Plot annotation text is presentation, not a financial input; its inflation wording changed.
                 pass
@@ -199,6 +205,21 @@ def _without_legacy_allocation_defaults(value, portfolio_inputs=None):
     if isinstance(value, list):
         return [_without_legacy_allocation_defaults(item, portfolio_inputs) for item in value]
     return value
+
+
+def _without_removed_csv_fields(saved):
+    """Drop the removed CSV export settings from saved inputs after checking that they held the neutral values."""
+    if isinstance(saved, dict):
+        projected = {}
+        for key, item in saved.items():
+            if key in REMOVED_CSV_FIELDS:
+                assert item == REMOVED_CSV_FIELDS[key], f"Unexpected saved CSV export setting: {key}={item}"
+            else:
+                projected[key] = _without_removed_csv_fields(item)
+        return projected
+    if isinstance(saved, list):
+        return [_without_removed_csv_fields(item) for item in saved]
+    return saved
 
 
 def _without_default_person_sex(inputs):
@@ -466,7 +487,7 @@ def _recaptured_entry(directory, cases, name, inputs, frozen_inputs, approved_en
     assert recaptured_manifest["comparison"] == dict(atol=ATOL, rtol=RTOL)
     assert recaptured_manifest["approved_financial_data"] is True
     assert set(recaptured_manifest["cases"]) == set(cases)
-    recaptured_inputs = read_json(directory / "inputs" / f"{name}.json")
+    recaptured_inputs = _without_removed_csv_fields(read_json(directory / "inputs" / f"{name}.json"))
     assert _with_portable_paths(recaptured_inputs) == _with_portable_paths(inputs), name
     assert _without_legacy_allocation_defaults(recaptured_inputs) == _without_legacy_allocation_defaults(frozen_inputs), name
     recaptured_entry = recaptured_manifest["cases"][name]
@@ -518,7 +539,7 @@ def test_complete_core_matches_accepted_reference(name, manifest, current_result
         assert market_manifest["comparison"] == dict(atol=ATOL, rtol=RTOL)
         assert set(market_manifest["cases"]) == set(MARKET_ASSUMPTIONS_CASES)
 
-        market_inputs = read_json(MARKET_ASSUMPTIONS_DATA / "inputs" / f"{name}.json")
+        market_inputs = _without_removed_csv_fields(read_json(MARKET_ASSUMPTIONS_DATA / "inputs" / f"{name}.json"))
         assert _without_default_person_sex(inputs) == market_inputs, name
 
         market_entry = market_manifest["cases"][name]

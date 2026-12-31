@@ -124,7 +124,6 @@ def make_config(
         custom_cash=0.20,
         rebalance_every_year=rebalance_every_year,
         include_realestate=False,
-        output_csv="None",
         retirement_withdraw_mode="Off",
         retirement_withdraw_pct=4.0,
         retirement_withdraw_dollars=0.0,

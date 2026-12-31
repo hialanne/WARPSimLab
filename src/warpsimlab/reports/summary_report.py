@@ -75,6 +75,8 @@ def _fmt_value(value, key=None):
 
     if key is not None and _is_percent_key(key):
         if isinstance(value, (int, float)):
+            if key == "Scenarios That Depleted Portfolio":
+                return f"{value:.0f}%"
             if str(key) == "Tax Bracket" and 0 <= value <= 1:
                 return f"{value * 100:.0f}%"
             return f"{value:.2f}%"
@@ -511,9 +513,11 @@ def _render_operating_balance_placeholder(report_data, output_folder=None):
         <div class="plot-card">
             <h3>{_safe(asset.get("title", "Cumulative Operating Balance"))}</h3>
             <p>
-                This chart shows the cumulative simulated operating balance across the projection period.
-                Positive values indicate cumulative simulated Cash Flow surplus.
-                Negative values indicate cumulative simulated Cash Flow deficit.
+                This chart shows the running total of household net cash flow, excluding investment returns.
+                A negative balance indicates that accumulated expenses and other outflows have exceeded
+                accumulated cash inflows before additional asset funding. Savings and investments may
+                cover this difference. Red bars identify years when available resources were insufficient
+                to meet all financial obligations.
             </p>
             <img src="{_safe(image_src)}" alt="{_safe(asset.get("alt", "Cumulative operating balance"))}">
         </div>

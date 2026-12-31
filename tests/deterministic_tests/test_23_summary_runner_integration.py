@@ -51,7 +51,7 @@ def test_run_sim_summary_sends_exact_summary_payload_to_ui_layer(monkeypatch):
 
     husband = object()
     wife = object()
-    sim_config = type("SimConfig", (), {"output_csv": "Do Not Output"})()
+    sim_config = object()
 
     returned = run_sim_summary.run_sim_summary(
         husband_portfolio=None,

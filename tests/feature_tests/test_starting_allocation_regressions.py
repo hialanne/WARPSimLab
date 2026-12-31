@@ -8,8 +8,9 @@ import pytest
 
 from src.warpsimlab.gui import gui_run
 from src.warpsimlab.gui.scenario import gui_scenarioState as scenario
-from src.warpsimlab.sim.engines import monteCarloEngine, portfolioEngine
+from src.warpsimlab.sim.engines import portfolioEngine
 from src.warpsimlab.sim.simulation import run_pipeline
+from src.warpsimlab.utils.constants import MONTE_CARLO_COMPARISON_RUNS
 from tests.architectural_helpers import assert_tree_equal, public_input_tree, make_market_period_selection
 from tests.feature_tests.workflow_helpers import make_gui
 from tests.module_tests.gui.scenario.test_scenario_allocation_redesign import BUCKETS, asset_values, mixed_household
@@ -82,7 +83,7 @@ def test_gui_and_explorer_starting_holdings(tmp_path, monkeypatch, mode, rebalan
             assert vars(portfolio) == vars(originals[owner])
     captured = []
 
-    def capture(husband_portfolio, wife_portfolio, *args):
+    def capture(husband_portfolio, wife_portfolio, *args, **kwargs):
         captured.append(copy.deepcopy({"husband": husband_portfolio, "wife": wife_portfolio}))
         return {"marker": [len(captured)]}
 
@@ -153,16 +154,10 @@ def test_annual_rebalancing_uses_adjusted_account_ratios(tmp_path, monkeypatch, 
 @pytest.mark.parametrize("mode", ["dont-rebalance", "50-30-20", "custom"])
 @pytest.mark.parametrize("rebalance", [False, True])
 @pytest.mark.parametrize("ui_mode", ["Basic", "Advanced"])
-def test_actual_gui_historical_results_match_explorer(tmp_path, monkeypatch, mode, rebalance, ui_mode):
+def test_actual_gui_monte_carlo_results_match_explorer(tmp_path, monkeypatch, mode, rebalance, ui_mode):
     gui, manager, state, _ = starting_session(tmp_path, mode, rebalance, ui_mode)
-    years = np.arange(2000, 2010)
-    returns = dict(years=years, eq=np.array([-.4, .2, .1, -.1, .3, .04, -.2, .1, .05, .02]),
-        bd=np.linspace(-.03, .05, 10), cs=np.linspace(0, .02, 10), re=np.zeros(10))
-    inflation = dict(years=years.copy(), inflation=np.full(10, .025))
-    monkeypatch.setattr(monteCarloEngine, "load_historical_asset_returns_json", lambda filename: returns)
-    monkeypatch.setattr(monteCarloEngine, "load_historical_inflation_json", lambda filename: inflation)
-    gui.simulation_controls.update(results_mode="risk_analysis", risk_analysis_mode="historical_windows",
-        inflation_mode="nominal", calculate_simulated_shortfall_rate=True)
+    gui.simulation_controls.update(results_mode="risk_analysis", risk_analysis_mode="monte_carlo", inflation_mode="nominal")
+    gui.simulation_settings["num_sims"] = MONTE_CARLO_COMPARISON_RUNS
     normal = []
 
     def execute(**inputs):
@@ -171,16 +166,16 @@ def test_actual_gui_historical_results_match_explorer(tmp_path, monkeypatch, mod
 
     monkeypatch.setattr(gui_run, "run_simulation", execute)
     gui.run_simulation_from_gui("portfolio_sim")
+    expected = normal[0]["portfolio_plot_data"]
     assert len(normal) == 1
-    manager.compute_baseline_results(False, "historical_risk")
-    manager.compute_scenario_results(False, "historical_risk")
+    assert expected.raw_total_assets.shape[0] == MONTE_CARLO_COMPARISON_RUNS
+    assert not np.array_equal(expected.raw_total_assets[0], expected.raw_total_assets[1])
+    manager.compute_baseline_results(False, "monte_carlo")
+    manager.compute_scenario_results(False, "monte_carlo")
     for candidate in (state.baseline_results["p"], state.scenario_results["p"]):
-        assert_tree_equal(candidate["core"], normal[0]["core"])
-        assert_tree_equal(candidate["portfolio_plot_data"].percentiles, normal[0]["portfolio_plot_data"].percentiles)
-        assert candidate["summary_results"]["simulated_shortfall_rate"] == normal[0]["summary_results"]["simulated_shortfall_rate"]
-        depleted = np.any(candidate["core"]["total_assets"] <= 0, axis=1)
-        expected = np.any(normal[0]["core"]["total_assets"] <= 0, axis=1)
-        assert np.count_nonzero(depleted) == np.count_nonzero(expected)
+        np.testing.assert_array_equal(candidate["portfolio_plot_data"].raw_total_assets, expected.raw_total_assets)
+        assert_tree_equal(candidate["portfolio_plot_data"].percentiles, expected.percentiles)
+
 
 @pytest.mark.parametrize("mode", MODES)
 @pytest.mark.parametrize("scale", [0.0, 0.000123, 1.0, 1234567.89123])

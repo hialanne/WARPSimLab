@@ -152,7 +152,7 @@ def test_fmt_value_handles_none_bool_string_year_percent_count_currency_and_int(
     assert mod._fmt_value("Raw") == "Raw"
 
     assert mod._fmt_value(2026.9, key="Year") == "2026"
-    assert mod._fmt_value(12.345, key="Simulated Shortfall Rate") == "12.35%"
+    assert mod._fmt_value(12.345, key="Simulated Shortfall Rate") == "12%"
     assert mod._fmt_value(1000, key="Scenario Count") == "1,000"
 
     assert mod._fmt_value(1234) == "1,234"
@@ -228,7 +228,7 @@ def test_render_executive_summary_contains_cards_and_negative_risk_class():
     assert '<div class="highlight-label">Simulations</div>' in html
     assert '<div class="highlight-value">100</div>' in html
     assert "Portfolio Depletion Rate" in html
-    assert "10.00%" in html
+    assert '<div class="highlight-value">10%</div>' in html
     assert "10th Percentile Ending Portfolio" in html
     # The separate standard depletion section appears only when the path counts differ.
     assert "Standard Monte Carlo Portfolio Depletion Calculation" not in html
@@ -246,10 +246,10 @@ def test_render_executive_summary_shows_standard_depletion_separately():
 
     selected, standard = html.split("Standard Monte Carlo Portfolio Depletion Calculation Used Throughout WARPSimLab")
     assert '<div class="highlight-value">1,000</div>' in selected
-    assert "12.00%" in selected
+    assert '<div class="highlight-value">12%</div>' in selected
     assert '<div class="highlight-value">250</div>' in standard
-    assert "14.40%" in standard
-    assert "12.00%" not in standard
+    assert '<div class="highlight-value">14%</div>' in standard
+    assert "12%" not in standard
 
 
 def test_render_method_explanation_historical_and_monte_carlo():
@@ -306,7 +306,7 @@ def test_render_sustainability_interpretation_thresholds(shortfall_rate):
 
     html = mod._render_sustainability_interpretation(report_data)
 
-    assert f"{shortfall_rate:.1f}% of the analyzed Monte Carlo paths depleted" in html
+    assert f"{shortfall_rate:.0f}% of the analyzed Monte Carlo paths depleted" in html
     assert "Monte Carlo Outcome Summary" in html
 
 

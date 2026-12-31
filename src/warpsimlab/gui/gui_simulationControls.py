@@ -1,6 +1,5 @@
 # gui_simulationControls.py
 
-import os
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk
@@ -60,10 +59,6 @@ class SimulationControlsEditFrame(ScalableFrameMixin, ttk.Frame):
         self.controls.setdefault("historical_asset_returns_file", "us_asset_returns.json")
         self.controls.setdefault("historical_inflation_file", "us_inflation.json")
         self.controls.setdefault("historical_window_mode", "rolling_overlapping_all")
-
-        self.controls.setdefault("output_csv", "None")
-        default_dir = os.path.join(os.path.expanduser("~"), "Desktop", "WARPSimLab")
-        self.controls.setdefault("csv_output_dir", default_dir)
 
         self.columnconfigure(0, weight=0)
         self.columnconfigure(1, weight=0)
@@ -417,7 +412,7 @@ class SimulationControlsEditFrame(ScalableFrameMixin, ttk.Frame):
 
         shortfall_cb = ttk.Checkbutton(
             right_left_col,
-            text="Show Simulated Shortfall Rate",
+            text="Show Portfolio Depletion Rate",
             variable=shortfall_var,
             style="SimulationControls.TCheckbutton"
         )
@@ -425,8 +420,10 @@ class SimulationControlsEditFrame(ScalableFrameMixin, ttk.Frame):
 
         Tooltip(
             shortfall_cb,
-            "Display the share of Monte Carlo runs that end in shortfall. "
-            "This is a simulation outcome summary for educational use and is not financial advice.",
+            "Show the percentage of simulations in which the financial portfolio "
+            "reaches zero at any time. Real estate is excluded.\n\n"
+            "Historical Windows plots use historical results. All other portfolio "
+            "plots use Monte Carlo simulations.",
             font=self._tooltip_font
         )
 

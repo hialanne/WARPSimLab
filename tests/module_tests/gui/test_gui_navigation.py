@@ -2,6 +2,8 @@
 
 import types
 
+import pytest
+
 from src.warpsimlab.gui import gui_navigation
 from src.warpsimlab.gui.gui_editors import PortfolioSimulatorGUI_EditorsMixin
 
@@ -295,3 +297,17 @@ def test_apply_mode_to_results_button(monkeypatch):
     assert len(calls) == 1
     assert calls[0][0] is gui.results_button
     assert calls[0][1] is True
+
+
+@pytest.mark.parametrize("mode,expense_mode,expected", [
+    ("Advanced", True, [("Cumulative Operating Balance", {"state": "normal"})]),
+    ("Advanced", False, [("Cumulative Operating Balance", {"state": "disabled"})]),
+    # The Basic menu has no Cumulative Operating Balance entry to update.
+    ("Basic", True, [])])
+def test_cumulative_operating_balance_is_available_only_in_expense_mode(mode, expense_mode, expected):
+    gui = _make_gui(mode)
+    gui.simulation_controls["always_use_expense_mode"] = expense_mode
+    calls = []
+    gui.results_menu = types.SimpleNamespace(entryconfigure=lambda label, **options: calls.append((label, options)))
+    gui._update_operating_balance_menu()
+    assert calls == expected

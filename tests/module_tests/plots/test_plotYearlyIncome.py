@@ -299,7 +299,7 @@ def test_draw_yearly_income_annotates_first_year_of_each_supplied_source(sim_typ
         cfg = make_config(sim_type=sim_type, annotate_plots=True)
         draw_yearly_income(ax, 5, np.zeros(6), np.full(6, 200.0), breakdown, np.zeros(6), np.zeros(6), None, None, cfg)
 
-        labels = {"ss": "SS", "pension": "Pension", "annuity": "Annuity", "rmd": "RMD", "withdrawal": "Portfolio Withdrawals"}
+        labels = {"ss": "SS", "pension": "Pension", "annuity": "Annuity", "rmd": "RMD", "withdrawal": "Cash from Portfolio"}
         expected = {}
         for offset, (key, start) in enumerate(starts.items()):
             expected[f"Start {labels[key]}"] = (start, 100.0 + offset)

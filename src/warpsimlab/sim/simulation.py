@@ -221,9 +221,16 @@ def _build_portfolio_plot_data(core, sim_config):
         if sim_config.include_realestate:
             realestate_series = optional_stats(core["real_estate"])
 
+    # Total Assets includes real estate. Risk analysis always measures
+    # the investable portfolio alone.
+    total_label = "Total Portfolio"
+    if sim_config.include_realestate and sim_config.results_mode != "risk_analysis":
+        total_label = "Total Assets"
+
     return PortfolioPlotData(
         years=years_list,
         percentiles=percentiles,
+        total_label=total_label,
         cash=cash_series,
         bonds=bonds_series,
         realestate=realestate_series,

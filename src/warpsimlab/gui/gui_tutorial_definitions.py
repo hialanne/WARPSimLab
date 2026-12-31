@@ -441,8 +441,8 @@ def build_advanced_analysis_tutorial_steps(gui):
                 "The Results menu provides several views of the same financial "
                 "simulation. Income Plots show household income. Cash Flow Plots show "
                 "cash inflows, outflows, and the annual surplus or shortfall. Portfolio "
-                "Plots show changes in investable assets. Cumulative Operating Balance "
-                "shows accumulated operating cash flow."
+                "Plots show changes in investable assets. In Expense Mode, Cumulative "
+                "Operating Balance shows accumulated household net cash flow."
             ),
             "screen_callback": gui.edit_tutorial_blank,
         },
@@ -474,11 +474,14 @@ def build_advanced_analysis_tutorial_steps(gui):
             "title": "Scenario Explorer -> Plot Detail",
             "section_title": "What to review",
             "text": (
-                "The Plot Style control offers Fill, Historical Risk, Sub Categories, "
+                "The Plot Style control offers Fill, Monte Carlo Risk, Sub Categories, "
                 "and Tax-Deferred / Taxable Savings. Fill shows the main result areas, "
-                "Sub Categories separates components, and Historical Risk displays risk "
-                "across historical return sequences. The Rebalancing control "
-                "independently selects Annual Rebalancing or Not Rebalancing."
+                "while Sub Categories separates components.\n\n"
+                "Monte Carlo Risk displays a range of possible portfolio outcomes "
+                "using the selected market assumptions. The Results panel, Income "
+                "and Cash Flow plots continue to use deterministic projections.\n\n"
+                "The Rebalancing control independently selects Annual Rebalancing "
+                "or Not Rebalancing."
             ),
             "screen_callback": gui.edit_tutorial_blank,
         },
@@ -544,11 +547,13 @@ def build_advanced_analysis_tutorial_steps(gui):
             "title": "Results -> Cumulative Operating Balance",
             "section_title": "What to do",
             "text": (
-                "Select Results -> Cumulative Operating Balance. This plot shows "
-                "accumulated household operating cash flow. Positive values represent "
-                "accumulated operating surplus; negative values represent accumulated "
-                "operating shortfall. This is not a separate investment account or a "
-                "measure of total portfolio wealth."
+                "In Expense Mode, select Results -> Cumulative Operating Balance. "
+                "This plot shows how annual household surpluses and deficits accumulate "
+                "over time, excluding investment returns.\n\n"
+                "For example, someone living on a fixed pension may initially save money. "
+                "As inflation increases expenses, those savings may gradually disappear.\n\n"
+                "Orange bars indicate a cumulative deficit with current obligations funded. "
+                "Red bars identify years when available resources cannot cover all obligations."
             ),
             "screen_callback": gui.edit_tutorial_blank,
         },

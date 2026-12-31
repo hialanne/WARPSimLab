@@ -10,7 +10,6 @@ class DummySimConfig:
     num_sims: int = 100
     annotate_plots: bool = False
     sim_initial_allocation_mode: str = "None"
-    output_csv: str = "None"
     results_mode: str = "fill"
     include_realestate: bool = True
 
@@ -125,76 +124,3 @@ def test_run_sim_portfolio_leaves_simulation_count_policy_to_pipeline(monkeypatc
     # Risk analysis plots use only portfolio balances.
     assert captured["kwargs"] == {"balances_only": True}
     assert captured["plot_args"][1]["sim_config"].num_sims == num_sims
-
-
-def test_run_sim_portfolio_writes_csv_and_prints_path(monkeypatch, capsys):
-    from src.warpsimlab.sim import run_sim_portfolio as mod
-
-    captured = {"csv_args": None}
-
-    def fake_run_pipeline(*args, **kwargs):
-        return _fake_pipeline_result()
-
-    def fake_plot(*args, **kwargs):
-        return None
-
-    def fake_write_csv(*args, **kwargs):
-        captured["csv_args"] = (args, kwargs)
-        return "portfolio_results.csv"
-
-    monkeypatch.setattr(mod, "run_pipeline", fake_run_pipeline, raising=True)
-    monkeypatch.setattr(mod, "plot_portfolio_projection", fake_plot, raising=True)
-    monkeypatch.setattr(mod.io, "write_portfolio_results_csv", fake_write_csv, raising=True)
-
-    sim_config = DummySimConfig(output_csv="Output")
-
-    mod.run_sim_portfolio(
-        DummyPortfolio(),
-        DummyPortfolio(),
-        DummyPerson(),
-        DummyPerson(),
-        DummyExpenses(),
-        sim_config,
-    )
-
-    args, kwargs = captured["csv_args"]
-
-    assert args[0] == _fake_pipeline_result()["years_list"]
-    assert args[1] == _fake_pipeline_result()["portfolio_plot_data"]
-    assert args[2] is sim_config
-    assert kwargs["prefix"] == "portfolio_simulation"
-
-    out = capsys.readouterr().out
-    assert "Portfolio simulation results written to:" in out
-    assert "portfolio_results.csv" in out
-
-
-def test_run_sim_portfolio_csv_returns_none_no_print(monkeypatch, capsys):
-    from src.warpsimlab.sim import run_sim_portfolio as mod
-
-    def fake_run_pipeline(*args, **kwargs):
-        return _fake_pipeline_result()
-
-    def fake_plot(*args, **kwargs):
-        return None
-
-    def fake_write_csv(*args, **kwargs):
-        return None
-
-    monkeypatch.setattr(mod, "run_pipeline", fake_run_pipeline, raising=True)
-    monkeypatch.setattr(mod, "plot_portfolio_projection", fake_plot, raising=True)
-    monkeypatch.setattr(mod.io, "write_portfolio_results_csv", fake_write_csv, raising=True)
-
-    sim_config = DummySimConfig(output_csv="Output")
-
-    mod.run_sim_portfolio(
-        DummyPortfolio(),
-        DummyPortfolio(),
-        DummyPerson(),
-        DummyPerson(),
-        DummyExpenses(),
-        sim_config,
-    )
-
-    out = capsys.readouterr().out
-    assert "Portfolio simulation results written to:" not in out

@@ -38,7 +38,7 @@ def draw_operating_balance(
     years_to_simulate,
     net_profit,
     operating_balance,
-    portfolio_value,   # NEW
+    funding_gap,
     husband,
     wife,
     sim_config
@@ -62,27 +62,18 @@ def draw_operating_balance(
         step = 10
     ax.set_xticks(np.arange(0, years_to_simulate + 1, step))
 
-    operating_balance = np.array(operating_balance)
-
-    portfolio_value = np.array(portfolio_value, dtype=float)
-
-    # Guard against any mismatch (defensive)
-    n = min(len(operating_balance), len(portfolio_value))
-    operating_balance = operating_balance[:n]
-    portfolio_value = portfolio_value[:n]
-    x = x[:n]
-
-    # Bars: operating balance (3-state color)
-    # Blue: operating_balance >= 0
-    # Orange: operating_balance < 0 and deficit is covered by portfolio_value
-    # Red: operating_balance < 0 and deficit exceeds portfolio_value
+    # Blue: cumulative operating surplus or zero balance.
+    # Orange: cumulative operating deficit with current obligations funded.
+    # Red: current year's financial obligations could not be fully funded.
+    # Previously funded deficits have already been deducted from assets.
     colors = []
-    for ob, pv in zip(operating_balance, portfolio_value):
-        if ob >= 0:
-            colors.append("skyblue")
+    for balance, gap in zip(operating_balance, funding_gap, strict=True):
+        if gap > 0.0:
+            colors.append("red")
+        elif balance < 0.0:
+            colors.append("orange")
         else:
-            deficit = -ob
-            colors.append("orange" if pv >= deficit else "red")
+            colors.append("skyblue")
 
     ax.bar(
         x,
@@ -108,7 +99,10 @@ def draw_operating_balance(
 
     ax.set_title(f"Cumulative Operating Balance  ({spending_mode} - {value_type})", pad=20)
 
-    subtitle_text = "Running total of modeled household net cash flow.\nExcludes investment returns."
+    subtitle_text = (
+        "Running total of household net cash flow, excluding investment returns.\n"
+        "A negative balance can be funded from existing assets."
+    )
 
     ax.text(
         0.5,
@@ -141,13 +135,9 @@ def draw_operating_balance(
     ax.grid(True, axis="y", linestyle="--", alpha=0.7)
 
     handles = [
-        Patch(facecolor="skyblue", edgecolor="skyblue", label="Operating Balance (Positive)"),
-        Patch(facecolor="orange", edgecolor="orange", label="Operating Balance (Negative, Covered)"),
-        Patch(
-            facecolor="red",
-            edgecolor="red",
-            label="Deficit Exceeds Portfolio\nSimulated cumulative Cash Flow deficit"
-        ),
+        Patch(facecolor="skyblue", edgecolor="skyblue", label="Cumulative Surplus"),
+        Patch(facecolor="orange", edgecolor="orange", label="Cumulative Deficit"),
+        Patch(facecolor="red", edgecolor="red", label="Funding Gap This Year"),
     ]
 
     # Append retirement proxy line if it exists
@@ -165,10 +155,10 @@ def draw_operating_balance(
     # ax.figure.tight_layout()
 
 
-def plot_operating_balance(years_to_simulate, net_profit, operating_balance, portfolio_value,
+def plot_operating_balance(years_to_simulate, net_profit, operating_balance, funding_gap,
                            husband, wife, sim_config, *, root=None):
 
     show_interactive_plot(
         root, (12, 6), draw_operating_balance,
-        years_to_simulate, net_profit, operating_balance, portfolio_value,
+        years_to_simulate, net_profit, operating_balance, funding_gap,
         husband, wife, sim_config)

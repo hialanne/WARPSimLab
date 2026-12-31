@@ -56,7 +56,7 @@ def test_format_helpers():
     assert mod._fmt_currency(-1234.0) == "-$1,234"
 
     assert mod._fmt_percent(None) == "N/A"
-    assert mod._fmt_percent(12.34) == "12.3%"
+    assert mod._fmt_percent(12.34) == "12%"
 
     assert mod._fmt_spending_percent(80.0) == "80%"
     assert mod._fmt_spending_percent(87.5) == "87.5%"
@@ -102,7 +102,7 @@ def test_render_portfolio_durability_marks_baseline_row():
     report_data = make_report_data(
         [
             make_case(80.0, depletion_percent=4.0),
-            make_case(100.0, current=True, depletion_percent=12.5),
+            make_case(100.0, current=True, depletion_percent=12.6),
             make_case(120.0, depletion_percent=37.25),
         ]
     )
@@ -110,9 +110,8 @@ def test_render_portfolio_durability_marks_baseline_row():
     html = mod._render_portfolio_durability(report_data)
 
     # Each row shows its Monte Carlo depletion percentage.
-    assert "4.0%" in html
-    assert "12.5%" in html
-    assert "37.2%" in html
+    for depletion in ("4%", "13%", "37%"):
+        assert f">{depletion}<" in "".join(html.split())
     assert "N/A" not in html
 
     assert "Spending and Portfolio Health" in html

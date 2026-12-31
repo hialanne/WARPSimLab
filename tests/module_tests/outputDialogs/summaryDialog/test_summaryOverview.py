@@ -189,7 +189,7 @@ def test_summary_displays_shortfall_rate(tk_root):
     tab = build_summary_tab(dialog, notebook)
     texts = _widget_texts(tab)
 
-    assert "Portfolio Depletion:      12.0%" in texts
+    assert "Portfolio Depletion:      12%" in texts
 
 
 @pytest.fixture
@@ -209,7 +209,7 @@ def test_lifetime_totals_cover_taxes_health_costs_fees_and_gaps_but_not_expenses
     totals = overview().children[0]
     assert lines(totals) == {
         "Portfolio Start": "$165,000", "Portfolio End": "$141,000", "Maximum Portfolio": "$165,000", "Minimum Portfolio": "$141,000",
-        "Taxes": "$33,000", "Medicare and IRMAA": "$5,550", "Fund Expenses": "$2,700", "Funding Gap": "$0", "Portfolio Depletion": "0.0%"}
+        "Taxes": "$33,000", "Medicare and IRMAA": "$5,550", "Fund Expenses": "$2,700", "Funding Gap": "$0", "Portfolio Depletion": "0%"}
 
 
 @pytest.mark.parametrize("gap, rate", [(0, 35.0), (5000, 0.0), (0, None)])
@@ -218,7 +218,7 @@ def test_depletion_risk_and_the_funding_gap_are_independent(overview, gap, rate)
     totals = lines(tab.children[0])
     text = "N/A"
     if rate is not None:
-        text = f"{rate:.1f}%"
+        text = f"{rate:.0f}%"
     assert (totals["Funding Gap"], totals["Portfolio Depletion"]) == (f"${gap:,}", text)
     assert ("First Funding Gap Year" in totals) == (gap > 0)
     red = [widget.options["text"].partition(":")[0] for widget in tab.children[0].children if widget.options.get("foreground") == "red"]

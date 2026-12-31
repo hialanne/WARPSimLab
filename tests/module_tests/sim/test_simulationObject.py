@@ -140,14 +140,7 @@ def test_simulation_real_estate_settings():
     assert sim.market_period_selection["statistics"]["real_estate"]["standard_deviation"] == 6.0
 
 
-def test_simulation_output_csv_configuration():
-    args = _base_args()
-
-    sim = SimulationConfig(
-        **args,
-        output_csv="Output",
-        csv_output_dir="/tmp"
-    )
-
-    assert sim.output_csv == "Output"
-    assert sim.csv_output_dir == "/tmp"
+@pytest.mark.parametrize("field,value", [("output_csv", "Output"), ("csv_output_dir", "reports")])
+def test_simulation_rejects_the_removed_csv_export_settings(field, value):
+    with pytest.raises(TypeError, match=field):
+        SimulationConfig(**_base_args(), **{field: value})

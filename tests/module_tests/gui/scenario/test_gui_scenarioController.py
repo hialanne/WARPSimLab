@@ -272,10 +272,12 @@ def test_apply_slider_values_passes_control_values_to_state_manager(monkeypatch,
     assert received["values"] is values
 
 
-def test_compute_baseline_results_passes_main_gui_realestate_and_plot_style(monkeypatch, main_gui):
+def test_compute_baseline_results_passes_explorer_realestate_and_plot_style(monkeypatch, main_gui):
     controller = mod.ScenarioController(main_gui)
     controller.plot_style = mod.SCENARIO_PLOT_STYLE_SUB_CATEGORIES
-    main_gui.simulation_controls["include_realestate"] = True
+    # The Explorer checkbox, not the main window setting, applies to the original scenario too.
+    assert main_gui.simulation_controls["include_realestate"] is False
+    controller.include_realestate_var = DummyValue(True)
     received = {}
 
     def fake_compute(include_realestate, plot_style):
@@ -546,7 +548,7 @@ def test_schedule_update_marks_followup_when_redrawing(main_gui):
 @pytest.mark.parametrize("plot_style,delay_attribute", [
     (mod.SCENARIO_PLOT_STYLE_FILL, "_deterministic_debounce_ms"),
     (mod.SCENARIO_PLOT_STYLE_SUB_CATEGORIES, "_deterministic_debounce_ms"),
-    (mod.SCENARIO_PLOT_STYLE_HISTORICAL_RISK, "_historical_debounce_ms"),
+    (mod.SCENARIO_PLOT_STYLE_MONTE_CARLO, "_monte_carlo_debounce_ms"),
 ])
 def test_schedule_update_cancels_existing_job_and_schedules_new_one(monkeypatch, main_gui, plot_style,
                                                                    delay_attribute):
@@ -564,12 +566,12 @@ def test_schedule_update_cancels_existing_job_and_schedules_new_one(monkeypatch,
     assert controller._pending_job_id == "job-1"
 
 
-def test_historical_windows_updates_wait_longer_than_deterministic_updates(main_gui):
+def test_monte_carlo_updates_wait_longer_than_deterministic_updates(main_gui):
     controller = mod.ScenarioController(main_gui)
 
-    # Historical Windows runs every window, so slider changes are debounced longer.
+    # Monte Carlo runs many paths, so slider changes are debounced longer.
     assert controller._deterministic_debounce_ms > 0
-    assert controller._historical_debounce_ms > controller._deterministic_debounce_ms
+    assert controller._monte_carlo_debounce_ms > controller._deterministic_debounce_ms
 
 
 def test_scheduled_callback_clears_job_before_redraw(monkeypatch, main_gui):
@@ -635,7 +637,7 @@ def test_resync_rebuilds_baseline_and_scenario_in_order(monkeypatch, main_gui):
     controller.window = DummyWindow()
     controller.session_active = True
     controller.mode = mod.SCENARIO_MODE_PORTFOLIO_COMPARE
-    controller.plot_style = mod.SCENARIO_PLOT_STYLE_HISTORICAL_RISK
+    controller.plot_style = mod.SCENARIO_PLOT_STYLE_MONTE_CARLO
     controller._needs_redraw = True
 
     calls = []
@@ -675,7 +677,7 @@ def test_resync_keeps_working_scenario_when_pending_edits_fail(monkeypatch, main
     controller.window = DummyWindow()
     controller.session_active = True
     controller.mode = mod.SCENARIO_MODE_PORTFOLIO_COMPARE
-    controller.plot_style = mod.SCENARIO_PLOT_STYLE_HISTORICAL_RISK
+    controller.plot_style = mod.SCENARIO_PLOT_STYLE_MONTE_CARLO
     prepare_calls = []
     main_gui.prepare_gui_action = lambda: prepare_calls.append(True) or False
     monkeypatch.setattr(controller, "_rebuild_scenario_from_gui", lambda: pytest.fail("scenario should not be rebuilt"))
@@ -684,7 +686,7 @@ def test_resync_keeps_working_scenario_when_pending_edits_fail(monkeypatch, main
 
     assert prepare_calls == [True]
     assert controller.mode == mod.SCENARIO_MODE_PORTFOLIO_COMPARE
-    assert controller.plot_style == mod.SCENARIO_PLOT_STYLE_HISTORICAL_RISK
+    assert controller.plot_style == mod.SCENARIO_PLOT_STYLE_MONTE_CARLO
 
 
 def test_resync_stops_when_session_closes_during_validation(monkeypatch, main_gui):
@@ -755,7 +757,7 @@ def test_plot_style_change_recomputes_baseline_and_scenario(monkeypatch, main_gu
     controller = mod.ScenarioController(main_gui)
     controller.session_active = True
     controller.window = DummyWindow()
-    controller.plot_style_var = DummyValue("Historical Risk")
+    controller.plot_style_var = DummyValue("Monte Carlo Risk")
     controller.plot_style_dropdown = SimpleNamespace(selection_clear=lambda: None)
     controller.include_realestate_cb = DummyCheckbutton()
     calls = []
@@ -766,19 +768,38 @@ def test_plot_style_change_recomputes_baseline_and_scenario(monkeypatch, main_gu
 
     controller._on_plot_style_dropdown_selected()
 
-    assert controller.plot_style == mod.SCENARIO_PLOT_STYLE_HISTORICAL_RISK
+    assert controller.plot_style == mod.SCENARIO_PLOT_STYLE_MONTE_CARLO
     assert calls == ["cancel", "baseline", "scenario"]
     assert controller.window.focus_set_count == 1
 
 
-def test_historical_risk_disables_real_estate_and_restores_previous_selection(main_gui):
+def test_real_estate_toggle_recomputes_both_scenarios_but_slider_updates_only_the_modified_one(monkeypatch, main_gui):
+    controller = mod.ScenarioController(main_gui)
+    controller.window = DummyWindow()
+    controller.session_active = True
+    controller.include_realestate_var = DummyValue(True)
+    calls = []
+    monkeypatch.setattr(controller.state_manager, "compute_baseline_results", lambda *args: calls.append(("original", *args)))
+    monkeypatch.setattr(controller.state_manager, "compute_scenario_results", lambda *args: calls.append(("modified", *args)))
+    monkeypatch.setattr(controller, "run_and_redraw", controller._compute_scenario_results)
+
+    controller.schedule_update()
+    controller.window.after_calls[0][1]()
+    assert calls == [("modified", True, mod.SCENARIO_PLOT_STYLE_FILL)]
+
+    calls.clear()
+    controller._recompute_baseline_and_scenario()
+    assert calls == [("original", True, mod.SCENARIO_PLOT_STYLE_FILL), ("modified", True, mod.SCENARIO_PLOT_STYLE_FILL)]
+
+
+def test_monte_carlo_risk_disables_real_estate_and_restores_previous_selection(main_gui):
     controller = mod.ScenarioController(main_gui)
     controller.window = DummyWindow()
     controller.plot_style_dropdown = SimpleNamespace(selection_clear=lambda: None)
     controller.include_realestate_cb = DummyCheckbutton()
     controller.include_realestate_var = DummyValue(True)
 
-    controller.plot_style_var = DummyValue("Historical Risk")
+    controller.plot_style_var = DummyValue("Monte Carlo Risk")
     controller._on_plot_style_dropdown_selected()
     assert controller.include_realestate_cb.state == "disabled"
     assert controller.include_realestate_var.get() is True
@@ -786,7 +807,7 @@ def test_historical_risk_disables_real_estate_and_restores_previous_selection(ma
     controller.plot_style_var = DummyValue(mod.SCENARIO_PLOT_STYLE_OPTIONS[0][0])
     controller._on_plot_style_dropdown_selected()
     assert controller.plot_style == mod.SCENARIO_PLOT_STYLE_OPTIONS[0][1]
-    assert controller.plot_style != mod.SCENARIO_PLOT_STYLE_HISTORICAL_RISK
+    assert controller.plot_style != mod.SCENARIO_PLOT_STYLE_MONTE_CARLO
     assert controller.include_realestate_cb.state == "normal"
     assert controller.include_realestate_var.get() is True
 

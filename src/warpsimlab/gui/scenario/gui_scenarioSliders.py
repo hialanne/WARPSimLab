@@ -242,7 +242,7 @@ class ScenarioSlidersFrame(ScalableFrameMixin, ttk.LabelFrame):
             self.inflation_slider,
             "Adjust inflation by the specified number of percentage points.\n"
             "This adjustment is in addition to the selected market assumptions.\n"
-            "Historical Risk applies the adjustment to each annual inflation rate.\n"
+            "The adjustment applies to both deterministic and Monte Carlo simulations.\n"
             "Investment returns remain unchanged.",
             font=self._tooltip_font,
         )

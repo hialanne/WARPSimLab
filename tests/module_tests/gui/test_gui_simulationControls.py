@@ -63,10 +63,8 @@ def control_vars():
             "rebalance_every_year": False,
             "inflation_mode": "real",
             "results_mode": "none",
-            "output_csv": "None",
             "annotation_strings": [],
             "annotate_plots": False,
-            "csv_output_dir": "test_dir",
         }
     }
 
@@ -114,15 +112,6 @@ def test_annotation_checkbox_updates_dict(tk_root, no_tooltip, no_annotations_ed
     frame.annotate_var.set(True)
 
     assert control_vars["_controls_dict"]["annotate_plots"] is True
-
-
-def test_csv_output_directory_default_exists(tk_root, no_tooltip, no_annotations_editor, control_vars):
-    mod = no_tooltip
-
-    frame = mod.SimulationControlsEditFrame(tk_root, control_vars)
-    frame.pack()
-
-    assert "csv_output_dir" in control_vars["_controls_dict"]
 
 
 def test_last_retirement_age_tooltip_uses_you_and_spouse(tk_root, no_annotations_editor, control_vars, monkeypatch):

@@ -16,7 +16,6 @@ from src.warpsimlab.sim.simulationObject import SimulationConfig
 from src.warpsimlab.gui.gui_normalIncome import *
 from src.warpsimlab.utils.io_utils import *
 from src.warpsimlab.utils.utilities import *
-from src.warpsimlab.gui.gui_annotations import build_normal_run_annotations
 from src.warpsimlab.sim.engines.diagnosticEngine import WARPSimLabInternalError
 from src.warpsimlab.sim.engines.portfolioEngine import apply_starting_allocation
 
@@ -111,7 +110,7 @@ class PortfolioSimulatorGUI_RunMixin:
 
             use_snapshot_annotations = controls.get("annotate_plots")
             user_annotation_strings = controls.get("user_annotation_strings", [])
-            scenario_explorer_annotations = build_normal_run_annotations(controls)
+            scenario_explorer_annotations = []
             rebalance_every_year = bool(sim_cfg.get("rebalance_every_year", True))
             
 
@@ -168,8 +167,6 @@ class PortfolioSimulatorGUI_RunMixin:
             historical_inflation_file=controls.get('historical_inflation_file', 'us_inflation.json'),
             historical_window_mode=controls.get('historical_window_mode', 'rolling_overlapping_all'),
             show_simulated_shortfall_rate=controls.get("show_simulated_shortfall_rate", True),
-            output_csv=controls.get("output_csv", False),
-            csv_output_dir=controls.get("csv_output_dir", ""),
 
             annotate_plots=controls.get("annotate_plots", False),
             constant_y_plots=controls.get("constant_y_plots", False),

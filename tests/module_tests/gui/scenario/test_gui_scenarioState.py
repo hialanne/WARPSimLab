@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from src.warpsimlab.gui.scenario import gui_scenarioState as mod
+from src.warpsimlab.utils.constants import MONTE_CARLO_COMPARISON_RUNS
 
 
 def _make_person(age=60, retire_age=67, ss_age=67, ss=2000.0, pension=500.0, annuity=250.0):
@@ -327,7 +328,8 @@ def test_compute_results_from_inputs_uses_copies_and_explicit_options(monkeypatc
         assert kwargs["retirement_snapshots"] is not retirement
         return sim_config
 
-    def fake_run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses_dict, received_sim_config):
+    def fake_run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses_dict, received_sim_config, build_plot_data):
+        assert build_plot_data is True
         pipeline_args["husband_portfolio"] = husband_portfolio
         pipeline_args["wife_portfolio"] = wife_portfolio
         pipeline_args["husband"] = husband
@@ -354,6 +356,7 @@ def test_compute_results_from_inputs_uses_copies_and_explicit_options(monkeypatc
     assert result["sim_config"].calculate_simulated_shortfall_rate is False
     assert result["sim_config"].show_simulated_shortfall_rate is False
     assert pipeline_args["sim_config"] is result["sim_config"]
+    assert result["portfolio_config"] is result["sim_config"]
 
     assert pipeline_args["husband_portfolio"] is not portfolios["husband"]
     assert pipeline_args["wife_portfolio"] is None
@@ -363,26 +366,40 @@ def test_compute_results_from_inputs_uses_copies_and_explicit_options(monkeypatc
     assert pipeline_args["sim_config"] is result["sim_config"]
 
 
-def test_compute_results_from_inputs_configures_historical_risk(monkeypatch):
+def test_monte_carlo_replaces_only_the_portfolio_plot_of_the_deterministic_results(monkeypatch):
     manager, main_gui, _ = _make_manager()
     manager.build_snapshots_from_truth()
     main_gui.build_simulation_from_gui = lambda **kwargs: make_simulation(
         second_person_enabled=False, show_simulated_shortfall_rate=True, calculate_simulated_shortfall_rate=True)
-    monkeypatch.setattr(mod, "run_pipeline", lambda *args: {"result": 42})
+    runs = []
 
+    def fake_run_pipeline(*inputs, **options):
+        runs.append((inputs, options))
+        if len(runs) == 1:
+            return {"summary_results": "deterministic", "net_profit": "deterministic", "portfolio_plot_data": None}
+        return {"summary_results": None, "net_profit": None, "portfolio_plot_data": "monte carlo"}
+
+    monkeypatch.setattr(mod, "run_pipeline", fake_run_pipeline)
     persons = {"husband": _make_person()}
     portfolios = {"husband": _make_portfolio(equity_pre=100)}
     retirement = SimpleNamespace(custom_stock_percent=60, custom_bonds_percent=30)
 
-    result = manager.compute_results_from_inputs(persons, portfolios, retirement, False, "historical_risk")
-    sim_config = result["sim_config"]
+    result = manager.compute_results_from_inputs(persons, portfolios, retirement, True, "monte_carlo")
 
-    assert sim_config.results_mode == "risk_analysis"
-    assert sim_config.risk_analysis_mode == "historical_windows"
-    assert sim_config.risk_analysis_plot_style == "fill"
-    assert sim_config.include_realestate is False
-    assert sim_config.calculate_simulated_shortfall_rate is False
-    assert sim_config.show_simulated_shortfall_rate is False
+    assert result["p"] == {"summary_results": "deterministic", "net_profit": "deterministic", "portfolio_plot_data": "monte carlo"}
+    (inputs, options), (risk_inputs, risk_options) = runs
+    assert options == {"build_plot_data": False}
+    assert risk_options == {"balances_only": True}
+    assert inputs[:5] == risk_inputs[:5]
+    config, risk_config = inputs[5], risk_inputs[5]
+    assert config is result["sim_config"] and risk_config is result["portfolio_config"]
+    assert (config.results_mode, config.include_realestate) == ("fill", True)
+    assert (risk_config.results_mode, risk_config.risk_analysis_mode) == ("risk_analysis", "monte_carlo")
+    assert (risk_config.risk_analysis_plot_style, risk_config.include_realestate) == ("fill", False)
+    assert risk_config.num_sims == MONTE_CARLO_COMPARISON_RUNS
+    for received in (config, risk_config):
+        assert received.calculate_simulated_shortfall_rate is False
+        assert received.show_simulated_shortfall_rate is False
 
 
 def test_compute_results_from_inputs_passes_wife_when_enabled(monkeypatch):
@@ -392,7 +409,7 @@ def test_compute_results_from_inputs_passes_wife_when_enabled(monkeypatch):
 
     pipeline_args = {}
 
-    def fake_run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses_dict, sim_config):
+    def fake_run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses_dict, sim_config, build_plot_data):
         pipeline_args["wife"] = wife
         pipeline_args["wife_portfolio"] = wife_portfolio
         return {"result": 42}
