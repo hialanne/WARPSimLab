@@ -497,6 +497,32 @@ def test_taxable_income_source_plot_includes_taxable_social_security_when_presen
         assert drawn[0][1] == list(taxable_ss)
 
 
+@pytest.mark.parametrize("rates,expected", [((0.05, None, 0.10), [5.0, np.nan, 10.0]), ((None, None, None), None)])
+def test_effective_rate_plot_leaves_gaps_for_years_without_a_rate(tmp_path, monkeypatch, rates, expected):
+    # Years without positive federal AGI have no rate: they are gaps, never zeros.
+    drawn, messages = [], []
+
+    class InspectedFigure(mod.Figure):
+        def savefig(self, *args, **kwargs):
+            for line in self.axes[0].lines:
+                drawn.append(list(line.get_ydata()))
+            for text in self.axes[0].texts:
+                messages.append(text.get_text())
+            super().savefig(*args, **kwargs)
+
+    monkeypatch.setattr(mod, "Figure", InspectedFigure)
+    rows = []
+    for year, rate in zip((2026, 2027, 2028), rates):
+        rows.append({"Year": year, "Effective Federal Income Tax Rate": rate})
+    path = mod.save_effective_tax_rate_report_plot(str(tmp_path), "rate.png", rows)
+    assert Path(path).stat().st_size > 0
+    if expected is None:
+        assert drawn == [] and messages == ["N/A - No years with positive federal AGI"]
+    else:
+        assert len(drawn) == 1 and messages == []
+        np.testing.assert_allclose(drawn[0], expected, rtol=0, atol=1e-12)
+
+
 @pytest.mark.parametrize("scale", [1.0, 1_000.0])
 def test_fixed_margins_keep_all_report_plot_text_visible(tmp_path, monkeypatch, scale):
     # Billion-dollar balances need the widest tick labels.
@@ -528,7 +554,7 @@ def test_fixed_margins_keep_all_report_plot_text_visible(tmp_path, monkeypatch, 
     rows = _taxable_source_rows((0.0, 45_000.0 * scale, 96_000.0 * scale))
     for row in rows:
         row.update({"Federal Income Tax": 50_000.0 * scale, "State Income Tax": 9_000.0 * scale, "Payroll Tax": 8_000.0 * scale,
-                    "Total Taxes": 67_000.0 * scale, "Effective Tax Rate": 0.25})
+                    "Total Taxes": 67_000.0 * scale, "Effective Federal Income Tax Rate": 0.25})
     mod.save_tax_by_year_report_plot(folder, "tax.png", rows)
     mod.save_effective_tax_rate_report_plot(folder, "rate.png", rows)
     mod.save_taxable_income_source_report_plot(folder, "sources.png", rows)

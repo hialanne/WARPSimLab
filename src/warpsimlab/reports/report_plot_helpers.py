@@ -375,21 +375,32 @@ def save_effective_tax_rate_report_plot(
     _ensure_output_folder(output_folder)
     image_path = os.path.join(output_folder, filename)
 
-    years = [row["Year"] for row in yearly_tax_rows]
-    effective_rates = [
-        row["Effective Tax Rate"] * 100.0
-        for row in yearly_tax_rows
-    ]
+    years = []
+    effective_rates = []
+    has_rate = False
+
+    for row in yearly_tax_rows:
+        years.append(row["Year"])
+        rate = row["Effective Federal Income Tax Rate"]
+        if rate is None:
+            effective_rates.append(float("nan"))
+        else:
+            effective_rates.append(rate * 100.0)
+            has_rate = True
 
     fig = Figure(figsize=(16, 9))
     FigureCanvasAgg(fig)
     ax = fig.subplots()
 
     try:
-        ax.plot(years, effective_rates, linewidth=2)
+        if has_rate:
+            ax.plot(years, effective_rates, linewidth=2, marker="o", markersize=3)
+        else:
+            ax.text(0.5, 0.5, "N/A - No years with positive federal AGI", ha="center", va="center")
+            ax.set_axis_off()
 
         ax.set_xlabel("Year")
-        ax.set_ylabel("Effective Tax Rate")
+        ax.set_ylabel("Effective Federal Income Tax Rate")
         ax.grid(True, axis="y", linestyle="--", alpha=0.5)
 
         ax.yaxis.set_major_formatter(
@@ -409,7 +420,6 @@ def save_effective_tax_rate_report_plot(
 
     finally:
         fig.clear()
-
 
 def save_taxable_income_source_report_plot(
     output_folder,

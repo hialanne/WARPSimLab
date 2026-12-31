@@ -10,17 +10,29 @@ from src.warpsimlab.sim import run_sim_tax_report as mod
 
 def test_lifetime_tax_summary_uses_ratio_of_totals_and_excludes_opening_bill():
     summary = mod._build_lifetime_tax_summary({
+        "year": [2025, 2026, 2027], "terminal_year": -1,
         "federal_ordinary_tax": [0, 100, 300], "federal_qualified_dividend_tax": [0, 10, 20],
         "state_income_tax": [0, 20, 30], "payroll_tax": [0, 40, 50],
-        "taxes": [0, 170, 400], "gross_income": [0, 1000, 3000],
+        "taxes": [0, 170, 400], "gross_household_income": [0, 1000, 3500], "federal_agi": [0, 900, 3100],
         "tax_bracket": [0, .12, .22]})
     assert summary["Lifetime Federal Income Tax"] == 430
     assert summary["Lifetime Total Tax"] == 570
-    assert summary["Average Effective Tax Rate"] == pytest.approx(570 / 4000)
+    # Federal income tax only, over federal AGI: state and payroll taxes and gross income are not part of the rate.
+    assert summary["Lifetime Effective Federal Income Tax Rate"] == pytest.approx(430 / 4000)
+    assert (summary["Lifetime Gross Household Income"], summary["Lifetime Federal AGI"]) == (4500, 4000)
     assert summary["Highest Annual Tax Bill"] == 400
     assert summary["Lowest Annual Tax Bill"] == 170
-    assert summary["Highest Marginal Tax Bracket"] == .22
-    assert set(mod._build_lifetime_tax_summary({}).values()) == {0}
+    assert summary["Highest Federal Marginal Tax Rate"] == .22
+    empty = mod._build_lifetime_tax_summary({"year": [], "terminal_year": -1, "taxes": [], "tax_bracket": []})
+    # No income means no rate, not a zero rate.
+    assert empty.pop("Lifetime Effective Federal Income Tax Rate") is None
+    assert set(empty.values()) == {0}
+
+
+def test_lowest_annual_tax_bill_ignores_the_terminal_snapshot():
+    summary = mod._build_lifetime_tax_summary({"year": [2025, 2026, 2027, 2028], "terminal_year": 2028,
+                                               "taxes": [0, 170, 400, 0], "tax_bracket": [0, .12, .22, 0]})
+    assert (summary["Lowest Annual Tax Bill"], summary["Highest Annual Tax Bill"]) == (170, 400)
 
 
 def test_rmd_first_positive_year_and_account_balance_summaries():
@@ -52,9 +64,9 @@ def test_rmd_first_positive_year_and_account_balance_summaries():
 
 
 def test_tax_rows_exclude_opening_and_terminal_year_and_preserve_tax_components():
-    keys = ("gross_income taxes federal_ordinary_tax federal_qualified_dividend_tax filing_status_single irmaa_lookback_available irmaa_lookback_magi federal_bracket_lower_threshold federal_bracket_upper_threshold magi state_income_tax payroll_tax social_security_payroll_tax medicare_tax additional_medicare_tax tax_bracket taxable_ordinary_income medicare_cost irmaa pre_tax_withdrawals emergency_pre_tax_used roth_conversions roth_withdrawals hsa_qualified_withdrawals hsa_taxable_withdrawals qualified_equity_distributions rmd rmd_husband rmd_wife qcd_husband qcd_wife taxable_rmd_husband taxable_rmd_wife social_security taxable_social_security federal_agi").split()
+    keys = ("gross_household_income taxes federal_ordinary_tax federal_qualified_dividend_tax filing_status_single irmaa_lookback_available irmaa_lookback_magi federal_bracket_lower_threshold federal_bracket_upper_threshold magi state_income_tax payroll_tax social_security_payroll_tax medicare_tax additional_medicare_tax tax_bracket taxable_ordinary_income medicare_cost irmaa pre_tax_withdrawals emergency_pre_tax_used roth_conversions roth_withdrawals hsa_qualified_withdrawals hsa_taxable_withdrawals qualified_equity_distributions rmd rmd_husband rmd_wife qcd_husband qcd_wife taxable_rmd_husband taxable_rmd_wife social_security taxable_social_security federal_agi").split()
     results = {key: [0, 0, 0] for key in keys}
-    results.update(year=[2025, 2026, 2027], terminal_year=2027, gross_income=[0, 1000, 0],
+    results.update(year=[2025, 2026, 2027], terminal_year=2027, gross_household_income=[0, 50_000, 0],
                    taxes=[0, 150, 0], federal_ordinary_tax=[0, 100, 0],
                    federal_qualified_dividend_tax=[0, 10, 0], filing_status_single=[0, 1, 1],
                    federal_bracket_upper_threshold=[0, -1, -1], social_security=[0, 20_000, 0],
@@ -64,7 +76,8 @@ def test_tax_rows_exclude_opening_and_terminal_year_and_preserve_tax_components(
     row = rows[0]
     assert row["Year"] == 2026 and row["Age"] == 66
     assert row["Federal Income Tax"] == 110
-    assert row["Effective Tax Rate"] == .15
+    assert row["Gross Household Income"] == 50_000
+    assert row["Effective Federal Income Tax Rate"] == pytest.approx(110 / 39_600)
     assert row["Upper Bracket Limit"] is None
     assert row["IRMAA Lookback MAGI"] is None
     assert row["Filing Status"] == "Single"
@@ -72,15 +85,16 @@ def test_tax_rows_exclude_opening_and_terminal_year_and_preserve_tax_components(
     assert (row["Federal AGI"], row["MAGI"]) == (39_600, 40_000)
 
 
-def test_tax_source_summary_reports_gross_and_taxable_social_security_separately():
+def test_tax_source_summary_lists_only_the_taxable_part_of_social_security():
     summary = mod._build_tax_source_summary({"social_security": [0, 20_000, 30_000], "taxable_social_security": [0, 9_600, 25_500]})
-    assert summary["Gross Social Security"] == 50_000
+    # The sources add up to federal AGI, so gross benefits appear only in the yearly tables and CSV.
     assert summary["Taxable Social Security"] == 35_100
+    assert "Gross Social Security" not in summary and 50_000 not in summary.values()
 
 
 def test_yearly_tax_csv_carries_gross_and_taxable_social_security_and_federal_agi(tmp_path):
     from src.warpsimlab.reports import tax_report
-    keys = ("gross_income taxes federal_ordinary_tax federal_qualified_dividend_tax filing_status_single irmaa_lookback_available irmaa_lookback_magi federal_bracket_lower_threshold federal_bracket_upper_threshold magi state_income_tax payroll_tax social_security_payroll_tax medicare_tax additional_medicare_tax tax_bracket taxable_ordinary_income medicare_cost irmaa pre_tax_withdrawals emergency_pre_tax_used roth_conversions roth_withdrawals hsa_qualified_withdrawals hsa_taxable_withdrawals qualified_equity_distributions rmd rmd_husband rmd_wife qcd_husband qcd_wife taxable_rmd_husband taxable_rmd_wife").split()
+    keys = ("gross_household_income taxes federal_ordinary_tax federal_qualified_dividend_tax filing_status_single irmaa_lookback_available irmaa_lookback_magi federal_bracket_lower_threshold federal_bracket_upper_threshold magi state_income_tax payroll_tax social_security_payroll_tax medicare_tax additional_medicare_tax tax_bracket taxable_ordinary_income medicare_cost irmaa pre_tax_withdrawals emergency_pre_tax_used roth_conversions roth_withdrawals hsa_qualified_withdrawals hsa_taxable_withdrawals qualified_equity_distributions rmd rmd_husband rmd_wife qcd_husband qcd_wife taxable_rmd_husband taxable_rmd_wife").split()
     results = {key: [0, 0, 0, 0] for key in keys}
     results.update(year=[2025, 2026, 2027, 2028], terminal_year=-1, social_security=[0, 20_000.0, 30_000.0, 0],
                    taxable_social_security=[0, 9_600.0, 25_500.0, 0], federal_agi=[0, 39_600.0, 75_500.5, 0],
@@ -96,6 +110,8 @@ def test_yearly_tax_csv_carries_gross_and_taxable_social_security_and_federal_ag
     for row, (gross_ss, taxable_ss, agi, magi) in zip(csv_rows, expected):
         assert float(row["Gross Social Security"]) == gross_ss and float(row["Taxable Social Security"]) == taxable_ss
         assert float(row["Federal AGI"]) == agi and float(row["MAGI"]) == magi
+    # Without federal AGI there is no rate: the CSV cell is empty, not zero.
+    assert [row["Effective Federal Income Tax Rate"] for row in csv_rows] == ["0.0", "0.0", ""]
 
 
 def test_irmaa_rows_milestones_and_reference_tiers():
@@ -156,7 +172,11 @@ def test_pipeline_restores_shortfall_flag(monkeypatch, scenario_builders, fail):
         assert kwargs == {"force_num_sims": 1}
         if fail:
             raise RuntimeError("pipeline failed")
-        return {"summary_results": {}, "core": {"year": np.empty((1, 0)), "terminal_year": [-1]}}
+        summary = {"terminal_year": -1}
+        for key in ("year taxes tax_bracket wages employee_401k_contributions hsa_employee_contributions pensions annuities "
+                    "social_security special_income").split():
+            summary[key] = np.empty(0)
+        return {"summary_results": summary, "core": {"year": np.empty((1, 0)), "terminal_year": [-1]}}
     monkeypatch.setattr(mod, "run_pipeline", pipeline)
     args = (None, None, SimpleNamespace(age=60), None, None, config)
     if fail:

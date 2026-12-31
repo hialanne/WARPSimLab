@@ -125,7 +125,9 @@ def test_spouses_qcd_and_report_fields_preserve_required_versus_taxable_rmd():
     assert summary["taxable_rmd_husband"][1] == 5_000
     assert summary["taxable_rmd_wife"][1] == 0
     assert summary["magi"][1] == 5_000
-    rows = run_sim_tax_report._build_yearly_tax_rows(summary, husband, wife, config)
+    # The reports add gross household income, which excludes the distributions. These retirees have no other income.
+    report_results = dict(summary, gross_household_income=np.zeros(len(summary["year"])))
+    rows = run_sim_tax_report._build_yearly_tax_rows(report_results, husband, wife, config)
     assert rows[0]["QCD"] == 20_000
     assert rows[0]["Husband QCD"] == 5_000
     assert rows[0]["Wife QCD"] == 15_000
@@ -139,8 +141,6 @@ def test_spouses_qcd_and_report_fields_preserve_required_versus_taxable_rmd():
     year_row = run_sim_year_by_year_report._build_year_row(summary, 1, husband, wife, config)
     assert year_row["QCD"] == 20_000
     assert year_row["Taxable RMD"] == 5_000
-    # The report adds gross household income, which excludes the distributions. These retirees have no other income.
-    report_results = dict(summary, gross_household_income=np.zeros(len(summary["year"])))
     totals = run_sim_summary_report._build_simulation_totals(report_results)
     assert totals["Total QCDs"] == 20_000
     assert totals["Total Taxable RMDs"] == 5_000

@@ -6,6 +6,7 @@ from datetime import datetime
 
 from .simulation import run_pipeline
 from .engines import medicareEngine
+from src.warpsimlab.plots.plotYearlyIncome import build_income_plot_breakdown
 from src.warpsimlab.utils.rmd import determine_rmd_start_age
 
 def _as_float(value, default=0.0):
@@ -221,15 +222,17 @@ def _build_yearly_tax_rows(results, husband, wife, sim_config):
         if terminal_year >= 0 and int(year) == terminal_year:
             continue
 
-        gross_income = _as_float(results.get("gross_income", [])[i])
-        total_taxes = _as_float(results.get("taxes", [])[i])
-        effective_tax_rate = total_taxes / gross_income if gross_income > 0.0 else 0.0
-        husband_age = getattr(husband, "age", 0) + i
+        gross_income = float(results["gross_household_income"][i])
+        federal_agi = float(results["federal_agi"][i])
+        total_taxes = float(results["taxes"][i])
+        husband_age = husband.age + i
 
-        federal_income_tax = (
-            _as_float(results.get("federal_ordinary_tax", [])[i])
-            + _as_float(results.get("federal_qualified_dividend_tax", [])[i])
-        )
+        federal_income_tax = float(results["federal_ordinary_tax"][i])
+        federal_income_tax += float(results["federal_qualified_dividend_tax"][i])
+
+        effective_tax_rate = None
+        if federal_agi > 0.0:
+            effective_tax_rate = federal_income_tax / federal_agi
 
         filing_status = "Single"
         if not bool(results.get("filing_status_single", [])[i]):
@@ -258,23 +261,23 @@ def _build_yearly_tax_rows(results, husband, wife, sim_config):
 
         row.update({
             "Filing Status": filing_status,
-            "Gross Income": gross_income,
+            "Gross Household Income": gross_income,
             "Gross Social Security": _as_float(results["social_security"][i]),
             "Taxable Social Security": _as_float(results["taxable_social_security"][i]),
-            "Federal AGI": _as_float(results["federal_agi"][i]),
+            "Federal AGI": federal_agi,
             "MAGI": _as_float(results.get("magi", [])[i]),
             "IRMAA Lookback MAGI": lookback_magi,
             "Federal Income Tax": federal_income_tax,
             "Federal Ordinary Tax": _as_float(results.get("federal_ordinary_tax", [])[i]),
-            "Federal Qualified Dividend Tax": _as_float(results.get("federal_qualified_dividend_tax", [])[i]),
+            "Federal Qualified Distribution Tax": float(results["federal_qualified_dividend_tax"][i]),
             "State Income Tax": _as_float(results.get("state_income_tax", [])[i]),
             "Payroll Tax": _as_float(results.get("payroll_tax", [])[i]),
             "Social Security Payroll Tax": _as_float(results.get("social_security_payroll_tax", [])[i]),
             "Medicare Payroll Tax": _as_float(results.get("medicare_tax", [])[i]),
             "Additional Medicare Payroll Tax": _as_float(results.get("additional_medicare_tax", [])[i]),
             "Total Taxes": total_taxes,
-            "Effective Tax Rate": effective_tax_rate,
-            "Marginal Tax Bracket": _as_float(results.get("tax_bracket", [])[i]),
+            "Effective Federal Income Tax Rate": effective_tax_rate,
+            "Federal Marginal Tax Rate": float(results["tax_bracket"][i]),
             "Taxable Ordinary Income": _as_float(results.get("taxable_ordinary_income", [])[i]),
             "Lower Bracket Limit": bracket_lower,
             "Upper Bracket Limit": bracket_upper,
@@ -320,19 +323,24 @@ def _build_lifetime_tax_summary(results):
     lifetime_medicare = _sum(results, "medicare_tax")
     lifetime_additional_medicare = _sum(results, "additional_medicare_tax")
     lifetime_total = _sum(results, "taxes")
-    lifetime_gross_income = _sum(results, "gross_income")
+    lifetime_gross_income = _sum(results, "gross_household_income")
+    lifetime_agi = _sum(results, "federal_agi")
 
-    tax_brackets = []
-    for value in _safe_array(results, "tax_bracket"):
-        tax_brackets.append(_as_float(value))
+    # The opening balance and terminal estate snapshot are not tax years.
+    end = len(results["year"])
+    if results["terminal_year"] >= 0:
+        end -= 1
 
-    annual_taxes = [_as_float(value) for value in _safe_array(results, "taxes")[1:]]
-    average_effective_rate = lifetime_total / lifetime_gross_income if lifetime_gross_income > 0.0 else 0.0
+    annual_taxes = results["taxes"][1:end]
+    tax_brackets = results["tax_bracket"][1:end]
 
+    effective_rate = None
+    if lifetime_agi > 0.0:
+        effective_rate = lifetime_federal / lifetime_agi
 
     return {
         "Lifetime Federal Ordinary Tax": lifetime_federal_ordinary,
-        "Lifetime Tax on Dividends and Capital Gains": lifetime_federal_qd,
+        "Lifetime Federal Qualified Distribution Tax": lifetime_federal_qd,
         "Lifetime Federal Income Tax": lifetime_federal,
         "Lifetime State Income Tax": lifetime_state,
         "Lifetime Payroll Tax": lifetime_payroll,
@@ -340,30 +348,31 @@ def _build_lifetime_tax_summary(results):
         "Lifetime Medicare Payroll Tax": lifetime_medicare,
         "Lifetime Additional Medicare Payroll Tax": lifetime_additional_medicare,
         "Lifetime Total Tax": lifetime_total,
-        "Lifetime Gross Income": lifetime_gross_income,
-        "Average Effective Tax Rate": average_effective_rate,
-        "Highest Annual Tax Bill": max(annual_taxes, default=0.0),
-        "Lowest Annual Tax Bill": min(annual_taxes, default=0.0),
-        "Highest Marginal Tax Bracket": max(tax_brackets, default=0.0),
+        "Lifetime Gross Household Income": lifetime_gross_income,
+        "Lifetime Federal AGI": lifetime_agi,
+        "Lifetime Effective Federal Income Tax Rate": effective_rate,
+        "Highest Annual Tax Bill": float(max(annual_taxes, default=0.0)),
+        "Lowest Annual Tax Bill": float(min(annual_taxes, default=0.0)),
+        "Highest Federal Marginal Tax Rate": float(max(tax_brackets, default=0.0)),
     }
 
 
 def _build_tax_source_summary(results):
+    # Pre-tax withdrawals already include emergency draws. RMDs are tracked separately.
     return {
-        "Work Income": _sum(results, "wages"),
-        "Gross Social Security": _sum(results, "social_security"),
+        "Taxable Wages": _sum(results, "wages"),
         "Taxable Social Security": _sum(results, "taxable_social_security"),
         "Pensions": _sum(results, "pensions"),
         "Annuities": _sum(results, "annuities"),
-        "Traditional Withdrawals": _sum(results, "pre_tax_withdrawals")
-                                   - _sum(results, "emergency_pre_tax_used"),
-        "Emergency Tax-Deferred Withdrawals": _sum(results, "emergency_pre_tax_used"),
-        "Taxable RMDs": _sum(results, "rmd"),
+        "Taxable Special Income": _sum(results, "taxable_special_income"),
+        "Taxable RMDs": _sum(results, "taxable_rmd_husband") + _sum(results, "taxable_rmd_wife"),
+        "Other Tax-Deferred Withdrawals": _sum(results, "pre_tax_withdrawals"),
         "Roth Conversions": _sum(results, "roth_conversions"),
         "Taxable HSA Withdrawals": _sum(results, "hsa_taxable_withdrawals"),
         "Bond Interest": _sum(results, "bond_interest"),
         "Cash Interest": _sum(results, "cash_interest"),
         "Qualified Equity Distributions": _sum(results, "qualified_equity_distributions"),
+        "Federal AGI": _sum(results, "federal_agi"),
     }
 
 
@@ -466,7 +475,10 @@ def build_tax_report_data_from_pipeline(
 
     sim_config = original_config
 
-    results = p["summary_results"]
+    results = p["summary_results"].copy()
+    income = build_income_plot_breakdown(results, len(results["year"]))
+    results["gross_household_income"] = sum(income.values())
+
     irmaa_yearly_rows = _build_irmaa_yearly_rows(p["core"], husband, wife, sim_config)
     report_options = dict(getattr(sim_config, "report_options", {}) or {})
 
@@ -485,14 +497,12 @@ def build_tax_report_data_from_pipeline(
         )
 
     years = _safe_array(results, "year")
-
-    years = _safe_array(results, "year")
     terminal_year = int(results.get("terminal_year", -1))
 
     if years:
-        projection_period = f"{int(years[0])}-{int(years[-1])} ({len(years) - 1} Years)"
+        projection_period = f"{int(years[0])}-{int(years[-1])}"
         if terminal_year >= 0 and int(years[-1]) == terminal_year:
-            projection_period += f"; {terminal_year} is the terminal death year"
+            projection_period += f" ({terminal_year} is the terminal death year)"
     else:
         projection_period = "N/A"
 
