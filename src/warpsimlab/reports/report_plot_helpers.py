@@ -31,7 +31,9 @@ def save_portfolio_projection_report_plot(
     x_max=None,
     y_min=None,
     y_max=None,
+    format_axes=None,
 ):
+
     """
     Save a portfolio projection plot for report use.
 
@@ -59,6 +61,9 @@ def save_portfolio_projection_report_plot(
                                   y_min=y_min, y_max=y_max)
 
         fig.subplots_adjust(left=0.12, right=0.98, bottom=0.09, top=0.94)
+
+        if format_axes is not None:
+            format_axes(ax)
 
         fig.savefig(image_path, dpi=200,
                     pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})
