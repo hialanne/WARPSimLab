@@ -48,9 +48,14 @@ the frozen balances and flows in test_summary_reporting_fields_reconcile_the_fro
 of the market period. The same ten cases are re-captured under the same pins (investment_distribution_redesign), with every
 current field. The investment timing outputs stay unchanged. The test named above verifies them against the generation
 before, and the distribution change against them.
+
+A real-dollar final death snapshot no longer adds a year of inflation. The two real-dollar cases that end in death use
+death_snapshot_inflation, an exact copy of investment_distribution_redesign except for that snapshot's asset balances.
+test_death_snapshot_change_removes_only_its_own_year_of_inflation verifies the copy and the change.
 """
 
 import copy
+import csv
 from contextlib import ExitStack
 from functools import lru_cache
 from unittest.mock import patch
@@ -68,7 +73,7 @@ from tests.legacy_financial_data import (
     legacy_survivor_couple_deposits,
 )
 from tests.numerical_reference_helpers import (
-    ATOL, RTOL, compare_core, load_reference, read_json,
+    ATOL, RTOL, compare_core, describe_tree, load_reference, read_json,
 )
 from tests.numerical_reference_scenarios import CASES, DATA, activation_checks, run_case
 
@@ -102,6 +107,9 @@ INVESTMENT_TIMING_CASES = ("s1_single", "s2_married_nominal", "s2_married_real",
 INVESTMENT_TIMING_DATA = DATA.parent / "investment_timing_redesign"
 # The distribution change affects the same cases: the others hold no taxable asset with a return or a fund expense.
 INVESTMENT_DISTRIBUTION_DATA = DATA.parent / "investment_distribution_redesign"
+# The death snapshot change affects only real-dollar cases that end in death.
+DEATH_SNAPSHOT_CASES = ("s2_married_real", "s5_historical_real")
+DEATH_SNAPSHOT_DATA = DATA.parent / "death_snapshot_inflation"
 
 
 LEGACY_MARKET_FIELDS = ("eq_mean", "bd_mean", "cs_mean", "re_mean", "eq_std", "bd_std", "cs_std", "re_std", "inflation_rate",
@@ -438,7 +446,7 @@ def _load_recaptured_reference(directory, name, entry):
     np.testing.assert_array_equal(expected["taxable_social_security"], expected["breakdown_by_class"]["ss"], strict=True)
     np.testing.assert_array_equal(expected["federal_agi"], expected["magi"], strict=True)
     captured = {}
-    if directory == INVESTMENT_DISTRIBUTION_DATA:
+    if directory in (INVESTMENT_DISTRIBUTION_DATA, DEATH_SNAPSHOT_DATA):
         for field in ("scheduled_withdrawal", "reinvested_rmd"):
             captured[field] = expected.pop(field)
     _extend_with_rmd_reinvestment_fields(name, expected)
@@ -453,6 +461,9 @@ def _load_recaptured_reference(directory, name, entry):
 def _expected_reference(name, entry):
     """Load the outputs currently approved for a case under the universal age-73 RMD rule. CF-01 is the exception: its
     test compares s3_expenses with the outputs that preceded it."""
+    if name in DEATH_SNAPSHOT_CASES:
+        snapshot_entry = read_json(DEATH_SNAPSHOT_DATA / "manifest.json")["cases"][name]
+        return _load_recaptured_reference(DEATH_SNAPSHOT_DATA, name, snapshot_entry)
     if name in INVESTMENT_TIMING_CASES:
         distribution_entry = read_json(INVESTMENT_DISTRIBUTION_DATA / "manifest.json")["cases"][name]
         return _load_recaptured_reference(INVESTMENT_DISTRIBUTION_DATA, name, distribution_entry)
@@ -496,9 +507,9 @@ def _recaptured_entry(directory, cases, name, inputs, frozen_inputs, approved_en
     return recaptured_entry
 
 
-def _investment_entry(directory, name, inputs, frozen_inputs, approved_entry):
-    """Validate an investment timing or distribution capture, which changes neither the activation contract nor the pinned RMD rule."""
-    entry = _recaptured_entry(directory, INVESTMENT_TIMING_CASES, name, inputs, frozen_inputs, approved_entry)
+def _investment_entry(directory, name, inputs, frozen_inputs, approved_entry, cases=INVESTMENT_TIMING_CASES):
+    """Validate an investment timing, distribution or death snapshot capture, which changes neither the activation contract nor the pinned RMD rule."""
+    entry = _recaptured_entry(directory, cases, name, inputs, frozen_inputs, approved_entry)
     assert entry["activation"] == approved_entry["activation"], f"{name}: activation contract changed"
     pinned_age = None
     if name in UNIVERSAL_73_REFERENCE_CASES:
@@ -529,6 +540,8 @@ def test_complete_core_matches_accepted_reference(name, manifest, current_result
     elif name in INVESTMENT_TIMING_CASES:
         _investment_entry(INVESTMENT_TIMING_DATA, name, inputs, frozen_inputs, entry)
         entry = _investment_entry(INVESTMENT_DISTRIBUTION_DATA, name, inputs, frozen_inputs, entry)
+        if name in DEATH_SNAPSHOT_CASES:
+            entry = _investment_entry(DEATH_SNAPSHOT_DATA, name, inputs, frozen_inputs, entry, DEATH_SNAPSHOT_CASES)
     checks = activation_checks(name, actual)
     assert all(checks.values()), f"{name}: inactive mechanisms: {[k for k, v in checks.items() if not v]}"
     assert checks == entry["activation"], f"{name}: activation contract changed"
@@ -556,6 +569,50 @@ def test_complete_core_matches_accepted_reference(name, manifest, current_result
     assert actual["total_assets"].shape == (entry["path_count"], entry["retained_year_count"])
     compare_core(actual, expected, case=name, start_year=entry["start_year"],
                  historical_windows=expected["historical_window_start_year"], additions=_reference_additions(name))
+
+
+@pytest.mark.parametrize("name", DEATH_SNAPSHOT_CASES)
+def test_death_snapshot_change_removes_only_its_own_year_of_inflation(name, manifest, approved_rule_results):
+    """Verify the current references and the simulator against the outputs they replaced, which stay unchanged.
+
+    The replaced outputs deflated the final snapshot by the inflation of a year with no activity. Every balance in that
+    column now keeps the preceding year's factor. Every other reference value must be an exact copy."""
+    actual, inputs = approved_rule_results(name)
+    entry = manifest["cases"][name]
+    previous_entry = read_json(INVESTMENT_DISTRIBUTION_DATA / "manifest.json")["cases"][name]
+    previous = _load_recaptured_reference(INVESTMENT_DISTRIBUTION_DATA, name, previous_entry)
+    updated = _expected_reference(name, entry)
+    expected = copy.deepcopy(previous)
+    last = entry["retained_year_count"] - 1
+    assert np.all(expected["terminal_year"] == entry["start_year"] + last)
+    if name.startswith("s5_"):
+        rates = {}
+        with (DATA / "historical" / "inflation.csv").open(encoding="utf-8") as source:
+            for row in csv.reader(source):
+                if row[0].strip().isdigit():
+                    rates[int(row[0])] = float(row[1]) / 100
+        inflation = np.array([rates[int(start) + last - 1] for start in expected["historical_window_start_year"]])
+    else:
+        inflation = np.full(entry["path_count"], 0.025)
+
+    balances = ["total_assets", "cash", "bonds", "real_estate"]
+    for account in ("pre_tax", "post_tax", "roth", "hsa"):
+        for part in ("assets", "equity", "bonds", "cash"):
+            balances.append(f"{account}_{part}")
+    for field in balances:
+        expected[field][:, last] *= 1 + inflation
+    for result in (updated, actual):
+        compare_core(result, expected, case=name, start_year=entry["start_year"],
+                     historical_windows=expected["historical_window_start_year"], additions=_reference_additions(name))
+
+    # Outside those balances the updated reference is identical to the previous one, bit for bit.
+    assert np.all(updated["total_assets"][inflation != 0, last] != previous["total_assets"][inflation != 0, last])
+    for field in balances:
+        updated[field][:, last] = previous[field][:, last]
+    updated_arrays, previous_arrays = {}, {}
+    assert describe_tree(updated, updated_arrays) == describe_tree(previous, previous_arrays)
+    for field, values in previous_arrays.items():
+        assert updated_arrays[field].tobytes() == values.tobytes(), f"{name}.{field}"
 
 
 def test_cf01_funds_only_the_taxes_the_approved_s3_expenses_reference_left_unpaid(manifest, current_results):

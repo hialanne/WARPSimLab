@@ -47,14 +47,6 @@ def _run_risk_pipeline(
     return _build_and_generate_risk_report(result, sim_config, husband, wife, risk_analysis_mode=risk_analysis_mode, run_context=run_context)
 
 
-
-def _as_float(value, default=0.0):
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return default
-
-
 def _safe_report_method(risk_analysis_mode):
     if risk_analysis_mode == "historical_windows":
         return "Historical Windows"
@@ -77,7 +69,7 @@ def _build_report_metadata(sim_config, method, years):
     return {
         "Report Title": f"{method} Risk Report",
         "Generated Timestamp": timestamp,
-        "Projection Period": f"{start_year}-{end_year} ({years} Years)",
+        "Projection Period": f"{start_year}-{end_year}",
         "Report Basis": (
             "Real Dollars (Inflation Adjusted)"
             if getattr(sim_config, "inflation_mode", None) == "real"
@@ -113,6 +105,73 @@ def _build_simulation_snapshot(sim_config, method, scenario_count, years, run_co
             snapshot["Sequence Risk Depth"] = getattr(sim_config, "sequence_risk_depth", None)
 
     return snapshot
+
+
+def _historical_market_statistics(context, return_years):
+    """Count each annual observation once, including only years reached by a selected path."""
+    if context is None or return_years <= 0:
+        return {}
+
+    used = np.zeros(len(context.hist_years), dtype=bool)
+    for start in context.hist_window_start_indices:
+        used[start:start + return_years] = True
+
+    years = context.hist_years[used]
+    if years.size == 0:
+        return {}
+
+    series = {
+        "Stocks": context.hist_eq,
+        "Bonds": context.hist_bd,
+        "Cash": context.hist_cs,
+        "Inflation": context.hist_inflation,
+    }
+    rows = {}
+    for label, values in series.items():
+        rates = values[used]
+        deviation = None
+        if rates.size > 1:
+            deviation = float(np.std(rates, ddof=1))
+
+        geometric = None
+        if np.all(rates > -1.0):
+            geometric = float(np.expm1(np.mean(np.log1p(rates))))
+        elif np.min(rates) == -1.0:
+            geometric = -1.0
+
+        rows[label] = (float(np.mean(rates)), geometric, deviation)
+
+    return {
+        "First Year": int(years[0]),
+        "Last Year": int(years[-1]),
+        "Observations": int(years.size),
+        "Rows": rows,
+    }
+
+
+def _projection_details(config, husband, wife, horizon):
+    """Keep the final estate snapshot in the table without counting it as a market year."""
+    people = {"Your Age": husband}
+    if config.second_person_enabled:
+        people["Spouse Age"] = wife
+
+    ages = {}
+    terminal = True
+    for label, person in people.items():
+        death = person.modeled_death_age
+        if death is None or person.age + horizon < death:
+            terminal = False
+        ages[label] = []
+        for offset in range(horizon + 1):
+            age = person.age + offset
+            if death is not None and age > death:
+                age = ""
+            ages[label].append(age)
+
+    return_years = horizon
+    if terminal and horizon > 0:
+        return_years -= 1
+    return ages, return_years
 
 
 def _build_failure_statistics(stats):
@@ -156,9 +215,11 @@ def _build_percentile_table(total_assets, years):
     return rows
 
 
-def _build_historical_insights(core, total_assets, failure_statistics):
+def _build_historical_insights(core, total_assets, window_ends=None):
     start_years = np.asarray(core.get("historical_window_start_year", []))
-    end_years = np.asarray(core.get("historical_window_end_year", []))
+    end_years = window_ends
+    if end_years is None:
+        end_years = np.asarray(core.get("historical_window_end_year", []))
 
     if len(start_years) == 0:
         return {}
@@ -169,8 +230,6 @@ def _build_historical_insights(core, total_assets, failure_statistics):
     valid_indices = np.where(start_years >= 0)[0]
 
     rows = []
-
-    rows = []
     depletion_indices = first_depletion_indices(total_assets)
 
     for index in valid_indices:
@@ -178,6 +237,7 @@ def _build_historical_insights(core, total_assets, failure_statistics):
 
         rows.append({
             "Index": int(index),
+            "Depletion Offset": int(depletion_indices[index]) if depleted else None,
             "Retirement Start Year": int(start_years[index]),
             "Historical Window End Year": int(end_years[index]),
             "Ending Portfolio": float(ending_values[index]),
@@ -214,52 +274,7 @@ def _build_historical_insights(core, total_assets, failure_statistics):
         "Worst Retirement Years": worst,
         "Best Indices": [row["Index"] for row in best],
         "Worst Indices": [row["Index"] for row in worst],
-        "Commentary": _generate_historical_commentary(
-            failure_statistics=failure_statistics,
-            ending_values=ending_values[valid_indices],
-        ),
     }
-
-
-def _generate_historical_commentary(failure_statistics, ending_values):
-    shortfall_rate = _as_float(failure_statistics.get("Simulated Shortfall Rate"))
-    ending_values = np.asarray(ending_values, dtype=float)
-
-    if len(ending_values) == 0:
-        return ["Historical Window results were not available for interpretation."]
-
-    worst = float(np.min(ending_values))
-    median = float(np.median(ending_values))
-    best = float(np.max(ending_values))
-
-    comments = []
-
-    if shortfall_rate == 0:
-        comments.append(
-            "None of the evaluated historical windows depleted the portfolio before "
-            "the end of the projection period."
-        )
-    else:
-        comments.append(
-            f"{shortfall_rate:.0f}% of the evaluated historical windows depleted the "
-            "portfolio before the end of the projection period."
-        )
-
-    if median > 0 and best >= median * 2:
-        comments.append(
-            "Ending portfolio values varied substantially across historical windows, "
-            "with the strongest outcomes finishing at more than twice the median "
-            "ending portfolio value."
-        )
-
-    if shortfall_rate > 0:
-        comments.append(
-            "Portfolio depletion occurred in some historical windows. These paths "
-            "illustrate sequence-of-returns risk because poor returns early in the "
-            "projection can reduce the portfolio while withdrawals continue."
-        )
-
-    return comments
 
 
 def _get_report_output_folder():
@@ -324,7 +339,7 @@ def _build_risk_plot_assets(
             plot_assets["historical_window_highlights"] = {
                 "path": image_path,
                 "title": "Historical Window Insights",
-                "alt": "Historical portfolio paths with strongest and weakest retirement start years highlighted",
+                "alt": "Historical portfolio paths with strongest and weakest historical windows highlighted",
             }
 
         except Exception as exc:
@@ -340,6 +355,7 @@ def _build_and_generate_risk_report(pipeline_result, sim_config, husband, wife, 
     years = np.asarray(core["year"][0])
     effective_years = len(years) - 1
 
+    ages, return_years = _projection_details(sim_config, husband, wife, effective_years)
     method = _safe_report_method(risk_analysis_mode)
     scenario_count = int(total_assets.shape[0])
     ending_values = total_assets[:, -1]
@@ -357,7 +373,7 @@ def _build_and_generate_risk_report(pipeline_result, sim_config, husband, wife, 
     analysis_summary = {
         "Analysis Method": method,
         "Scenario Count": scenario_count,
-        "Years Simulated": effective_years,
+        "Years Simulated": return_years,
         "Simulated Shortfall Rate": failure_statistics.get("Simulated Shortfall Rate"),
         "Worst Ending Portfolio": float(np.min(ending_values)),
         "10th Percentile Ending Portfolio": float(np.percentile(ending_values, 10)),
@@ -385,7 +401,15 @@ def _build_and_generate_risk_report(pipeline_result, sim_config, husband, wife, 
     historical_insights = {}
 
     if method == "Historical Windows":
-        historical_insights = _build_historical_insights(core, total_assets, failure_statistics)
+        window_ends = None
+        if run_context is not None and return_years > 0:
+            end_indices = run_context.hist_window_start_indices + return_years - 1
+            window_ends = run_context.hist_years[end_indices]
+        elif return_years == 0:
+            window_ends = start_years - 1
+
+        historical_insights = _build_historical_insights(core, total_assets, window_ends)
+        historical_insights["Market Statistics"] = _historical_market_statistics(run_context, return_years)
 
         best_years = historical_insights.get("Best Retirement Years", [])
         worst_years = historical_insights.get("Worst Retirement Years", [])
@@ -416,10 +440,20 @@ def _build_and_generate_risk_report(pipeline_result, sim_config, husband, wife, 
         historical_insights=historical_insights,
     )
 
+    snapshot = _build_simulation_snapshot(sim_config, method, scenario_count, return_years, run_context)
+    snapshot["Ages"] = ages
+    snapshot["Return Years"] = return_years
+    snapshot["Final Death Snapshot"] = return_years < effective_years
+    snapshot["Adjustments"] = sim_config.market_period_selection["adjustments"].copy()
+    snapshot["Adjustments"]["inflation"] += sim_config.inflation_delta * 100.0
+    if method == "Monte Carlo" and run_context is not None:
+        snapshot["Market Statistics"] = sim_config.market_period_selection["statistics"]
+        snapshot["Inflation Rate"] = run_context.constant_inflation_rate
+
     report_data = RiskReportData(
         report_options=report_options,
         report_metadata=report_metadata,
-        simulation_snapshot=_build_simulation_snapshot(sim_config, method, scenario_count, effective_years, run_context=run_context),
+        simulation_snapshot=snapshot,
         analysis_summary=analysis_summary,
         historical_insights=historical_insights,
         percentile_table=_build_percentile_table(total_assets, years),

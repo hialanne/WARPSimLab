@@ -141,57 +141,30 @@ def _render_kv_table(data, emphasize_keys=None):
     return "<table class='kv-table'><tbody>" + "\n".join(rows) + "</tbody></table>"
 
 
-def _render_percentile_table_rows(rows):
-    body_rows = []
+def _portfolio_cell(value):
+    css = " class='negative'" if value is not None and value <= 0 else ""
+    return f"<td{css}>{_safe(_fmt_value(value))}</td>"
 
-    for row in rows:
-        body_rows.append(
-            f"""
-            <tr>
-                <td>
-                    {_safe(_fmt_value(row.get("Year"), key="Year"))}
-                </td>
-                <td>
-                    {_safe(_fmt_value(row.get("10th Percentile"), key="10th Percentile"))}
-                </td>
-                <td>
-                    {_safe(_fmt_value(row.get("25th Percentile"), key="25th Percentile"))}
-                </td>
-                <td>
-                    {_safe(_fmt_value(row.get("Median"), key="Median"))}
-                </td>
-                <td>
-                    {_safe(_fmt_value(row.get("75th Percentile"), key="75th Percentile"))}
-                </td>
-                <td>
-                    {_safe(_fmt_value(row.get("90th Percentile"), key="90th Percentile"))}
-                </td>
-            </tr>
-            """
-        )
 
-    return f"""
-<table class="wide-table">
-    <thead>
-        <tr>
-            <th rowspan="2">Year</th>
-            <th colspan="2" class="market-left">Less Favorable Market</th>
-            <th>Median</th>
-            <th colspan="2">More Favorable Market</th>
-        </tr>
-        <tr>
-            <th>10th Percentile</th>
-            <th>25th Percentile</th>
-            <th></th>
-            <th>75th Percentile</th>
-            <th>90th Percentile</th>
-        </tr>
-    </thead>
-    <tbody>
-        {''.join(body_rows)}
-    </tbody>
-</table>
-"""
+def _render_percentile_table_rows(rows, ages=None):
+    ages = ages or {}
+    columns = ("10th Percentile", "25th Percentile", "Median", "75th Percentile", "90th Percentile")
+    headers = "<th>Year</th>"
+    for label in ages:
+        headers += f"<th>{_safe(label)}</th>"
+    for column in columns:
+        headers += f"<th>{column.split()[0]}</th>"
+
+    body = []
+    for index, row in enumerate(rows):
+        cells = f"<td>{_safe(row['Year'])}</td>"
+        for values in ages.values():
+            cells += f"<td>{_safe(values[index])}</td>"
+        for column in columns:
+            cells += _portfolio_cell(row[column])
+        body.append(f"<tr>{cells}</tr>")
+
+    return f'<table class="wide-table"><thead><tr>{headers}</tr></thead><tbody>{"".join(body)}</tbody></table>'
 
 
 def _render_risk_cards(summary, keys=None):
@@ -207,7 +180,7 @@ def _render_risk_cards(summary, keys=None):
         value = summary.get(key)
         negative_class = ""
 
-        if key in {"Worst Ending Portfolio", "Median Ending Portfolio", "Best Ending Portfolio"}:
+        if key.endswith("Ending Portfolio"):
             try:
                 if float(value) <= 0.0:
                     negative_class = " negative-risk"
@@ -240,68 +213,33 @@ def _render_executive_summary(report_data):
         summary.get("Analysis Method", "")
     ).lower()
 
-    if "historical" in method:
-        keys = [
-            "Historical Window Count",
-            "Years Simulated",
-            "Simulated Shortfall Rate",
-            "Earliest Simulation Start Year",
-            "Latest Simulation Start Year",
-            "Median Ending Portfolio",
-            "Worst Historical Retirement Start Year",
-            "Best Historical Retirement Start Year",
-            "Best Ending Portfolio",
-        ]
-    elif "monte" in method:
-        selected = {
-            "Simulations": summary["Scenario Count"],
-            "Years Simulated": summary["Years Simulated"],
-            "Portfolio Depletion Rate": summary["Simulated Shortfall Rate"],
-            "10th Percentile Ending Portfolio": summary["10th Percentile Ending Portfolio"],
-            "Median Ending Portfolio": summary["Median Ending Portfolio"],
-            "90th Percentile Ending Portfolio": summary["90th Percentile Ending Portfolio"],
-        }
-
-        standard_html = ""
-        if "Standard Simulation Count" in summary:
-            standard = {
-                "Simulations": summary["Standard Simulation Count"],
-                "Years Simulated": summary["Years Simulated"],
-                "Portfolio Depletion Rate": summary["Standard Portfolio Depletion Rate"],
-            }
-
-            standard_html = f"""
-    <h3 style="margin-top: 20px;">Standard Monte Carlo Portfolio Depletion Calculation Used Throughout WARPSimLab</h3>
-    <div class="highlight-grid">{_render_risk_cards(standard)}</div>
-"""
-
-        return f"""
-<section>
-    <h2>Executive Summary</h2>
-    <h3>Monte Carlo Report Results Using the Selected Number of Simulations</h3>
-    <div class="highlight-grid">{_render_risk_cards(selected)}</div>
-    {standard_html}
-</section>
-"""
-    else:
-        keys = [
-            "Scenario Count",
-            "Years Simulated",
-            "Simulated Shortfall Rate",
-            "Worst Ending Portfolio",
-            "Median Ending Portfolio",
-            "Best Ending Portfolio",
-        ]
+    count_label = "Historical Windows" if "historical" in method else "Simulations"
+    cards = {
+        count_label: summary["Scenario Count"],
+        "Years Simulated": summary["Years Simulated"],
+        "Portfolio Depletion Rate": summary["Simulated Shortfall Rate"],
+        "10th Percentile Ending Portfolio": summary["10th Percentile Ending Portfolio"],
+        "Median Ending Portfolio": summary["Median Ending Portfolio"],
+        "90th Percentile Ending Portfolio": summary["90th Percentile Ending Portfolio"],
+    }
+    note = ""
+    snapshot = report_data.simulation_snapshot or {}
+    if snapshot.get("Final Death Snapshot"):
+        note = ("<p>Years Simulated excludes the final estate snapshot. "
+                "The snapshot carries forward the preceding balance without additional returns or inflation.</p>")
+    if "Standard Simulation Count" in summary:
+        count = summary["Standard Simulation Count"]
+        rate = summary["Standard Portfolio Depletion Rate"]
+        note += f"""
+        <p>WARPSimLab's standard calculation used {count:,} simulations and produced a portfolio
+        depletion rate of {rate:.0f}%. Rates can differ because the samples differ in size.</p>
+        """
 
     return f"""
 <section>
     <h2>Executive Summary</h2>
-    <p class="section-intro">
-        This section summarizes the main risk results from the selected analysis method.
-    </p>
-    <div class="highlight-grid">
-        {_render_risk_cards(summary, keys)}
-    </div>
+    <div class="highlight-grid">{_render_risk_cards(cards)}</div>
+    {note}
 </section>
 """
 
@@ -314,23 +252,13 @@ def _render_method_explanation(report_data):
     ):
         return ""
 
-    method = str(
-        report_data.analysis_summary.get("Analysis Method", "")
-    ).lower()
-
+    method = report_data.analysis_summary["Analysis Method"].lower()
     if "historical" in method:
         explanation = """
-        <p>
-            Historical Window Analysis evaluates portfolio outcomes using rolling
-            periods of historical market and inflation data, including any configured
-            market adjustments. Each path represents one historical economic
-            sequence applied over the modeled period. Nonzero adjustments produce
-            hypothetical variations of historical market conditions.
-        </p>
-        <p>
-            This method is useful for understanding how different historical
-            market environments would have affected your financial plan.
-        </p>
+        <p>Each window applies historical returns and inflation in chronological order, including
+        any selected adjustments. The first historical year corresponds to the first year of the plan,
+        which may precede retirement. Overlapping windows share observations, so the depletion rate
+        describes these windows and does not estimate the probability of future depletion.</p>
         """
     elif "monte" in method:
         explanation = """
@@ -362,91 +290,34 @@ def _render_method_explanation(report_data):
 """
 
 
-def _render_sustainability_interpretation(report_data):
-    method = str(
-        report_data.analysis_summary.get("Analysis Method", "")
-    ).lower()
-
-    stats = report_data.failure_statistics or {}
-    shortfall_rate = stats.get("Simulated Shortfall Rate")
-
-    try:
-        shortfall_rate = float(shortfall_rate)
-    except (TypeError, ValueError):
-        return ""
-
-    if "historical" in method:
-        heading = "Historical Outcome Summary"
-        message = (
-            f"{shortfall_rate:.0f}% of the evaluated historical windows depleted "
-            "the portfolio before the end of the modeled period."
-        )
-    elif "monte" in method:
-        heading = "Monte Carlo Outcome Summary"
-        message = (
-            f"{shortfall_rate:.0f}% of the analyzed Monte Carlo paths depleted "
-            "the portfolio before the end of the modeled period."
-        )
-    else:
-        return ""
-
-    return f"""
-    <div class="summary-card interpretation-card">
-        <h3>{_safe(heading)}</h3>
-        <p>{_safe(message)}</p>
-    </div>
-"""
-
 def _render_failure_statistics(report_data):
-    if not _get_report_option(
-        report_data.report_options,
-        ["analysis", "include_portfolio_sustainability"],
-        True,
-    ):
+    if not _get_report_option(report_data.report_options, ["analysis", "include_portfolio_sustainability"], True):
         return ""
 
     stats = report_data.failure_statistics or {}
-
     if not stats:
         return ""
 
-    method = str(
-        report_data.analysis_summary.get("Analysis Method", "")
-    ).lower()
+    historical = report_data.analysis_summary["Analysis Method"] == "Historical Windows"
+    count_label = "Historical Windows" if historical else "Simulations"
+    rows = {
+        count_label: stats["Scenario Count"],
+        "Portfolios Depleted": stats["Portfolio Depleted Count"],
+        "Portfolio Depletion Rate": stats["Simulated Shortfall Rate"],
+    }
+    note = ""
+    if stats["Portfolio Depleted Count"]:
+        for label in ("Earliest", "Median", "Latest"):
+            rows[f"{label} Depletion Year"] = str(stats[f"{label} Portfolio Depletion Year"])
+        note = "<p>Only portfolios that depleted are included in these dates. Each contributes its first depletion year.</p>"
 
-    if "historical" in method:
-        intro = """
-        <p class="section-intro">
-            This section summarizes how often the modeled portfolio was depleted
-            before the end of the modeled period across the historical windows.
-            When mortality is modeled, that period ends with the modeled household lifetime.
-        </p>
-        """
-    elif "monte" in method:
-        intro = """
-        <p class="section-intro">
-            This section summarizes how often the modeled portfolio was depleted
-            before the end of the modeled period across the Monte Carlo paths.
-            When mortality is modeled, that period ends with the modeled household lifetime.
-        </p>
-        """
-    else:
-        raise ValueError(f"Unknown risk analysis method: {method}")
     return f"""
 <section>
-    <h2>Portfolio Sustainability Analysis</h2>
-    {intro}
-    <div class="summary-card">
-        {_render_kv_table(
-            stats,
-            emphasize_keys={
-                "Simulated Shortfall Rate",
-                "Earliest Portfolio Depletion Year",
-                "Median Portfolio Depletion Year",
-                "Latest Portfolio Depletion Year",
-            },
-        )}
-    </div>
+    <h2>Portfolio Depletion Analysis</h2>
+    <p>Each portfolio counts once when its balance first falls from a positive amount to zero or below.
+    Real estate is excluded.</p>
+    <div class="summary-card">{_render_kv_table(rows, {"Portfolio Depletion Rate"})}</div>
+    {note}
 </section>
 """
 
@@ -464,83 +335,95 @@ def _render_percentile_table(report_data):
     if not rows:
         return ""
 
-    method = str(
-        report_data.analysis_summary.get("Analysis Method", "")
-    ).lower()
-
-    if "historical" in method:
-        explanation = """
-        <p class="section-intro">
-            This table summarizes how portfolio values varied across all historical
-            windows during each year of the projection. Each row represents one
-            projection year, while the percentile columns show the distribution of
-            portfolio values across the historical windows at that point in time.
-        </p>
-
-        <p>
-            For example, the 10th percentile is the portfolio value below which
-            approximately 10% of historical windows fell at that point in the
-            projection. The median represents the middle historical-window outcome,
-            while the 90th percentile represents a stronger historical-window
-            outcome.
-        </p>
-        """
-    else:
-        explanation = """
-        <p class="section-intro">
-            This table summarizes how portfolio values varied across all simulated
-            scenarios during each year of the projection. Each row represents one
-            projection year, while the percentile columns show the distribution of
-            portfolio values across the simulations at that point in time.
-        </p>
-
-        <p>
-            For example, the 10th percentile is the portfolio value below which
-            approximately 10% of simulations fell at that point in the projection.
-            The median represents the middle simulated outcome, while the 90th
-            percentile represents a stronger simulated outcome.
-        </p>
-        """
-
+    ages = (report_data.simulation_snapshot or {}).get("Ages", {})
     return f"""
 <section>
-    <h2>Percentile Portfolio Table</h2>
-    {explanation}
-    <div class="table-scroll">
-        {_render_percentile_table_rows(rows)}
-    </div>
+    <h2>Portfolio Percentiles by Year</h2>
+    <p>The first row shows the opening balance. The median is the middle portfolio value each year.
+    The 10th and 90th percentiles show the lower and upper ends of the middle 80% of outcomes.</p>
+    <p>Percentiles are calculated independently each year. Following a column down the table
+    does not trace a single simulation or historical window.</p>
+    <div class="table-scroll">{_render_percentile_table_rows(rows, ages)}</div>
 </section>
 """
 
 
-def _render_year_list(rows, empty_message="No year data available."):
+def _window_table(rows, title):
     if not rows:
-        return f"<p>{_safe(empty_message)}</p>"
+        return ""
 
-    items = []
-
+    body = []
     for row in rows:
-        year = row.get("Retirement Start Year")
-        result = row.get("Result")
-        ending_portfolio = row.get("Ending Portfolio")
+        start = row["Retirement Start Year"]
+        end = row["Historical Window End Year"]
+        window = f"{start}&ndash;{end}" if end >= start else "N/A"
+        offset = row["Depletion Offset"]
+        result = "<td>No</td>"
+        if offset is not None:
+            result = f"<td class='negative'>Year {offset}</td>"
+        value = _portfolio_cell(row["Ending Portfolio"])
+        body.append(f"<tr><td>{window}</td>{value}{result}</tr>")
 
-        details = []
-        if result:
-            details.append(str(result))
-        if ending_portfolio is not None:
-            details.append(_fmt_value(ending_portfolio, key="Ending Portfolio"))
+    return f"""
+    <div class="summary-card">
+        <h3>{title} Historical Windows</h3>
+        <div class="table-scroll">
+            <table class="wide-table">
+                <thead><tr><th>Historical<br>Window</th><th>Ending<br>Portfolio</th>
+                <th>Portfolio<br>Depleted</th></tr></thead>
+                <tbody>{"".join(body)}</tbody>
+            </table>
+        </div>
+    </div>
+    """
 
-        if details:
-            items.append(
-                f"<li><strong>{_safe(_fmt_value(year, key='Retirement Start Year'))}</strong> - "
-                f"{_safe(', '.join(details))}</li>"
-            )
-        else:
-            items.append(
-                f"<li><strong>{_safe(_fmt_value(year, key='Retirement Start Year'))}</strong></li>"
-            )
-            
-    return "<ul class='year-list'>" + "\n".join(items) + "</ul>"
+
+def _adjustment_note(snapshot):
+    adjustments = snapshot.get("Adjustments", {})
+    changes = []
+    for key, label in (("equities", "stocks"), ("bonds", "bonds"), ("cash", "cash"), ("inflation", "inflation")):
+        amount = adjustments.get(key, 0.0)
+        if amount:
+            changes.append(f"{label} {amount:+.2f}")
+
+    if not changes:
+        return ""
+    return f"<p>The figures include these adjustments in percentage points ({', '.join(changes)}).</p>"
+
+
+def _historical_statistics_table(stats, snapshot):
+    if not stats:
+        return ""
+
+    body = []
+    for label, values in stats["Rows"].items():
+        cells = ""
+        for value in values:
+            text = "N/A" if value is None else f"{value:.2%}"
+            cells += f"<td>{text}</td>"
+        body.append(f"<tr><td>{_safe(label)}</td>{cells}</tr>")
+
+    coverage = f'{stats["First Year"]}&ndash;{stats["Last Year"]} ({stats["Observations"]} annual observations)'
+    if stats["Observations"] == 1:
+        coverage = f'{stats["First Year"]} (one observation, so sample standard deviation is unavailable)'
+
+    return f"""
+<section>
+    <h2>Historical Market Statistics</h2>
+    <p>{coverage}.
+    Each year used by the selected windows counts once, even when windows overlap.</p>
+    <div class="table-scroll">
+        <table class="wide-table">
+            <thead><tr><th>Series</th><th>Arithmetic Mean</th><th>Geometric Mean</th>
+            <th>Sample Standard Deviation</th></tr></thead>
+            <tbody>{"".join(body)}</tbody>
+        </table>
+    </div>
+    {_adjustment_note(snapshot)}
+    <p>The arithmetic mean averages annual rates. The geometric mean measures compound growth.
+    Standard deviation measures how much annual rates varied.</p>
+</section>
+"""
 
 
 def _render_historical_insights(report_data):
@@ -575,7 +458,7 @@ def _render_historical_insights(report_data):
         if image_path:
             alt = plot.get(
                 "alt",
-                "Historical portfolio paths with strongest and weakest retirement start years highlighted",
+                "Historical portfolio paths with strongest and weakest historical windows highlighted",
             )
 
             plot_html = f"""
@@ -586,83 +469,69 @@ def _render_historical_insights(report_data):
 
     best_rows = insights.get("Best Retirement Years", [])
     worst_rows = insights.get("Worst Retirement Years", [])
-    commentary = insights.get("Commentary", [])
-
-    commentary_html = ""
-    if commentary:
-        commentary_html = "\n".join(
-            f"<p>{_safe(item)}</p>"
-            for item in commentary
-        )
-
-    best_worst_html = ""
-
-    if best_rows or worst_rows:
-        best_worst_html = f"""
-        <div class="card-grid two-col historical-year-lists historical-year-break">
-            <div class="summary-card">
-                <h3>Best Historical Retirement Start Years</h3>
-                <p>
-                    These retirement start years produced the strongest long-term
-                    portfolio outcomes.
-                </p>
-                {_render_year_list(
-                    best_rows,
-                    empty_message="No best-year data available.",
-                )}
-            </div>
-
-            <div class="summary-card">
-                <h3>Worst Historical Retirement Start Years</h3>
-                <p>
-                    These retirement start years produced the weakest portfolio
-                    outcomes, with earlier portfolio depletion ranked as more severe.
-                </p>
-                {_render_year_list(
-                    worst_rows,
-                    empty_message="No worst-year data available.",
-                )}
-            </div>
-        </div>
+    snapshot = report_data.simulation_snapshot
+    caption = ""
+    if plot_html:
+        caption = """
+        <p>Blue lines highlight the strongest historical windows and red lines the weakest.
+        Each label gives the historical window start year.</p>
         """
 
     return f"""
 <section>
     <h2>Historical Window Insights</h2>
-
-    <p class="section-intro">
-        This section highlights the strongest and weakest historical retirement
-        start years and shows how portfolio outcomes varied across historical windows.
-    </p>
-
     {plot_html}
-
-    <p class="section-intro">
-        The chart shows all historical portfolio paths in light gray. The five
-        strongest historical retirement starts are redrawn in blue, while the five
-        weakest are redrawn in red. The labels at the right edge identify the
-        historical retirement start year for each highlighted path.
-    </p>
-
+    {caption}
+    <div class="card-grid two-col historical-year-lists">
+        {_window_table(best_rows, "Strongest")}
+        {_window_table(worst_rows, "Weakest")}
+    </div>
+    <p>Year 1 is the first year after the opening balance. The tables show when the portfolio
+    first depleted, even if it later recovered. The strongest windows rank by ending portfolio.
+    The weakest rank first by earliest depletion, then by the sum of annual balances.</p>
     <div class="summary-card">
         <h3>Sequence-of-Returns Risk</h3>
-        <p>
-            Historical Window Analysis includes sequence-of-returns effects because
-            each historical window preserves the chronological order of market
-            returns. Losses that occur early in retirement can reduce the portfolio
-            while withdrawals continue, leaving a smaller portfolio to participate
-            in later market recoveries.
-        </p>
-    </div>
-
-    {best_worst_html}
-
-    <div class="summary-card interpretation-card">
-        <h3>Historical Outcome Summary</h3>
-        {commentary_html}
+        <p>When withdrawals continue during a downturn, fewer assets remain to benefit
+        from a recovery. Windows with similar average returns can produce very different outcomes.</p>
     </div>
 </section>
+{_historical_statistics_table(insights.get("Market Statistics"), snapshot)}
 """
+
+
+def _monte_carlo_market_table(snapshot):
+    statistics = snapshot.get("Market Statistics")
+    if not statistics:
+        return ""
+
+    body = []
+    coverage = []
+    for key, label in (("equities", "Stocks"), ("bonds", "Bonds"), ("cash", "Cash")):
+        series = statistics[key]
+        span = f"{series['first_year']}&ndash;{series['last_year']} ({series['observations']} years)"
+        coverage.append(span)
+        body.append(f"<tr><td>{label}</td><td>{series['arithmetic_mean']:.2f}%</td>"
+                    f"<td>{series['standard_deviation']:.2f}%</td></tr>")
+
+    period = coverage[0]
+    if len(set(coverage)) > 1:
+        period = f"Stocks {coverage[0]}, bonds {coverage[1]}, cash {coverage[2]}"
+
+    return f"""
+    <h3>Monte Carlo Market Assumptions</h3>
+    <p>Historical market data covering {period}.</p>
+    <div class="table-scroll">
+        <table class="wide-table">
+            <thead><tr><th>Asset</th><th>Average Annual Return</th><th>Standard Deviation</th></tr></thead>
+            <tbody>{"".join(body)}</tbody>
+        </table>
+    </div>
+    <p>Constant annual inflation: {snapshot["Inflation Rate"]:.2%}.</p>
+    {_adjustment_note(snapshot)}
+    <p>Monte Carlo uses arithmetic means to sample individual annual returns. Each path compounds
+    those returns over time. Deterministic projections use geometric means to represent compound
+    growth with a constant rate.</p>
+    """
 
 
 def _render_monte_carlo_insights(report_data):
@@ -683,10 +552,9 @@ def _render_monte_carlo_insights(report_data):
     snapshot = report_data.simulation_snapshot or {}
 
     settings = {
-        "Sampling Method": snapshot.get("Sampling Method"),
         "Correlated Returns": snapshot.get("Correlated Returns"),
         "Sequence Risk": snapshot.get("Sequence Risk"),
-        "Random Seed": snapshot.get("Random Seed"),
+        "Random Seed": str(snapshot.get("Random Seed")),
     }
 
     if snapshot.get("Sequence Risk"):
@@ -700,36 +568,27 @@ def _render_monte_carlo_insights(report_data):
             "Sequence Risk Depth"
         )
 
+    downturn = ""
+    if settings["Sequence Risk"]:
+        downturn = """
+        <p>The selected downturn replaces sampled stock and bond returns during the
+        affected years. Cash returns remain unchanged.</p>
+        """
+
     return f"""
 <section>
     <h2>Monte Carlo Insights</h2>
-
+    {_monte_carlo_market_table(snapshot)}
     <div class="summary-card">
         <h3>Monte Carlo Run Settings</h3>
         {_render_kv_table(settings)}
     </div>
-
     <div class="summary-card interpretation-card">
         <h3>Sequence-of-Returns Risk</h3>
-
-        <p>
-            Monte Carlo paths naturally include sequence-of-returns effects because
-            each path contains an ordered series of annual investment returns. Losses
-            that occur early in retirement can reduce the portfolio while withdrawals
-            continue, leaving a smaller portfolio to participate in later market
-            recoveries.
-        </p>
-
-        <p>
-            WARPSimLab's optional Sequence Risk feature adds a deliberate downturn
-            pattern to the generated market path. When enabled, the configured
-            downturn replaces sampled equity and bond returns for the
-            affected years while leaving cash returns unchanged.
-        </p>
+        <p>Even with the same average return, early losses during withdrawals can leave
+        a smaller portfolio to participate in later recoveries.</p>
+        {downturn}
     </div>
-
-    {_render_sustainability_interpretation(report_data)}
-
 </section>
 """
 
@@ -826,14 +685,8 @@ def _render_css():
     text-align: right;
 }}
 
-.observations {{
-    border: 1px solid #ccc;
-    background: #fafafa;
-    padding: 14px 14px 14px 34px;
-}}
-
-.observations li {{
-    margin-bottom: 6px;
+.highlight-card.negative-risk .highlight-value {{
+    color: #b00020;
 }}
 
 .historical-window-plot img {{
@@ -841,13 +694,8 @@ def _render_css():
     max-width: 900px;
 }}
 
-.year-list {{
-    margin-top: 10px;
-    padding-left: 22px;
-}}
-
-.year-list li {{
-    margin-bottom: 5px;
+.kv-table tr:not(.emphasis-row) th {{
+    font-weight: normal;
 }}
 
 .interpretation-card {{
@@ -858,15 +706,24 @@ def _render_css():
     margin-top: 16px;
 }}
 
-.historical-year-break {{
-    page-break-before: always;
-    break-before: page;
+.historical-year-lists td {{
+    white-space: nowrap;
 }}
 
-.market-left {{
-    text-align: left !important;
+@media screen and (max-width: 850px) {{
+    .historical-year-lists, .highlight-grid {{
+        grid-template-columns: 1fr;
+    }}
 }}
 
+@media print {{
+    .historical-year-lists .wide-table {{
+        font-size: 11px;
+    }}
+    .historical-year-lists th, .historical-year-lists td {{
+        padding: 5px 3px;
+    }}
+}}
 </style>
 """
 

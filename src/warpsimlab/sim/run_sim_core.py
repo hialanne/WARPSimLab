@@ -740,6 +740,11 @@ def simulate_yearly_portfolios(husband_portfolio, wife_portfolio, husband, wife,
                     results["terminal_year"][s] = sim_config.start_year + year
 
                 results["effective_end_index"][s] = year
+
+                # The final death snapshot has no additional year of inflation.
+                if sim_config.inflation_mode == "real":
+                    real_discount_factors[s, year] = real_discount_factors[s, year - 1]
+
                 _store_terminal_portfolio_state(
                     results, s, year, h_port, w_port, second_person_enabled, sim_config, balances_only)
                 break

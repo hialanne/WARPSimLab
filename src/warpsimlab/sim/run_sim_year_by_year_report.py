@@ -259,8 +259,10 @@ def run_report_projection(
         inflation = 1.0 + run_context.constant_inflation_rate
         property_values = []
         for index, year in enumerate(results["year"]):
-            # The final death snapshot earns no additional return.
-            if index > 0 and year != results["terminal_year"]:
+            if index > 0:
+                if year == results["terminal_year"]:
+                    property_values.append(property_values[-1])
+                    continue
                 property_value *= growth
 
             value = property_value

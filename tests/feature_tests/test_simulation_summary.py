@@ -457,6 +457,8 @@ def test_real_dollars_deflate_every_displayed_amount_by_its_own_year(run_househo
     _assert_tabs_agree(real)
     assert real.headers == nominal.headers
     compared = 0
+    terminal_year = nominal.results["terminal_year"]
+    assert terminal_year == 2034
 
     def check(shown, value, year, label):
         nonlocal compared
@@ -464,6 +466,9 @@ def test_real_dollars_deflate_every_displayed_amount_by_its_own_year(run_househo
             # Percentages and rows that do not apply are the same in both bases.
             assert shown == value, label
             return
+        # The final death snapshot has no additional year of inflation.
+        if year == terminal_year:
+            year -= 1
         factor = 1.025 ** (year - 2026)
         assert dollars(shown) == _shown(dollars(value) / factor, .5 + .5 / factor + 1e-6), f"{year} {label}"
         compared += dollars(value) != 0

@@ -83,7 +83,7 @@ def save_historical_window_highlight_report_plot(output_folder, filename, years_
         five weakest historical windows in red
 
     Labels:
-        retirement start year at the right edge of each highlighted line
+        historical window start year at the right edge of each highlighted line
     """
     _ensure_output_folder(output_folder)
     image_path = os.path.join(output_folder, filename)
@@ -110,6 +110,8 @@ def save_historical_window_highlight_report_plot(output_folder, filename, years_
             ax.plot(x, total_assets[index, :num_years], color="gray",
                     linewidth=0.9, alpha=0.45, zorder=1)
 
+        labels = {}
+
         def draw_highlight(indices, color, label):
             for position, index in enumerate(indices):
                 if index < 0 or index >= num_paths:
@@ -129,12 +131,7 @@ def save_historical_window_highlight_report_plot(output_folder, filename, years_
                 except (IndexError, TypeError, ValueError):
                     label_year = index
 
-                label_offset = (position - (len(indices) - 1) / 2.0) * 0.035
-                y_range = ax.get_ylim()[1] - ax.get_ylim()[0]
-                label_y = y[-1] + (label_offset * y_range)
-
-                ax.text(x[-1] + 0.35, label_y, str(label_year), color=color,
-                        fontsize=9, fontweight="bold", va="center", ha="left", zorder=4)
+                labels[index] = (float(y[-1]), label_year, color)
 
         draw_highlight(
             best_indices,
@@ -150,9 +147,9 @@ def save_historical_window_highlight_report_plot(output_folder, filename, years_
         value_type = "Real" if inflation_mode == "real" else "Nominal"
 
         ax.set_title(
-            f"Historical Window Outcomes: Strongest and Weakest Retirement Starts ({value_type} Dollars)"
+            f"Strongest and Weakest Historical Windows ({value_type} Dollars)"
         )
-        ax.set_xlabel("Years Into Retirement")
+        ax.set_xlabel("Years Into Simulation")
         ax.set_ylabel("Portfolio Value ($)")
         ax.grid(True, axis="y", linestyle="--", alpha=0.5)
         ax.set_ylim(bottom=0)
@@ -164,7 +161,28 @@ def save_historical_window_highlight_report_plot(output_folder, filename, years_
         ax.legend(loc="upper left")
 
         # Leave room for right-side start-year labels.
-        ax.set_xlim(x[0], x[-1] + 3)
+        span = float(x[-1] - x[0])
+        if span <= 0:
+            span = 1.0
+        ax.set_xlim(x[0], x[-1] + 0.12 * span)
+
+        # Separate labels even when several portfolios finish at zero.
+        upper = ax.get_ylim()[1]
+        gap = upper * 0.04
+        lower = gap / 2
+        remaining = len(labels)
+        for balance, year, color in sorted(labels.values()):
+            remaining -= 1
+            ceiling = upper - gap * (remaining + 0.5)
+            height = balance
+            if height < lower:
+                height = lower
+            if height > ceiling:
+                height = ceiling
+            lower = height + gap
+            ax.plot([x[-1], x[-1] + 0.045 * span], [balance, height], color=color, linewidth=0.7)
+            ax.text(x[-1] + 0.05 * span, height, str(year), color=color,
+                    fontsize=10, fontweight="bold", va="center", ha="left", zorder=4)
         fig.subplots_adjust(left=0.14, right=0.95, bottom=0.14, top=0.91)
 
         fig.savefig(image_path, dpi=200, 
@@ -378,7 +396,6 @@ def save_effective_tax_rate_report_plot(
     years = []
     effective_rates = []
     has_rate = False
-
     for row in yearly_tax_rows:
         years.append(row["Year"])
         rate = row["Effective Federal Income Tax Rate"]
@@ -420,6 +437,7 @@ def save_effective_tax_rate_report_plot(
 
     finally:
         fig.clear()
+
 
 def save_taxable_income_source_report_plot(
     output_folder,

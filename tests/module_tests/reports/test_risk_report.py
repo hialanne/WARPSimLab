@@ -42,7 +42,7 @@ def make_report_data(**overrides):
             "Report Title": "Risk Analysis Report",
         },
         analysis_summary={
-            "Analysis Method": "Monte Carlo Analysis",
+            "Analysis Method": "Monte Carlo",
             "Scenario Count": 100,
             "Years Simulated": 5,
             "Simulated Shortfall Rate": 10.0,
@@ -59,6 +59,9 @@ def make_report_data(**overrides):
         failure_statistics={
             "Simulated Shortfall Rate": 10.0,
             "Scenario Count": 100,
+            "Portfolio Survived Count": 90,
+            "Portfolio Depleted Count": 10,
+            "Portfolio Survival Rate": 90.0,
             "Earliest Portfolio Depletion Year": 2030,
             "Median Portfolio Depletion Year": 2032,
             "Latest Portfolio Depletion Year": 2035,
@@ -67,13 +70,17 @@ def make_report_data(**overrides):
             {
                 "Year": 2026,
                 "10th Percentile": 90000.0,
+                "25th Percentile": 95000.0,
                 "Median": 100000.0,
+                "75th Percentile": 110000.0,
                 "90th Percentile": 120000.0,
             },
             {
                 "Year": 2027,
-                "10th Percentile": 80000.0,
+                "10th Percentile": 0.0,
+                "25th Percentile": 85000.0,
                 "Median": 105000.0,
+                "75th Percentile": 115000.0,
                 "90th Percentile": 130000.0,
             },
         ],
@@ -81,6 +88,8 @@ def make_report_data(**overrides):
             "Best Retirement Years": [
                 {
                     "Retirement Start Year": 1982,
+                    "Historical Window End Year": 1986,
+                    "Depletion Offset": None,
                     "Result": "Best",
                     "Ending Portfolio": 250000.0,
                 }
@@ -88,6 +97,8 @@ def make_report_data(**overrides):
             "Worst Retirement Years": [
                 {
                     "Retirement Start Year": 1966,
+                    "Historical Window End Year": 1970,
+                    "Depletion Offset": 4,
                     "Result": "Worst",
                     "Ending Portfolio": 0.0,
                 }
@@ -107,18 +118,23 @@ def make_report_data(**overrides):
 def make_historical_report_data(**overrides):
     data = make_report_data(
         analysis_summary={
-            "Analysis Method": "Historical Window Analysis",
+            "Analysis Method": "Historical Windows",
             "Scenario Count": 25,
             "Years Simulated": 5,
             "Simulated Shortfall Rate": 0.0,
             "Worst Ending Portfolio": 50000.0,
             "Median Ending Portfolio": 100000.0,
             "Best Ending Portfolio": 250000.0,
+            "10th Percentile Ending Portfolio": 60000.0,
+            "90th Percentile Ending Portfolio": 200000.0,
             "Risk Observations": ["Historical observations."],
         },
         failure_statistics={
             "Simulated Shortfall Rate": 0.0,
-            "Window Count": 25,
+            "Scenario Count": 25,
+            "Portfolio Survived Count": 25,
+            "Portfolio Depleted Count": 0,
+            "Portfolio Survival Rate": 100.0,
             "Earliest Portfolio Depletion Year": None,
             "Median Portfolio Depletion Year": None,
             "Latest Portfolio Depletion Year": None,
@@ -224,14 +240,14 @@ def test_render_executive_summary_contains_cards_and_negative_risk_class():
     html = mod._render_executive_summary(report_data)
 
     assert "Executive Summary" in html
-    assert "Monte Carlo Report Results Using the Selected Number of Simulations" in html
     assert '<div class="highlight-label">Simulations</div>' in html
     assert '<div class="highlight-value">100</div>' in html
     assert "Portfolio Depletion Rate" in html
     assert '<div class="highlight-value">10%</div>' in html
     assert "10th Percentile Ending Portfolio" in html
-    # The separate standard depletion section appears only when the path counts differ.
-    assert "Standard Monte Carlo Portfolio Depletion Calculation" not in html
+    assert html.count("highlight-card negative-risk") == 1
+    # The standard calculation is mentioned only when the path counts differ.
+    assert "standard calculation" not in html
 
 
 def test_render_executive_summary_shows_standard_depletion_separately():
@@ -244,12 +260,23 @@ def test_render_executive_summary_shows_standard_depletion_separately():
 
     html = mod._render_executive_summary(report_data)
 
-    selected, standard = html.split("Standard Monte Carlo Portfolio Depletion Calculation Used Throughout WARPSimLab")
+    # The cards show the selected simulations; the note shows the standard sample.
+    selected, standard = html.split("WARPSimLab's standard calculation")
     assert '<div class="highlight-value">1,000</div>' in selected
     assert '<div class="highlight-value">12%</div>' in selected
-    assert '<div class="highlight-value">250</div>' in standard
-    assert '<div class="highlight-value">14%</div>' in standard
-    assert "12%" not in standard
+    standard = " ".join(standard.split())
+    assert "used 250 simulations and produced a portfolio depletion rate of 14%." in standard
+    assert "12%" not in standard and '>250<' not in selected and "14%" not in selected
+
+
+@pytest.mark.parametrize("final_snapshot,shown", [(True, True), (False, False)])
+def test_render_executive_summary_explains_a_final_year_without_returns(final_snapshot, shown):
+    snapshot = dict(make_report_data().simulation_snapshot)
+    snapshot["Final Death Snapshot"] = final_snapshot
+    html = " ".join(mod._render_executive_summary(make_report_data(simulation_snapshot=snapshot)).split())
+
+    assert ("Years Simulated excludes the final estate snapshot." in html) is shown
+    assert ("carries forward the preceding balance without additional returns or inflation" in html) is shown
 
 
 def test_render_method_explanation_historical_and_monte_carlo():
@@ -257,11 +284,9 @@ def test_render_method_explanation_historical_and_monte_carlo():
     monte_html = mod._render_method_explanation(make_report_data())
 
     assert "Method Explanation" in historical_html
-    assert "Historical Window Analysis" in historical_html
-    # Adjusted windows are hypothetical variations of history, not actual historical returns (4.7.0).
-    assert "periods of historical market and inflation data" in historical_html
-    assert "market adjustments" in historical_html
-    assert "hypothetical variations of historical market conditions" in historical_html
+    historical_text = " ".join(historical_html.split())
+    assert "historical returns and inflation in chronological order, including any selected adjustments" in historical_text
+    assert "does not estimate the probability of future depletion" in historical_text
 
     assert "Method Explanation" in monte_html
     assert "Monte Carlo Analysis" in monte_html
@@ -297,39 +322,34 @@ def test_render_method_explanation_raises_for_unknown_method():
     "shortfall_rate",
     [0.0, 2.0, 10.0, 30.0, 60.0],
 )
-def test_render_sustainability_interpretation_thresholds(shortfall_rate):
-    report_data = make_report_data(
-        failure_statistics={
-            "Simulated Shortfall Rate": shortfall_rate,
-        }
-    )
+def test_render_depletion_analysis_rates_and_counts(shortfall_rate):
+    # 100 simulations, so the rate and the count of depleted portfolios are the same number.
+    count = int(shortfall_rate)
+    stats = dict(make_report_data().failure_statistics)
+    stats.update({"Simulated Shortfall Rate": shortfall_rate, "Portfolio Depleted Count": count})
 
-    html = mod._render_sustainability_interpretation(report_data)
+    html = mod._render_failure_statistics(make_report_data(failure_statistics=stats))
 
-    assert f"{shortfall_rate:.0f}% of the analyzed Monte Carlo paths depleted" in html
-    assert "Monte Carlo Outcome Summary" in html
-
-
-def test_render_sustainability_interpretation_historical_heading():
-    report_data = make_historical_report_data(
-        failure_statistics={
-            "Simulated Shortfall Rate": 0.0,
-        }
-    )
-
-    html = mod._render_sustainability_interpretation(report_data)
-
-    assert "Historical Outcome Summary" in html
+    assert "<th>Simulations</th><td>100</td>" in html
+    assert f"<th>Portfolios Depleted</th><td>{count}</td>" in html
+    assert f"<tr class='emphasis-row'><th>Portfolio Depletion Rate</th><td>{count}%</td></tr>" in html
 
 
-def test_render_sustainability_interpretation_returns_empty_for_invalid_rate():
-    report_data = make_report_data(
-        failure_statistics={
-            "Simulated Shortfall Rate": "bad",
-        }
-    )
+def test_render_depletion_analysis_historical_label():
+    html = mod._render_failure_statistics(make_historical_report_data())
 
-    assert mod._render_sustainability_interpretation(report_data) == ""
+    assert "<th>Historical Windows</th><td>25</td>" in html
+    assert "Simulations" not in html
+
+
+def test_render_depletion_analysis_shows_dates_only_when_a_portfolio_depleted():
+    depleted = mod._render_failure_statistics(make_report_data())
+    sustained = mod._render_failure_statistics(make_historical_report_data())
+
+    for label, year in (("Earliest", 2030), ("Median", 2032), ("Latest", 2035)):
+        assert f"<th>{label} Depletion Year</th><td>{year}</td>" in depleted
+    assert "Only portfolios that depleted are included in these dates" in depleted
+    assert "Depletion Year" not in sustained and "N/A" not in sustained
 
 
 def test_render_failure_statistics_can_be_disabled_or_empty():
@@ -350,22 +370,18 @@ def test_render_failure_statistics_historical_and_monte_text():
     historical_html = mod._render_failure_statistics(make_historical_report_data())
     monte_html = mod._render_failure_statistics(make_report_data())
 
-    assert "Portfolio Sustainability Analysis" in historical_html
-    assert "across the historical windows" in historical_html
+    for html in (historical_html, monte_html):
+        assert "Portfolio Depletion Analysis" in html
+        assert "Each portfolio counts once" in html
+        assert "Real estate is excluded" in " ".join(html.split())
 
-    assert "Portfolio Sustainability Analysis" in monte_html
-    assert "across the Monte Carlo paths" in monte_html
 
-
-def test_render_failure_statistics_raises_for_unknown_method():
-    report_data = make_report_data(
-        analysis_summary={
-            "Analysis Method": "Unknown Method",
-        }
-    )
+def test_build_html_document_raises_for_unknown_method():
+    summary = dict(make_report_data().analysis_summary)
+    summary["Analysis Method"] = "Unknown Method"
 
     with pytest.raises(ValueError, match="Unknown risk analysis method"):
-        mod._render_failure_statistics(report_data)
+        mod._build_html_document(make_report_data(analysis_summary=summary))
 
 
 def test_render_percentile_table_can_be_disabled_or_empty():
@@ -383,34 +399,34 @@ def test_render_percentile_table_can_be_disabled_or_empty():
 
 
 def test_render_percentile_table_contains_rows_and_explanation():
-    report_data = make_report_data()
+    snapshot = {"Ages": {"Your Age": [65, 66], "Spouse Age": [70, ""]}}
+    html = mod._render_percentile_table(make_report_data(simulation_snapshot=snapshot))
 
-    html = mod._render_percentile_table(report_data)
+    assert "Portfolio Percentiles by Year" in html
+    assert ("<th>Year</th><th>Your Age</th><th>Spouse Age</th><th>10th</th><th>25th</th><th>Median</th><th>75th</th>"
+            "<th>90th</th>") in html
+    assert ("<tr><td>2026</td><td>65</td><td>70</td><td>$90,000</td><td>$95,000</td><td>$100,000</td><td>$110,000</td>"
+            "<td>$120,000</td></tr>") in html
+    # A deceased person has no age, and a depleted balance is marked.
+    assert "<tr><td>2027</td><td>66</td><td></td><td class='negative'>$0</td><td>$85,000</td>" in html
+    assert "middle 80% of outcomes" in html
 
-    assert "Percentile Portfolio Table" in html
-    assert "10th Percentile" in html
-    assert "Median" in html
-    assert "$90,000" in html
-    assert "approximately 10% of simulations" in html
 
+def test_window_table_empty_and_populated():
+    assert mod._window_table([], "Strongest") == ""
 
-def test_render_year_list_empty_and_populated():
-    empty_html = mod._render_year_list([], empty_message="No years.")
-    populated_html = mod._render_year_list(
-        [
-            {
-                "Retirement Start Year": 1966,
-                "Result": "Worst",
-                "Ending Portfolio": 0.0,
-            }
-        ]
-    )
+    rows = [
+        {"Retirement Start Year": 1966, "Historical Window End Year": 1970, "Depletion Offset": 4, "Ending Portfolio": 0.0},
+        {"Retirement Start Year": 1982, "Historical Window End Year": 1986, "Depletion Offset": None, "Ending Portfolio": 5000.0},
+        # Everyone dies in the first projected year, so no historical year is used.
+        {"Retirement Start Year": 1990, "Historical Window End Year": 1989, "Depletion Offset": None, "Ending Portfolio": 100.0},
+    ]
+    html = mod._window_table(rows, "Weakest")
 
-    assert empty_html == "<p>No years.</p>"
-
-    assert "1966" in populated_html
-    assert "Worst" in populated_html
-    assert "$0" in populated_html
+    assert "Weakest Historical Windows" in html
+    assert "<tr><td>1966&ndash;1970</td><td class='negative'>$0</td><td class='negative'>Year 4</td></tr>" in html
+    assert "<tr><td>1982&ndash;1986</td><td>$5,000</td><td>No</td></tr>" in html
+    assert "<tr><td>N/A</td><td>$100</td><td>No</td></tr>" in html
 
 
 def test_render_historical_insights_only_for_historical_method():
@@ -419,11 +435,13 @@ def test_render_historical_insights_only_for_historical_method():
     html = mod._render_historical_insights(make_historical_report_data())
 
     assert "Historical Window Insights" in html
-    assert "Best Historical Retirement Start Years" in html
-    assert "Worst Historical Retirement Start Years" in html
+    strongest, weakest = html.split("Weakest Historical Windows")
+    assert "Strongest Historical Windows" in strongest
+    assert "1982&ndash;1986" in strongest and "1966" not in strongest
+    assert "1966&ndash;1970" in weakest and "Year 4" in weakest and "1982" not in weakest
     assert "Sequence-of-Returns Risk" in html
-    assert "Historical commentary." in html
-    assert "&lt;unsafe commentary&gt;" in html
+    # Statistics appear only when the run supplied them.
+    assert "Historical Market Statistics" not in html
 
 
 def test_render_historical_insights_can_be_disabled():
@@ -455,7 +473,7 @@ def test_render_historical_insights_includes_plot_when_present(tmp_path, monkeyp
         plot_assets={
             "historical_window_highlights": {
                 "path": str(image),
-                "alt": "Historical alt text",
+                "alt": "Historical <alt> text",
             }
         }
     )
@@ -463,7 +481,7 @@ def test_render_historical_insights_includes_plot_when_present(tmp_path, monkeyp
     html = mod._render_historical_insights(report_data)
 
     assert "historical-window-plot" in html
-    assert 'alt="Historical alt text"' in html
+    assert 'alt="Historical &lt;alt&gt; text"' in html
 
 
 def test_render_monte_carlo_insights_only_for_monte_method():
@@ -473,7 +491,9 @@ def test_render_monte_carlo_insights_only_for_monte_method():
 
     assert "Monte Carlo Insights" in html
     assert "Sequence-of-Returns Risk" in html
-    assert "Monte Carlo Outcome Summary" in html
+    assert "Monte Carlo Run Settings" in html
+    # The seed is an identifier, not a formatted number.
+    assert "<th>Random Seed</th><td>12345</td>" in html
 
 
 def test_render_monte_carlo_insights_can_be_disabled():
@@ -578,9 +598,9 @@ def test_build_html_document_contains_core_sections():
     assert "<title>WARPSimLab Risk Analysis Report</title>" in html
     assert "Executive Summary" in html
     assert "Method Explanation" in html
-    assert "Portfolio Sustainability Analysis" in html
+    assert "Portfolio Depletion Analysis" in html
     assert "Monte Carlo Insights" in html
-    assert "Percentile Portfolio Table" in html
+    assert "Portfolio Percentiles by Year" in html
     assert "WARPSimLab" in html
 
 

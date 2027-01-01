@@ -57,7 +57,8 @@ def test_terminal_year_freezes_all_buckets_before_returns_fees_and_scheduled_flo
                          type="roth_conversion", amount=500, start_age=62, end_age=62,
                          inflation_adjustment_pct=0)],
     )
-    factors = np.array([1, 1.1, 1.21]) if dollar_mode == "real" else np.ones(3)
+    # The death snapshot carries the preceding balance forward without another year of inflation.
+    factors = np.array([1, 1.1, 1.1]) if dollar_mode == "real" else np.ones(3)
     # First year: each opening 1,000 earns the return and then pays the 1% fee, e.g. 1,000 * 1.10 * .99 = 1,089. Only
     # then does the year-end surplus 10,000 pension - 2,200 expense - 1,100 Medicare = 6,700 reach taxable cash, so it
     # earns no return and pays no fee. The taxable interest of 100 is reported less its 11 fee and is

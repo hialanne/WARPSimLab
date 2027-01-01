@@ -86,14 +86,14 @@ def test_pipeline_temporary_options_restored_on_success_and_failure(monkeypatch,
 
 @pytest.mark.parametrize("inflation_mode", ["nominal", "real"])
 def test_property_that_cannot_be_spent_still_counts_in_total_assets(inflation_mode):
-    """Both homes start at 160,000 and grow by 4%. The final death snapshot, in year 8, adds no growth."""
+    """Both homes start at 160,000 and grow by 4%. The final death snapshot, in year 8, adds no growth or inflation."""
     case = make_execution_case(include_realestate=False, always_use_expense_mode=True, inflation_mode=inflation_mode)
     rows = mod.build_year_by_year_report_data_from_pipeline(**case).year_rows
     portfolio = run_pipeline(**case)["summary_results"]["total_assets"]
     for year, row in enumerate(rows):
         home = 160_000 * 1.04 ** min(year, 7)
         if inflation_mode == "real":
-            home /= 1.025 ** year
+            home /= 1.025 ** min(year, 7)
         assert row["Real Estate"] == pytest.approx(home, rel=1e-12), year
         assert row["Total Portfolio"] == pytest.approx(portfolio[year], rel=1e-12), year
         assert row["Total Assets"] == pytest.approx(portfolio[year] + home, rel=1e-12), year
