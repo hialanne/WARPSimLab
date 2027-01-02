@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+
 from src.warpsimlab.reports import spending_comparison_report as mod
 from src.warpsimlab.reports.report_common import COMPARISON_SAMPLE_NOTE
 
@@ -16,7 +18,7 @@ def make_case(
     lifetime_expenses=1000000.0,
     lifetime_taxes=100000.0,
     cash_flow_shortfall=200000.0,
-    uncovered_expense=0.0,
+    funding_gap=0.0,
 ):
     return {
         "spending_percentage": float(spending_percentage),
@@ -26,7 +28,7 @@ def make_case(
         "deterministic_lifetime_expenses": lifetime_expenses,
         "deterministic_lifetime_taxes": lifetime_taxes,
         "deterministic_lifetime_cash_flow_shortfall": cash_flow_shortfall,
-        "deterministic_lifetime_uncovered_expense": uncovered_expense,
+        "deterministic_lifetime_funding_gap": funding_gap,
         "depletion": {
             "depletion_percent": depletion_percent,
         },
@@ -46,6 +48,7 @@ def make_report_data(cases):
     return SimpleNamespace(
         baseline_percentage=100.0,
         comparison_cases=cases,
+        report_metadata={},
         warnings=[],
     )
 
@@ -56,13 +59,13 @@ def test_format_helpers():
     assert mod._fmt_currency(-1234.0) == "-$1,234"
 
     assert mod._fmt_percent(None) == "N/A"
-    assert mod._fmt_percent(12.34) == "12.3%"
+    assert mod._fmt_percent(12.34) == "12%"
 
     assert mod._fmt_spending_percent(80.0) == "80%"
     assert mod._fmt_spending_percent(87.5) == "87.5%"
 
 
-def test_find_spending_case_and_baseline():
+def test_find_baseline_case():
     report_data = make_report_data(
         [
             make_case(80.0),
@@ -72,8 +75,27 @@ def test_find_spending_case_and_baseline():
     )
 
     assert mod._find_baseline_case(report_data)["spending_percentage"] == 100.0
-    assert mod._find_spending_case(report_data, 80.0)["spending_percentage"] == 80.0
-    assert mod._find_spending_case(report_data, 999.0) is None
+    assert mod._find_baseline_case(make_report_data([make_case(80.0), make_case(120.0)])) is None
+
+
+@pytest.mark.parametrize("levels,shown", [
+    ((130, 70, 110, 90, 100), (90, 100, 110)),      # The nearest level on each side, in increasing order.
+    ((100, 110, 120, 130), (100, 110, 120)),        # Current spending is the lowest level.
+    ((70, 80, 90, 100), (80, 90, 100)),             # Current spending is the highest level.
+    ((100, 150), (100, 150)),                       # Only two levels.
+    ((80, 120), ()),                                # Nothing to compare with.
+])
+def test_render_highlights_selects_current_spending_and_its_nearest_levels(levels, shown):
+    cases = [make_case(level, current=level == 100) for level in levels]
+    html = "".join(mod._render_highlights(make_report_data(cases)).split())
+    labels = []
+    for level in shown:
+        label = f'<divclass="highlight-label">{level}%' + ("-CurrentSpending" if level == 100 else "") + "</div>"
+        assert html.count(label) == 1
+        labels.append(html.index(label))
+    assert labels == sorted(labels)
+    assert html.count("First-YearSpending") == len(shown)
+    assert html.count("spending-highlight-rowbaseline-row") == (1 if shown else 0)
 
 
 def test_render_highlights_marks_current_spending_and_zero_portfolio():
@@ -101,19 +123,21 @@ def test_render_highlights_marks_current_spending_and_zero_portfolio():
 def test_render_portfolio_durability_marks_baseline_row():
     report_data = make_report_data(
         [
-            make_case(80.0, depletion_percent=4.0),
-            make_case(100.0, current=True, depletion_percent=12.5),
-            make_case(120.0, depletion_percent=37.25),
+            make_case(80.0, depletion_percent=4.0, first_year_expenses=32000.0),
+            make_case(100.0, current=True, depletion_percent=12.6),
+            make_case(120.0, depletion_percent=37.25, first_year_expenses=48000.0),
         ]
     )
 
     html = mod._render_portfolio_durability(report_data)
 
     # Each row shows its Monte Carlo depletion percentage.
-    assert "4.0%" in html
-    assert "12.5%" in html
-    assert "37.2%" in html
+    for depletion in ("4%", "13%", "37%"):
+        assert f">{depletion}<" in "".join(html.split())
     assert "N/A" not in html
+    # The change column compares first-year spending with current spending.
+    for change in ("-$8,000", "$0", "+$8,000"):
+        assert f"<td>{change}</td>" in html
 
     assert "Spending and Portfolio Health" in html
     assert "Lower depletion percentages are better." in html
@@ -158,53 +182,61 @@ def test_render_portfolio_outcomes_marks_zero_values_red():
     assert html.count("ending-portfolio-zero") == 2
 
 
-def test_has_uncovered_expenses_detects_positive_value():
+def test_financial_effects_show_the_gap_column_for_every_case_when_any_case_has_a_gap():
     report_data = make_report_data(
         [
-            make_case(80.0, uncovered_expense=0.0),
-            make_case(100.0, uncovered_expense=1.0),
+            make_case(80.0, funding_gap=0.0),
+            make_case(100.0, funding_gap=1.0),
         ]
     )
 
-    assert mod._has_uncovered_expenses(report_data) is True
+    html = mod._render_financial_effects(report_data)
+
+    assert html.count("<th>Lifetime Funding Gap</th>") == 1
+    # Only the case with a gap is highlighted.
+    assert '<td class="">$0</td>' in html
+    assert '<td class="funding-gap">$1</td>' in html
 
 
-def test_has_uncovered_expenses_false_when_all_zero():
+def test_financial_effects_omit_the_gap_column_when_every_gap_is_zero():
     report_data = make_report_data(
         [
-            make_case(80.0, uncovered_expense=0.0),
-            make_case(100.0, uncovered_expense=0.0),
+            make_case(80.0, funding_gap=0.0),
+            make_case(100.0, funding_gap=0.0),
         ]
     )
 
-    assert mod._has_uncovered_expenses(report_data) is False
+    html = mod._render_financial_effects(report_data)
+
+    assert "<th>Lifetime Funding Gap</th>" not in html
+    assert "funding-gap" not in html
 
 
-def test_financial_effects_only_shows_uncovered_column_when_needed():
-    no_uncovered = make_report_data(
+def test_financial_effects_only_shows_funding_gap_column_when_needed():
+    no_gap = make_report_data(
         [
             make_case(100.0, current=True),
         ]
     )
 
-    html = mod._render_financial_effects(no_uncovered)
+    html = mod._render_financial_effects(no_gap)
 
     assert "<th>Lifetime Funding Gap</th>" not in html
 
-    with_uncovered = make_report_data(
+    with_gap = make_report_data(
         [
             make_case(
                 100.0,
                 current=True,
-                uncovered_expense=5000.0,
+                funding_gap=5000.0,
             ),
         ]
     )
 
-    html = mod._render_financial_effects(with_uncovered)
+    html = mod._render_financial_effects(with_gap)
 
     assert "<th>Lifetime Funding Gap</th>" in html
-    assert "uncovered-expense" in html
+    assert "funding-gap" in html
     assert "$5,000" in html
 
 
@@ -231,3 +263,11 @@ def test_method_note_describes_monte_carlo_comparison():
 def test_comparison_sample_note_states_monte_carlo_simulation_counts():
     assert "uses 250 Monte Carlo simulations" in COMPARISON_SAMPLE_NOTE
     assert "the first 100 simulated market paths" in COMPARISON_SAMPLE_NOTE
+
+
+def test_financial_effects_describe_a_selected_downturn():
+    report_data = make_report_data([make_case(100.0, current=True)])
+    report_data.report_metadata = {"Sequence Risk Note": "Sequence Risk: Late downturn."}
+    html = " ".join(mod._render_financial_effects(report_data).split())
+    assert "steady annual investment returns except during any selected market downturn" in html
+    assert "Sequence Risk: Late downturn." in html

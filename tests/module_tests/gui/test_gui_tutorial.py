@@ -36,70 +36,33 @@ def test_frame_builds_successfully(tk_root):
     assert len(frame.winfo_children()) > 0
 
 
-def test_buttons_created(tk_root):
-    """
-    The TutorialFrame nests buttons several levels deep. The prior test only
-    checked grandchildren, which misses the buttons.
-    """
+def _buttons(frame):
+    return [widget for widget in _iter_descendants(frame) if isinstance(widget, ttk.Button)]
+
+
+def test_each_tutorial_button_starts_its_own_tutorial(tk_root):
     from src.warpsimlab.gui import gui_tutorial as mod
 
-    frame = mod.TutorialFrame(tk_root)
-    frame.pack()
+    started = []
+    frame = mod.TutorialFrame(tk_root, start_basic_tutorial_callback=lambda: started.append("basic"),
+                              start_advanced_building_tutorial_callback=lambda: started.append("building"),
+                              start_advanced_analysis_tutorial_callback=lambda: started.append("analysis"))
+    # The three tutorials are the only buttons. The retired PDF guides have none.
+    buttons = {button.cget("text"): button for button in _buttons(frame)}
+    assert list(buttons) == ["Start Basic Tutorial", "Start Building Tutorial", "Start Analysis Tutorial"]
+    assert len(_buttons(frame)) == 3
+    sections = []
+    for button, tutorial in zip(buttons.values(), ("basic", "building", "analysis")):
+        sections.append(button.master.cget("text"))
+        started.clear()
+        button.invoke()
+        assert started == [tutorial]
+    assert sections == ["Basic Tutorial", "Advanced Tutorial 1: Build the Simulation", "Advanced Tutorial 2: Analyze Results"]
 
-    # Robust: search the full widget tree and look specifically for ttk.Button.
-    found_button = any(isinstance(w, ttk.Button) for w in _iter_descendants(frame))
-    assert found_button
 
-
-def test_open_pdf_windows(monkeypatch):
+def test_tutorial_without_a_callback_has_no_button(tk_root):
     from src.warpsimlab.gui import gui_tutorial as mod
 
-    called = {}
-
-    monkeypatch.setattr(mod.sys, "platform", "win32")
-
-    def fake_startfile(path):
-        called["path"] = path
-
-    monkeypatch.setattr(mod.os, "startfile", fake_startfile, raising=False)
-
-    frame = mod.TutorialFrame(None)
-    frame._open_pdf("test.pdf")
-
-    assert called["path"].endswith("docs\\test.pdf") or called["path"].endswith("docs/test.pdf")
-
-
-def test_open_pdf_mac(monkeypatch):
-    from src.warpsimlab.gui import gui_tutorial as mod
-
-    called = {}
-
-    monkeypatch.setattr(mod.sys, "platform", "darwin")
-
-    def fake_run(cmd, check=False):
-        called["cmd"] = cmd
-
-    monkeypatch.setattr(mod.subprocess, "run", fake_run)
-
-    frame = mod.TutorialFrame(None)
-    frame._open_pdf("file.pdf")
-
-    assert called["cmd"][0] == "open"
-
-
-def test_open_pdf_linux(monkeypatch):
-    from src.warpsimlab.gui import gui_tutorial as mod
-
-    called = {}
-
-    monkeypatch.setattr(mod.sys, "platform", "linux")
-
-    def fake_run(cmd, check=False):
-        called["cmd"] = cmd
-
-    monkeypatch.setattr(mod.subprocess, "run", fake_run)
-
-    frame = mod.TutorialFrame(None)
-    frame._open_pdf("file.pdf")
-
-    assert called["cmd"][0] == "xdg-open"
+    assert _buttons(mod.TutorialFrame(tk_root)) == []
+    frame = mod.TutorialFrame(tk_root, start_advanced_building_tutorial_callback=lambda: None)
+    assert [button.cget("text") for button in _buttons(frame)] == ["Start Building Tutorial"]

@@ -201,18 +201,22 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
             row += 1
             row = self._add_death_age_fields(row, editable=mode == LONGEVITY_CUSTOM)
 
+        explanation = (
+            "Age is measured at the start of the simulation.\n"
+            "RMD starting age (73 or 75) uses an estimated birth year and may\n"
+            "be incorrect near the 1959/1960 birth year boundary."
+        )
+
+        if self.simulation_controls["second_person_enabled"] and mode in MORTALITY_LONGEVITY_MODES:
+            explanation += (
+                "\nAfter a spouse dies, manually entered expenses are reduced to 75%.\n"
+                "Scheduled retirement withdrawals are unchanged."
+            )
+
         row += 1
-        ttk.Label(
-            self,
-            text=(
-                "Age represents the individual's age at the start of the simulation.\n\n"
-                "RMD starting age (73 or 75) is determined by estimating birth year\n"
-                "from age and simulation start year. This approximation may result\n"
-                "in an incorrect RMD starting age near the 1959/1960 birth year boundary."
-            ),
-            font=self._body_font,
-            justify="left"
-        ).grid(row=row, column=0, columnspan=3, sticky="w", pady=(12, 0))
+        ttk.Label(self, text=explanation, font=self._body_font, justify="left").grid(
+            row=row, column=0, columnspan=3, sticky="w", pady=(12, 0)
+        )
 
 
     def _add_person_headers(self, row):
@@ -274,6 +278,12 @@ class AgeLongevityEditFrame(ScalableFrameMixin, ttk.Frame):
                 )
                 tooltip_text = "Derived from SSA actuarial survival probabilities, age, and sex."
 
+            if self.simulation_controls["second_person_enabled"]:
+                tooltip_text += (
+                    "\n\nFollowing the death of either spouse, all manually entered household "
+                    "expenses, including medical expenses, are reduced to 75% of the amount "
+                    "otherwise calculated. Scheduled retirement withdrawals are unchanged."
+                )
             entry.grid(row=row, column=column, sticky="ew", padx=5)
             Tooltip(entry, tooltip_text, font=self._tooltip_font)
 

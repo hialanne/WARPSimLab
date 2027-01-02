@@ -31,7 +31,9 @@ def save_portfolio_projection_report_plot(
     x_max=None,
     y_min=None,
     y_max=None,
+    format_axes=None,
 ):
+
     """
     Save a portfolio projection plot for report use.
 
@@ -60,6 +62,9 @@ def save_portfolio_projection_report_plot(
 
         fig.subplots_adjust(left=0.12, right=0.98, bottom=0.09, top=0.94)
 
+        if format_axes is not None:
+            format_axes(ax)
+
         fig.savefig(image_path, dpi=200,
                     pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})
                     
@@ -83,7 +88,7 @@ def save_historical_window_highlight_report_plot(output_folder, filename, years_
         five weakest historical windows in red
 
     Labels:
-        retirement start year at the right edge of each highlighted line
+        historical window start year at the right edge of each highlighted line
     """
     _ensure_output_folder(output_folder)
     image_path = os.path.join(output_folder, filename)
@@ -110,6 +115,8 @@ def save_historical_window_highlight_report_plot(output_folder, filename, years_
             ax.plot(x, total_assets[index, :num_years], color="gray",
                     linewidth=0.9, alpha=0.45, zorder=1)
 
+        labels = {}
+
         def draw_highlight(indices, color, label):
             for position, index in enumerate(indices):
                 if index < 0 or index >= num_paths:
@@ -129,12 +136,7 @@ def save_historical_window_highlight_report_plot(output_folder, filename, years_
                 except (IndexError, TypeError, ValueError):
                     label_year = index
 
-                label_offset = (position - (len(indices) - 1) / 2.0) * 0.035
-                y_range = ax.get_ylim()[1] - ax.get_ylim()[0]
-                label_y = y[-1] + (label_offset * y_range)
-
-                ax.text(x[-1] + 0.35, label_y, str(label_year), color=color,
-                        fontsize=9, fontweight="bold", va="center", ha="left", zorder=4)
+                labels[index] = (float(y[-1]), label_year, color)
 
         draw_highlight(
             best_indices,
@@ -150,9 +152,9 @@ def save_historical_window_highlight_report_plot(output_folder, filename, years_
         value_type = "Real" if inflation_mode == "real" else "Nominal"
 
         ax.set_title(
-            f"Historical Window Outcomes: Strongest and Weakest Retirement Starts ({value_type} Dollars)"
+            f"Strongest and Weakest Historical Windows ({value_type} Dollars)"
         )
-        ax.set_xlabel("Years Into Retirement")
+        ax.set_xlabel("Years Into Simulation")
         ax.set_ylabel("Portfolio Value ($)")
         ax.grid(True, axis="y", linestyle="--", alpha=0.5)
         ax.set_ylim(bottom=0)
@@ -164,7 +166,28 @@ def save_historical_window_highlight_report_plot(output_folder, filename, years_
         ax.legend(loc="upper left")
 
         # Leave room for right-side start-year labels.
-        ax.set_xlim(x[0], x[-1] + 3)
+        span = float(x[-1] - x[0])
+        if span <= 0:
+            span = 1.0
+        ax.set_xlim(x[0], x[-1] + 0.12 * span)
+
+        # Separate labels even when several portfolios finish at zero.
+        upper = ax.get_ylim()[1]
+        gap = upper * 0.04
+        lower = gap / 2
+        remaining = len(labels)
+        for balance, year, color in sorted(labels.values()):
+            remaining -= 1
+            ceiling = upper - gap * (remaining + 0.5)
+            height = balance
+            if height < lower:
+                height = lower
+            if height > ceiling:
+                height = ceiling
+            lower = height + gap
+            ax.plot([x[-1], x[-1] + 0.045 * span], [balance, height], color=color, linewidth=0.7)
+            ax.text(x[-1] + 0.05 * span, height, str(year), color=color,
+                    fontsize=10, fontweight="bold", va="center", ha="left", zorder=4)
         fig.subplots_adjust(left=0.14, right=0.95, bottom=0.14, top=0.91)
 
         fig.savefig(image_path, dpi=200, 
@@ -214,9 +237,8 @@ def save_income_projection_report_plot(
 
 
 def save_cumulative_operating_balance_report_plot(output_folder, filename, years_to_simulate,
-                                                  net_profit, portfolio_plot_data, husband, wife,
+                                                  net_profit, funding_gap, husband, wife,
                                                   sim_config):
-
     """
     Save a cumulative operating balance plot for report use.
 
@@ -236,18 +258,13 @@ def save_cumulative_operating_balance_report_plot(output_folder, filename, years
     if len(net_profit) > 1:
         operating_balance[1:] = np.cumsum(net_profit[1:])
 
-    portfolio_value = np.array(
-        portfolio_plot_data.percentiles["median"],
-        dtype=float,
-    )
-
     fig = Figure(figsize=(16, 9))
     FigureCanvasAgg(fig)
     ax = fig.subplots()
 
     try:
         draw_operating_balance(ax, years_to_simulate, net_profit, operating_balance,
-                               portfolio_value, husband, wife, sim_config)
+                               funding_gap, husband, wife, sim_config)
 
         fig.savefig(image_path, dpi=200,
                     pil_kwargs={"compress_level": PNG_COMPRESSION_LEVEL})
@@ -381,21 +398,31 @@ def save_effective_tax_rate_report_plot(
     _ensure_output_folder(output_folder)
     image_path = os.path.join(output_folder, filename)
 
-    years = [row["Year"] for row in yearly_tax_rows]
-    effective_rates = [
-        row["Effective Tax Rate"] * 100.0
-        for row in yearly_tax_rows
-    ]
+    years = []
+    effective_rates = []
+    has_rate = False
+    for row in yearly_tax_rows:
+        years.append(row["Year"])
+        rate = row["Effective Federal Income Tax Rate"]
+        if rate is None:
+            effective_rates.append(float("nan"))
+        else:
+            effective_rates.append(rate * 100.0)
+            has_rate = True
 
     fig = Figure(figsize=(16, 9))
     FigureCanvasAgg(fig)
     ax = fig.subplots()
 
     try:
-        ax.plot(years, effective_rates, linewidth=2)
+        if has_rate:
+            ax.plot(years, effective_rates, linewidth=2, marker="o", markersize=3)
+        else:
+            ax.text(0.5, 0.5, "N/A - No years with positive federal AGI", ha="center", va="center")
+            ax.set_axis_off()
 
         ax.set_xlabel("Year")
-        ax.set_ylabel("Effective Tax Rate")
+        ax.set_ylabel("Effective Federal Income Tax Rate")
         ax.grid(True, axis="y", linestyle="--", alpha=0.5)
 
         ax.yaxis.set_major_formatter(

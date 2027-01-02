@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from tests.architectural_helpers import make_person, make_portfolio, make_simulation
+from tests.architectural_helpers import make_market_period_selection, make_person, make_portfolio, make_simulation
 
 from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.sim.engines import monteCarloEngine
@@ -11,9 +11,6 @@ STARTING_BALANCE = 100_000.0
 
 EQUITY_TOTAL_RETURN = 0.08
 EQUITY_DIVIDEND_YIELD = 0.02
-EQUITY_PRICE_RETURN = (
-    EQUITY_TOTAL_RETURN - EQUITY_DIVIDEND_YIELD
-)
 
 POSITIVE_BOND_RETURN = 0.08
 NEGATIVE_BOND_RETURN = -0.10
@@ -25,15 +22,18 @@ NEGATIVE_CASH_RETURN = -0.03
 def make_config(
     *,
     dividend_yield=0.0,
+    bond_return=0.0,
 ):
     """
     Create a one-year deterministic core configuration.
 
-    Unrelated behavior is disabled so each test isolates asset accounting.
+    Unrelated behavior is disabled so each test isolates asset accounting. Taxable bond interest comes from the configured
+    average bond return, so it must agree with the annual return each test installs.
     """
     return make_simulation(
         results_mode="baseline",
         post_tax_equity_dividend_yield=dividend_yield,
+        market_period_selection=make_market_period_selection(bonds=100.0 * bond_return),
         sim_initial_allocation_mode="dont-rebalance",
         retirement_withdraw_dollars=0.0,
     )
@@ -93,9 +93,7 @@ def run_one_year(
     wife_portfolio = make_portfolio()
     expenses = DynamicExpenses()
 
-    sim_config = make_config(
-        dividend_yield=dividend_yield,
-    )
+    sim_config = make_config(dividend_yield=dividend_yield, bond_return=bond_return)
 
     return simulate_yearly_portfolios(
         husband_portfolio,
@@ -256,88 +254,25 @@ def test_taxable_equity_reports_qualified_dividend_income(monkeypatch):
     assert results["cash_interest"][0, 1] == pytest.approx(0.0)
 
 
-def test_taxable_equity_uses_price_return_after_cash_deposit(
-    monkeypatch,
-):
-    husband_portfolio = make_portfolio(
-        equity_post=STARTING_BALANCE,
-    )
-
-    results = run_one_year(
-        monkeypatch,
-        husband_portfolio,
-        equity_return=EQUITY_TOTAL_RETURN,
-        dividend_yield=EQUITY_DIVIDEND_YIELD,
-    )
-
-    expected_dividends = (
-        STARTING_BALANCE * EQUITY_DIVIDEND_YIELD
-    )
-
-    expected_balance_before_return = (
-        STARTING_BALANCE + expected_dividends
-    )
-
-    expected_ending_balance = (
-        expected_balance_before_return
-        * (1.0 + EQUITY_PRICE_RETURN)
-    )
-
-    assert results["post_tax_assets"][0, 0] == pytest.approx(
-        STARTING_BALANCE
-    )
-    assert results["post_tax_assets"][0, 1] == pytest.approx(
-        expected_ending_balance
-    )
-
-    assert expected_ending_balance == pytest.approx(108_120.0)
+def test_taxable_equity_receives_total_return_with_dividends_reinvested(monkeypatch):
+    # The 8% total return already contains the 2% dividend: 100,000 * 1.08 = 108,000. Before the expense-mode timing
+    # correction the 2,000 was deposited as cash and earned the 6% price return again, giving 108,120.
+    results = run_one_year(monkeypatch, make_portfolio(equity_post=STARTING_BALANCE), equity_return=EQUITY_TOTAL_RETURN,
+                           dividend_yield=EQUITY_DIVIDEND_YIELD)
+    assert results["post_tax_assets"][0] == pytest.approx([100_000.0, 108_000.0], rel=0, abs=1e-7)
+    assert results["post_tax_equity"][0] == pytest.approx([100_000.0, 108_000.0], rel=0, abs=1e-7)
+    assert results["total_assets"][0, 1] == pytest.approx(108_000.0, rel=0, abs=1e-7)
 
 
-def test_taxable_equity_current_order_adds_120_of_same_year_growth(
-    monkeypatch,
-):
-    """
-    Document the current ordering effect.
-
-    The $2,000 dividend is deposited into taxable equity before the 6%
-    equity price return is applied. That deposit therefore earns $120
-    during the same simulated year.
-    """
-    husband_portfolio = make_portfolio(
-        equity_post=STARTING_BALANCE,
-    )
-
-    results = run_one_year(
-        monkeypatch,
-        husband_portfolio,
-        equity_return=EQUITY_TOTAL_RETURN,
-        dividend_yield=EQUITY_DIVIDEND_YIELD,
-    )
-
-    ending_balance = results["post_tax_assets"][0, 1]
-    reported_dividends = results["qualified_equity_distributions"][0, 1]
-
-    original_equity_price_gain = (
-        STARTING_BALANCE * EQUITY_PRICE_RETURN
-    )
-    same_year_growth_on_dividend = (
-        reported_dividends * EQUITY_PRICE_RETURN
-    )
-
-    expected_total_gain = (
-        reported_dividends
-        + original_equity_price_gain
-        + same_year_growth_on_dividend
-    )
-
-    assert ending_balance - STARTING_BALANCE == pytest.approx(
-        expected_total_gain
-    )
-
-    assert original_equity_price_gain == pytest.approx(6_000.0)
-    assert reported_dividends == pytest.approx(2_000.0)
-    assert same_year_growth_on_dividend == pytest.approx(120.0)
-    assert expected_total_gain == pytest.approx(8_120.0)
+def test_reinvested_dividend_is_reported_once_and_supplies_no_operating_cash(monkeypatch):
+    # The 2,000 dividend is reportable income, but it stays invested: the whole gain is 8,000, not 8,000 plus a second
+    # deposit or same-year growth on the dividend, and the household has no cash surplus.
+    results = run_one_year(monkeypatch, make_portfolio(equity_post=STARTING_BALANCE), equity_return=EQUITY_TOTAL_RETURN,
+                           dividend_yield=EQUITY_DIVIDEND_YIELD)
+    assert results["qualified_equity_distributions"][0, 1] == pytest.approx(2_000.0, rel=0, abs=1e-7)
+    assert results["post_tax_assets"][0, 1] - results["post_tax_assets"][0, 0] == pytest.approx(8_000.0, rel=0, abs=1e-7)
+    assert results["net_profit"][0, 1] == pytest.approx(0.0, rel=0, abs=1e-7)
+    assert results["cash_flow_shortfall"][0, 1] == 0.0
 
 
 def test_pre_tax_bond_receives_positive_total_return(monkeypatch):

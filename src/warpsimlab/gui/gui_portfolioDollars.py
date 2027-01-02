@@ -172,12 +172,6 @@ class PortfolioDollarsEditFrame(ScalableFrameMixin, ttk.Frame):
         }
 
 
-    def _set_hsa_as_cash_only(self, portfolio, value):
-        portfolio.hsa_cash = value
-        portfolio.hsa_equity = 0.0
-        portfolio.hsa_bond = 0.0
-
-
     def _build_fields(self):
         row = 1
 

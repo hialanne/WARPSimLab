@@ -149,6 +149,38 @@ def test_real_dollar_basis_deflates_the_estate_below_nominal_values():
         assert real["estate_summary"][label] < nominal["estate_summary"][label], label
 
 
+@pytest.mark.parametrize("years,factor", [(8, 1.025 ** 7), (4, 1.025 ** 4)], ids=["final_death", "still_alive"])
+@pytest.mark.parametrize("mode", ["nominal", "real"])
+def test_composition_converts_both_dollar_bases_without_inflating_the_death_snapshot(mode, years, factor):
+    """The last death is in year 8, so that snapshot has seven years of 2.5% inflation."""
+    reference = _reference_results(_estate_case(years_to_simulate=years))
+    composition = mod.build_estate_report_data_from_pipeline(**_estate_case(years_to_simulate=years, inflation_mode=mode))["estate_composition"]
+    keys = ("pre_tax_assets", "post_tax_assets", "roth_assets", "hsa_assets", "real_estate", "total_assets")
+    for label, key in zip((*ACCOUNTS, "Real Estate", "Total Assets"), keys):
+        nominal = reference[key][years]
+        assert nominal > 0.0, label
+        assert composition["nominal"][label] == pytest.approx(nominal, rel=1e-12), label
+        assert composition["real"][label] == pytest.approx(nominal / factor, rel=1e-12), label
+
+
+def test_longevity_scenarios_convert_the_death_snapshot_to_nominal_dollars():
+    case = _estate_case()
+    case["sim_config"].report_options["analysis"] = {"include_longevity_analysis": True}
+    scenarios = mod.build_estate_report_data_from_pipeline(**case)["longevity_estate_analysis"]["scenarios"]
+    assert scenarios
+    for scenario in scenarios:
+        years = scenario["end_year"] - 2026
+        plan = _estate_case(years_to_simulate=years)
+        plan["husband"].modeled_death_age = scenario["you_death_age"]
+        plan["wife"].modeled_death_age = scenario["spouse_death_age"]
+        reference = _reference_results(plan)
+        assert reference["terminal_year"] == scenario["end_year"]
+        nominal = reference["total_assets"][years]
+        assert nominal > 0.0
+        assert scenario["total_nominal"] == pytest.approx(nominal, rel=1e-12)
+        assert scenario["total_real"] == pytest.approx(nominal / 1.025 ** (years - 1), rel=1e-12)
+
+
 def test_estate_report_forces_one_fill_path_without_changing_the_input_config():
     case = _estate_case(results_mode="risk_analysis", risk_analysis_mode="monte_carlo", num_sims=3,
                         overlay_tax_impacts=True, overlay_fund_expense_impacts=True)

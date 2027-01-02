@@ -1,4 +1,5 @@
 from pathlib import Path
+from tkinter import ttk
 from unittest.mock import Mock
 
 import pytest
@@ -35,3 +36,18 @@ def test_pdf_path_and_platform_launcher(monkeypatch, tmp_path, platform, launche
         assert len(actual_command) == 2
         assert os.path.normcase(actual_command[1]) == expected
         assert run.call_args.kwargs == {"check": False}
+
+
+def test_faq_button_opens_the_supplied_faq(tk_root, monkeypatch):
+    opened = []
+    monkeypatch.setattr(mod.NotesFrame, "_open_pdf", lambda self, filename: opened.append(filename))
+    widgets = [mod.NotesFrame(tk_root)]
+    buttons = []
+    for widget in widgets:
+        widgets.extend(widget.winfo_children())
+        if isinstance(widget, ttk.Button):
+            buttons.append(widget)
+    assert [button.cget("text") for button in buttons] == ["FAQ"]
+    buttons[0].invoke()
+    assert opened == ["faq.pdf"]
+    assert (Path(mod.__file__).resolve().parent.parent / "docs" / "faq.pdf").is_file()

@@ -28,6 +28,14 @@ MONEY_FIELDS = (
 )
 
 
+def hold_factor_at_death(factors, core, config):
+    """The final death snapshot has no additional year of inflation, so it keeps the preceding year's factor."""
+    for path, terminal_year in enumerate(core["terminal_year"]):
+        assert terminal_year == config.start_year + factors.shape[1] - 1
+        factors[path, -1] = factors[path, -2]
+    return factors
+
+
 def discount_factors(case, core, market):
     """Derive currency factors from public inputs and raw JSON data, not engines."""
     config = case["sim_config"]
@@ -35,7 +43,7 @@ def discount_factors(case, core, market):
     if market != "historical":
         inflation = config.market_period_selection["statistics"]["inflation"]["geometric_mean"] / 100
         row = (1 + inflation + config.inflation_delta) ** np.arange(years)
-        return np.broadcast_to(row, core["total_assets"].shape)
+        return hold_factor_at_death(np.tile(row, (len(core["total_assets"]), 1)), core, config)
     filename = Path(__file__).resolve().parents[2] / "src/warpsimlab/dataFiles" / config.historical_inflation_file
     with filename.open(encoding="utf-8") as source:
         rates = {}
@@ -45,7 +53,7 @@ def discount_factors(case, core, market):
     for start in core["historical_window_start_year"]:
         steps = [1 + rates[int(start) + offset] + config.inflation_delta for offset in range(years - 1)]
         factors.append(np.r_[1.0, np.cumprod(steps)])
-    return np.array(factors)
+    return hold_factor_at_death(np.array(factors), core, config)
 
 
 @pytest.mark.parametrize("market,inflation", [

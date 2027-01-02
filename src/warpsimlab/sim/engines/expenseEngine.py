@@ -66,6 +66,3 @@ def calculate_expense_breakdown(expenses, year, sim_config, run_context=None, pa
         "non_hsa": base["non_hsa"] * factor,
     }
 
-
-def calculate_expenses(expenses, year, sim_config, run_context=None, path_context=None):
-    return calculate_expense_breakdown(expenses, year, sim_config, run_context=run_context, path_context=path_context)["total"]

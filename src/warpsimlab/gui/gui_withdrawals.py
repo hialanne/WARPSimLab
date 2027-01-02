@@ -7,7 +7,7 @@ from tkinter import ttk, messagebox
 
 from src.warpsimlab.gui.gui_validation import mark_validation_failed, parse_finite_float
 from src.warpsimlab.utils.tooltip import Tooltip
-from src.warpsimlab.gui.gui_utils import bind_entry_commit_on_return
+from src.warpsimlab.gui.gui_utils import WITHDRAWAL_MODE_LABELS, bind_entry_commit_on_return
 from src.warpsimlab.gui.gui_scaling import ScalableFrameMixin
 
 
@@ -101,8 +101,9 @@ class WithdrawalsEditFrame(ScalableFrameMixin, ttk.Frame):
 
         Tooltip(
             self.use_expenses_cb,
-            "If selected, withdrawals are taken from the amounts you manually entered in the Expenses tab.\n"
-            "This mode uses income and expenses for the simulation.",
+            "Household income and manually entered expenses determine how much money is withdrawn "
+            "from your portfolio throughout the simulation.\n\n"
+            "Surplus household income is returned to savings.",
             font=self._tooltip_font
         )
 
@@ -114,24 +115,27 @@ class WithdrawalsEditFrame(ScalableFrameMixin, ttk.Frame):
 
         Tooltip(
             self.use_retirement_cb,
-            "If selected, this mode withdraws money from your portfolio at a specified rate. "
-            "This money is then spent.\n"
-            "This simulates different withdrawal rates from a portfolio.",
+            "Before retirement, manually entered expenses determine withdrawals.\n\n"
+            "During retirement, the selected withdrawal strategy replaces manually entered expenses. "
+            "Available household income and withdrawals are assumed spent. Excess RMD cash is returned "
+            "to savings.\n\n"
+            "Retirement HSA withdrawals are treated as taxable because individual medical expenses "
+            "are no longer used.",
             font=self._tooltip_font
         )
+
 
     def _add_withdrawal_controls(self, parent):
         if "retirement_withdraw_mode" not in self.controls:
             self.controls["retirement_withdraw_mode"] = "Percentage + Inflation"
 
-        self.ret_mode_var = tk.StringVar(value=self.controls["retirement_withdraw_mode"])
-        mode_options = [
-            "Off",
-            "Percentage",
-            "Percentage + Inflation",
-            "Fixed Dollar Amount",
-            "Fixed Dollar Amount + Inflation"
-        ]
+        mode = self.controls["retirement_withdraw_mode"]
+        self.ret_mode_var = tk.StringVar(value=WITHDRAWAL_MODE_LABELS[mode])
+        mode_options = list(WITHDRAWAL_MODE_LABELS.values())
+
+        mode_by_label = {}
+        for name, label in WITHDRAWAL_MODE_LABELS.items():
+            mode_by_label[label] = name
 
         self.ret_mode_frame = ttk.Frame(parent)
         self.ret_mode_frame.grid(row=self._next_row("left"), column=0, columnspan=2, sticky="w", pady=5)
@@ -149,23 +153,18 @@ class WithdrawalsEditFrame(ScalableFrameMixin, ttk.Frame):
 
         Tooltip(
             self.ret_mode_menu,
-            "Percentage: withdraw a fixed % of portfolio per year\n"
-            "Fixed Amount: withdraw a fixed dollar amount per year\n"
-            "+ Inflation: adjusts the withdrawal for inflation\n"
-            "Includes RMDs if enabled; uses after-tax funds if possible.",
+            "Initial Percentage calculates the annual withdrawal from the portfolio value at the "
+            "beginning of retirement. The percentage is applied only once.\n\n"
+            "Fixed Dollar Amount uses the annual dollar amount you enter.\n\n"
+            "The + Inflation options adjust the withdrawal amount annually for inflation.\n\n"
+            "RMDs and QCDs count toward the scheduled withdrawal. Mandatory obligations may "
+            "require additional withdrawals.",
             font=self._tooltip_font
         )
 
         def on_mode_change(*args):
-            self.controls["retirement_withdraw_mode"] = self.ret_mode_var.get()
-
-            if self.ret_mode_var.get() != "Off":
-                state = "normal"
-            else:
-                state = "disabled"
-
-            self.pct_entry.config(state=state)
-            self.dollars_entry.config(state=state)
+            self.controls["retirement_withdraw_mode"] = mode_by_label[self.ret_mode_var.get()]
+            self._update_withdrawal_visibility()
 
         self.ret_mode_var.trace_add("write", on_mode_change)
 
@@ -180,7 +179,7 @@ class WithdrawalsEditFrame(ScalableFrameMixin, ttk.Frame):
         self.pct_frame.grid(row=self._next_row("left"), column=0, columnspan=2, sticky="w", pady=2)
 
         ttk.Label(
-            self.pct_frame, text="Total Annual Withdrawal %:", font=self._body_font
+            self.pct_frame, text="Initial Withdrawal Rate (%):", font=self._body_font
         ).pack(side="left")
 
         vcmd = self.register(self._validate_retirement_field), "%P", "retirement_withdraw_pct"
@@ -194,8 +193,9 @@ class WithdrawalsEditFrame(ScalableFrameMixin, ttk.Frame):
 
         Tooltip(
             self.pct_entry,
-            "Enter the total annual withdrawal as a percentage of your portfolio.\n"
-            "Used only if 'Use Manually Entered Expenses' is selected.",
+            "Used with automatic withdrawals and either Initial Percentage option.\n\n"
+            "For example, 4% of a $1,000,000 portfolio establishes a $40,000 annual withdrawal "
+            "before applicable inflation adjustments and taxes.",
             font=self._tooltip_font
         )
 
@@ -224,8 +224,8 @@ class WithdrawalsEditFrame(ScalableFrameMixin, ttk.Frame):
 
         Tooltip(
             self.dollars_entry,
-            "Enter the total annual withdrawal as a fixed dollar amount.\n"
-            "Used only if 'Use Manually Entered Expenses' is selected.",
+            "Used with automatic withdrawals and either Fixed Dollar Amount option.\n\n"
+            "Enter the annual withdrawal amount before applicable inflation adjustments and taxes.",
             font=self._tooltip_font
         )
 
@@ -241,6 +241,9 @@ class WithdrawalsEditFrame(ScalableFrameMixin, ttk.Frame):
 
         for widget in self.ret_mode_frame.winfo_children():
             widget.configure(state=state)
+
+        if self.controls["retirement_withdraw_mode"] == "Off":
+            state = "disabled"
 
         for widget in self.pct_frame.winfo_children():
             widget.configure(state=state)
@@ -259,7 +262,7 @@ class WithdrawalsEditFrame(ScalableFrameMixin, ttk.Frame):
 
     def _retirement_field_label(self, field):
         labels = {
-            "retirement_withdraw_pct": "Total Annual Withdrawal %",
+            "retirement_withdraw_pct": "Initial Withdrawal Rate (%)",
             "retirement_withdraw_dollars": "Total Annual Withdrawal $",
         }
         return labels.get(field, field)

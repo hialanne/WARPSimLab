@@ -41,8 +41,8 @@ def make_report_data(**overrides):
             "Lifetime Federal Income Tax": 7000.0,
             "Lifetime State Income Tax": 1000.0,
             "Lifetime Payroll Tax": 2000.0,
-            "Average Effective Tax Rate": 0.125,
-            "Highest Marginal Tax Bracket": 0.24,
+            "Lifetime Effective Federal Income Tax Rate": 0.125,
+            "Highest Federal Marginal Tax Rate": 0.24,
         },
         medicare_summary={
             "Lifetime Medicare Cost": 12000.0,
@@ -76,13 +76,13 @@ def make_report_data(**overrides):
             {
                 "Year": 2026,
                 "Age": 60,
-                "Gross Income": 1000.0,
+                "Gross Household Income": 1000.0,
                 "Federal Income Tax": 70.0,
                 "State Income Tax": 10.0,
                 "Payroll Tax": 20.0,
                 "Total Taxes": 100.0,
-                "Effective Tax Rate": 0.10,
-                "Marginal Tax Bracket": 0.12,
+                "Effective Federal Income Tax Rate": 0.10,
+                "Federal Marginal Tax Rate": 0.12,
                 "RMD": 0.0,
                 "Roth Withdrawals": 0.0,
                 "HSA Withdrawals": 0.0,
@@ -90,13 +90,13 @@ def make_report_data(**overrides):
             {
                 "Year": 2027,
                 "Age": 61,
-                "Gross Income": 2000.0,
+                "Gross Household Income": 2000.0,
                 "Federal Income Tax": 140.0,
                 "State Income Tax": 20.0,
                 "Payroll Tax": 40.0,
                 "Total Taxes": 200.0,
-                "Effective Tax Rate": 0.10,
-                "Marginal Tax Bracket": 0.12,
+                "Effective Federal Income Tax Rate": 0.10,
+                "Federal Marginal Tax Rate": 0.12,
                 "RMD": 100.0,
                 "Roth Withdrawals": 1000.0,
                 "HSA Withdrawals": 500.0,
@@ -107,32 +107,6 @@ def make_report_data(**overrides):
 
     base.update(overrides)
     return TaxReportData(**base)
-
-
-def test_get_report_option_reads_nested_value_and_default():
-    options = {
-        "sections": {
-            "include_roth_analysis": True,
-        }
-    }
-
-    assert (
-        mod._get_report_option(
-            options,
-            ["sections", "include_roth_analysis"],
-            default=False,
-        )
-        is True
-    )
-
-    assert (
-        mod._get_report_option(
-            options,
-            ["sections", "include_hsa_analysis"],
-            default="missing",
-        )
-        == "missing"
-    )
 
 
 def test_is_percent_key_detects_rate_percent_and_bracket():
@@ -181,9 +155,9 @@ def test_render_highlights_contains_core_tax_cards():
     assert "Tax Highlights" in html
     assert "Lifetime Total Tax" in html
     assert "$10,000" in html
-    assert "Average Effective Tax Rate" in html
+    assert "Lifetime Effective Federal Income Tax Rate" in html
     assert "12.50%" in html
-    assert "Highest Marginal Tax Bracket" in html
+    assert "Highest Federal Marginal Tax Rate" in html
     assert "24.00%" in html
 
 
@@ -254,10 +228,13 @@ def test_render_lifetime_tax_summary_emphasizes_key_rows():
     html = mod._render_lifetime_tax_summary(report_data)
 
     assert "Lifetime Tax Summary" in html
-    assert "Lifetime Total Tax" in html
-    assert "Average Effective Tax Rate" in html
-    assert "Highest Marginal Tax Bracket" in html
-    assert "class='emphasis-row'" in html
+    # The section heading says lifetime, so the row labels do not repeat it.
+    assert "<tr class='emphasis-row'><th>Total Tax</th><td>$10,000</td></tr>" in html
+    assert "<tr class='emphasis-row'><th>Effective Federal Income Tax Rate</th><td>12.50%</td></tr>" in html
+    assert "<tr class='emphasis-row'><th>Highest Federal Marginal Tax Rate</th><td>24.00%</td></tr>" in html
+    assert "<tr class='tax-subtotal'><th>Federal Income Tax</th><td>$7,000</td></tr>" in html
+    assert "<tr class='tax-subtotal'><th>State Income Tax</th><td>$1,000</td></tr>" in html
+    assert "<tr class='tax-subtotal'><th>Payroll Tax</th><td>$2,000</td></tr>" in html
 
 
 def test_render_tax_source_summary_contains_sources():
@@ -303,8 +280,9 @@ def test_render_yearly_tax_table_contains_columns_and_formats_percentages():
     assert "Federal Income Tax" in html
     assert "State Income Tax" in html
     assert "Payroll Tax" in html
-    assert "Effective Tax Rate" in html
-    assert "Marginal Tax Bracket" in html
+    assert "<th>Gross Household Income</th>" in html
+    assert "<th>Effective Federal Income Tax Rate</th>" in html
+    assert "<th>Federal Marginal Tax Rate</th>" in html
     assert "Roth Withdrawals" in html
     assert "HSA Withdrawals" in html
     assert "10.00%" in html
@@ -317,13 +295,13 @@ def test_render_yearly_tax_table_escapes_text_and_marks_negative_values():
             {
                 "Year": 2026,
                 "Age": 60,
-                "Gross Income": "<bad>",
+                "Gross Household Income": "<bad>",
                 "Federal Income Tax": -70.0,
                 "State Income Tax": 0.0,
                 "Payroll Tax": 0.0,
                 "Total Taxes": -70.0,
-                "Effective Tax Rate": 0.0,
-                "Marginal Tax Bracket": 0.0,
+                "Effective Federal Income Tax Rate": 0.0,
+                "Federal Marginal Tax Rate": 0.0,
                 "RMD": 0.0,
                 "Roth Withdrawals": 0.0,
                 "HSA Withdrawals": 0.0,
@@ -347,7 +325,7 @@ def test_render_tax_insights_generates_expected_observations():
     assert "Federal income taxes account for 70.0% of lifetime taxes." in html
     assert "State income taxes account for 10.0% of lifetime taxes." in html
     assert "Payroll taxes account for 20.0% of lifetime taxes." in html
-    assert "Average effective tax rate over the simulation is 12.50%." in html
+    assert "The lifetime effective federal income tax rate is 12.50%." in html
     assert "Required Minimum Distributions begin in 2035." in html
     assert "The largest annual tax bill occurs in 2027" in html
     assert "Roth withdrawals provide tax-free retirement income" in html
@@ -361,8 +339,8 @@ def test_render_tax_insights_handles_zero_tax_and_empty_rows():
             "Lifetime Federal Income Tax": 0.0,
             "Lifetime State Income Tax": 0.0,
             "Lifetime Payroll Tax": 0.0,
-            "Average Effective Tax Rate": None,
-            "Highest Marginal Tax Bracket": None,
+            "Lifetime Effective Federal Income Tax Rate": None,
+            "Highest Federal Marginal Tax Rate": None,
         },
         rmd_summary={},
         roth_summary={"Total Roth Withdrawals": 0.0},
@@ -374,6 +352,7 @@ def test_render_tax_insights_handles_zero_tax_and_empty_rows():
 
     assert "Tax Insights" in html
     assert "Federal income taxes account" not in html
+    assert "effective federal income tax rate" not in html
     assert "The largest annual tax bill" not in html
 
 
@@ -663,9 +642,9 @@ def _couple_tax_rows():
             (2031, 72, 68, 11000.0, 0.0, 2000.0, 500.0), (2032, 73, 69, 11500.0, 250.0, 2100.0, 600.0)):
         rows.append({
             "Year": year, "Husband Age": husband_age, "Wife Age": wife_age, "Filing Status": "Married Filing Jointly",
-            "Gross Income": 90000.0 + year, "MAGI": 80000.0, "IRMAA Lookback MAGI": 75000.0,
+            "Gross Household Income": 90000.0 + year, "MAGI": 80000.0, "IRMAA Lookback MAGI": 75000.0,
             "Federal Income Tax": 7000.0, "State Income Tax": 1000.0, "Payroll Tax": 0.0, "Total Taxes": 8000.0,
-            "Effective Tax Rate": 0.08, "Marginal Tax Bracket": 0.12, "Medicare Cost": 5000.0, "IRMAA": 0.0,
+            "Effective Federal Income Tax Rate": 0.08, "Federal Marginal Tax Rate": 0.12, "Medicare Cost": 5000.0, "IRMAA": 0.0,
             "Qualified Equity Distributions": 300.0, "Husband Required RMD": husband_rmd, "Wife Required RMD": wife_rmd,
             "Husband QCD": husband_qcd, "Wife QCD": wife_qcd, "Required RMD": husband_rmd + wife_rmd,
             "QCD": husband_qcd + wife_qcd, "Taxable RMD": husband_rmd + wife_rmd - husband_qcd - wife_qcd,

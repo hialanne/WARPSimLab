@@ -35,7 +35,7 @@ def _fmt_percent(value):
     if value is None:
         return "N/A"
 
-    return f"{float(value):.1f}%"
+    return f"{float(value):.0f}%"
 
 
 def _fmt_age(value):
@@ -112,300 +112,190 @@ def _render_current_timing(report_data):
 
     return f"""
 <section>
-    <h2>Retirement and Social Security Timing</h2>
-
-    <div class="current-timing-summary">
-        <div>
-            <strong>Household Retirement Age</strong>
-            <span>{_safe(_fmt_age(baseline["household_retirement_age"]))}</span>
-        </div>
-        <div>
-            <strong>Household Social Security Age</strong>
-            <span>{_safe(_fmt_age(baseline["household_social_security_age"]))}</span>
-        </div>
-    </div>
-
-    <table class="wide-table timing-table compact-timing-table">
+    <h2>Current Household and Comparison Method</h2>
+    <table class="wide-table compact-timing-table">
         <thead>
             <tr>
                 <th>Person</th>
                 <th>Age at Start</th>
                 <th>Retirement Age</th>
                 <th>Social Security Age</th>
-                <th>Annual Social Security</th>
+                <th>Annual Social Security<br>(Starting-Year Dollars)</th>
             </tr>
         </thead>
         <tbody>
             {''.join(person_rows)}
         </tbody>
     </table>
-    <p class="section-intro timing-definition">
-        Household Retirement Age is the age when the household has no
-        remaining wage earners. Household Social Security Age is the age
-        when the last household member begins receiving Social Security.
-    </p>
 </section>
 """
+
+
+def _highlight_ages(ages, current):
+    # Keep one alternative on each side where possible.
+    index = ages.index(current)
+    start = max(0, min(index - 1, len(ages) - 3))
+    return ages[start:start + 3]
+
+
+def _portfolio_cell(value):
+    if value is not None and value <= 0.0:
+        return f'<td class="ending-portfolio-zero">{_fmt_currency(value)}</td>'
+    return f"<td>{_fmt_currency(value)}</td>"
+
+
+def _gap_cell(value):
+    if value is not None and value > 0.0:
+        return f'<td class="funding-gap">{_fmt_currency(value)}</td>'
+    return f"<td>{_fmt_currency(value)}</td>"
+
+
+def _render_retirement_comparison(report_data, highlights=False):
+    ss_age = report_data.baseline["household_social_security_age"]
+    ages = report_data.retirement_ages
+    title = "Retirement Timing Comparison"
+    if highlights:
+        title = "What if I retire earlier or later?"
+        ages = _highlight_ages(ages, report_data.baseline["household_retirement_age"])
+
+    rows = []
+    for age in ages:
+        case = _find_case(report_data, age, ss_age)
+        if case is None:
+            continue
+        label = _timing_label(age, case["is_current_timing"])
+        rows.append(f"""
+        <tr{_current_row_class(case)}>
+            <td>{label}</td>
+            {_portfolio_cell(case["deterministic_portfolio_at_retirement"])}
+            {_portfolio_cell(case["deterministic_ending_portfolio"])}
+            <td>{_fmt_percent(case["depletion"]["depletion_percent"])}</td>
+        </tr>
+        """)
+
+    return f"""
+    <section>
+        <h2>{title}</h2>
+        <p>Household Social Security claiming age stays at {int(ss_age)}.</p>
+        <table class="wide-table timing-table">
+            <thead><tr>
+                <th>Retirement Age</th><th>Portfolio in Retirement Year</th><th>Ending Portfolio</th>
+                <th>Scenarios That Depleted Portfolio</th>
+            </tr></thead>
+            <tbody>{''.join(rows)}</tbody>
+        </table>
+    </section>
+    """
+
+
+def _render_social_security_comparison(report_data, highlights=False):
+    retirement_age = report_data.baseline["household_retirement_age"]
+    ages = report_data.social_security_ages
+    couple = report_data.baseline["wife"] is not None
+    spouse_header = ""
+    if couple:
+        spouse_header = "<th>Spouse's Monthly SS</th>"
+
+    title = "Social Security Timing Comparison"
+    table_class = "benefits-table"
+    headings = f"""
+        <th>Claiming Age</th><th>Your Monthly SS</th>{spouse_header}<th>Total SS Received</th>
+        <th>Monthly Income at Age 70</th><th>Monthly Income in Final Year</th>
+        <th>Lifetime Taxes</th><th>Lifetime Funding Gap</th>
+    """
+    if highlights:
+        title = "What if I claim Social Security earlier or later?"
+        ages = _highlight_ages(ages, report_data.baseline["household_social_security_age"])
+        table_class = "timing-table"
+        headings = """
+            <th>Claiming Age</th><th>Monthly Retirement Income at Age 70</th>
+            <th>Lifetime Funding Gap</th><th>Scenarios That Depleted Portfolio</th>
+        """
+
+    rows = []
+    for age in ages:
+        case = _find_case(report_data, retirement_age, age)
+        if case is None:
+            continue
+        label = _timing_label(age, case["is_current_timing"])
+        income = _fmt_currency(case["deterministic_monthly_retirement_income"])
+        gap = _gap_cell(case["deterministic_lifetime_funding_gap"])
+        if highlights:
+            rate = _fmt_percent(case["depletion"]["depletion_percent"])
+            cells = f"<td>{income}</td>{gap}<td>{rate}</td>"
+        else:
+            spouse_cell = ""
+            if couple:
+                spouse_cell = f'<td>{_fmt_currency(case["wife"]["social_security_amount"] / 12.0)}</td>'
+            cells = f"""
+                <td>{_fmt_currency(case["husband"]["social_security_amount"] / 12.0)}</td>
+                {spouse_cell}
+                <td>{_fmt_currency(case["deterministic_total_social_security"])}</td>
+                <td>{income}</td>
+                <td>{_fmt_currency(case["deterministic_final_monthly_retirement_income"])}</td>
+                <td>{_fmt_currency(case["deterministic_lifetime_taxes"])}</td>
+                {gap}
+            """
+        rows.append(f"<tr{_current_row_class(case)}><td>{label}</td>{cells}</tr>")
+
+    return f"""
+    <section>
+        <h2>{title}</h2>
+        <p>Household retirement age stays at {int(retirement_age)}.</p>
+        <table class="wide-table {table_class}">
+            <thead><tr>{headings}</tr></thead>
+            <tbody>{''.join(rows)}</tbody>
+        </table>
+    </section>
+    """
 
 
 def _render_methodology(report_data):
-    has_wife = (
-        report_data.baseline.get("wife")
-        is not None
-    )
-
     couple_text = ""
-
-    if has_wife:
+    if report_data.baseline["wife"] is not None:
         couple_text = """
-        <p>
-            For couples, retirement ages are shifted together by the same
-            number of years. Household Retirement Age is defined as the age
-            of the person whose retirement causes the household to have no
-            remaining wage earners.
-        </p>
+        <p>Each change shifts both spouses' ages together for that decision. Household ages refer to the last
+        person to retire or claim, respectively. If both retire in the same year, the older person's age
+        defines household retirement.</p>
 
-        <p>
-            Social Security claiming ages are also shifted by the same
-            number of years for both spouses, preserving the household's
-            existing timing relationship as closely as possible.
-        </p>
+        <p>Monthly Retirement Income at Age 70 is the household retirement income in the year the last
+        person scheduled to retire turns 70, or would have turned 70. If both are scheduled to retire
+        in the same year, the older person's age is used.</p>
         """
 
-    return f"""
-<section>
-    <h2>Comparison Method</h2>
+    past_age_note = ""
+    for case in report_data.comparison_cases:
+        for person in (case["husband"], case["wife"]):
+            if person is None:
+                continue
 
-    <div class="explanation-card">
-        <p>{COMPARISON_SAMPLE_NOTE}</p>
-        <p>
-            Retirement timing and Social Security claiming timing are
-            modeled as independent variables. A household may retire before,
-            at the same time as, or after Social Security benefits begin.
-        </p>
-
-        {couple_text}
-
-        <p>
-            Social Security claiming ages are limited to the modeled range
-            of ages 62 through 70. If a shifted age would fall below 62,
-            benefits begin at 62. If a shifted age would exceed 70, benefits
-            begin at 70. The Social Security benefit amount is adjusted using
-            the resulting claiming age.
-        </p>
-
-        <p>
-            Each case changes retirement timing, Social Security claiming
-            ages, or both. The other household and market assumptions stay
-            the same. Deterministic projections provide the portfolio
-            balances and income amounts shown in the tables.
-        </p>
-
-        <p>
-            The depletion percentage shows how often the investment
-            portfolio reached zero or below during the Monte Carlo
-            simulations. Real estate is excluded.
-        </p>
-    </div>
-</section>
-"""
-
-
-def _render_retirement_comparison(report_data):
-    baseline_ss_age = int(
-        report_data.baseline[
-            "household_social_security_age"
-        ]
-    )
-
-    rows = []
-
-    for retirement_age in report_data.retirement_ages:
-        case = _find_case(
-            report_data,
-            retirement_age,
-            baseline_ss_age,
-        )
-
-        if case is None:
-            continue
-
-        label = _timing_label(
-            retirement_age,
-            case.get(
-                "is_current_retirement_timing",
-                False,
-            ),
-        )
-
-        ending_portfolio = case["deterministic_ending_portfolio"]
-        ending_class = "ending-portfolio-zero" if float(ending_portfolio) <= 0.0 else ""
-
-        rows.append(
-            f"""
-            <tr{_current_row_class(case)}>
-                <td>{_safe(label)}</td>
-                <td>{_safe(_fmt_currency(
-                    case[
-                        "deterministic_portfolio_at_retirement"
-                    ]
-                ))}</td>
-                <td>{_safe(_fmt_percent(
-                    case["depletion"][
-                        "depletion_percent"
-                    ]
-                ))}</td>
-                <td class="{ending_class}">{_safe(_fmt_currency(ending_portfolio))}</td>
-            </tr>
-            """
-        )
-
-    return f"""
-<section>
-    <h2>Retirement Timing Comparison</h2>
-
-    <p class="section-intro">
-        This table compares retirement ages while holding Social Security
-        claiming ages at their current settings. The depletion column shows
-        the percentage of Monte Carlo scenarios in which the portfolio
-        reached zero or below.
-    </p>
-
-    <table class="wide-table comparison-table">
-        <thead>
-            <tr>
-                <th>Household Retirement Age</th>
-                <th>Portfolio at Retirement</th>
-                <th>Scenarios That Depleted Portfolio</th>
-                <th>Ending Portfolio</th>
-            </tr>
-        </thead>
-        <tbody>
-            {''.join(rows)}
-        </tbody>
-    </table>
-</section>
-"""
-
-
-def _render_social_security_comparison(
-    report_data,
-):
-    baseline_retirement_age = int(
-        report_data.baseline[
-            "household_retirement_age"
-        ]
-    )
-
-    rows = []
-
-    for ss_age in report_data.social_security_ages:
-        case = _find_case(
-            report_data,
-            baseline_retirement_age,
-            ss_age,
-        )
-
-        if case is None:
-            continue
-
-        label = _timing_label(
-            ss_age,
-            case.get(
-                "is_current_social_security_timing",
-                False,
-            ),
-        )
-
-        husband_monthly_ss = (
-            float(
-                case["husband"][
-                    "social_security_amount"
-                ]
-            )
-            / 12.0
-        )
-
-        wife_monthly_ss = None
-
-        if case["wife"] is not None:
-            wife_monthly_ss = (
-                float(
-                    case["wife"][
-                        "social_security_amount"
-                    ]
+            if person["retirement_age"] < person["current_age"] or person["social_security_age"] < person["current_age"]:
+                past_age_note = (
+                    "<p>Comparisons involving past retirement or Social Security claiming ages are hypothetical. "
+                    "All scenarios begin with your current portfolio balance. "
+                    "WARPSimLab does not reconstruct your prior financial history.</p>"
                 )
-                / 12.0
-            )
+                break
 
-        rows.append(
-            f"""
-            <tr{_current_row_class(case)}>
-                <td>{_safe(label)}</td>
-                <td>{_safe(_fmt_currency(
-                    husband_monthly_ss
-                ))}</td>
-                <td>{_safe(
-                    _fmt_currency(
-                        wife_monthly_ss
-                    )
-                    if wife_monthly_ss is not None
-                    else "N/A"
-                )}</td>
-                <td>{_safe(_fmt_currency(
-                    case[
-                        "deterministic_total_social_security"
-                    ]
-                ))}</td>
-                <td>{_safe(_fmt_currency(
-                    case[
-                        "deterministic_monthly_retirement_income"
-                    ]
-                ))}</td>
-                <td>{_safe(_fmt_currency(
-                    case[
-                        "deterministic_final_monthly_retirement_income"
-                    ]
-                ))}</td>
+        if past_age_note:
+            break
 
-                <td class="{'funding-gap' if float(case['deterministic_lifetime_funding_gap'] or 0.0) > 0.0 else ''}">
-                    {_safe(_fmt_currency(case["deterministic_lifetime_funding_gap"]))}
-                </td>
-            </tr>
-            """
-        )
+    sequence_risk_note = report_data.report_metadata.get("Sequence Risk Note", "")
+    if sequence_risk_note:
+        sequence_risk_note = f"<p>{_safe(sequence_risk_note)}</p>"
 
     return f"""
-<section>
-    <h2>Social Security Timing Comparison</h2>
-
-    <p class="section-intro">
-        This comparison changes Social Security claiming ages while holding
-        the household retirement age at its current setting of age
-        {_safe(baseline_retirement_age)}. Monthly Social Security amounts
-        reflect the modeled benefit at each claiming age. Total Social
-        Security Received is the amount received during the simulation
-        period, not over the household's lifetime.
-    </p>
-
-    <table class="wide-table comparison-table">
-        <thead>
-            <tr>
-                <th>Household Social Security Age</th>
-                <th>Your Monthly SS</th>
-                <th>Spouse's Monthly SS</th>
-                <th>Total Social Security Received</th>
-                <th>Monthly Retirement Income at Age 70</th>
-                <th>Monthly Retirement Income in Final Simulation Year</th>
-                <th>Lifetime Funding Gap</th>
-            </tr>
-        </thead>
-        <tbody>
-            {''.join(rows)}
-        </tbody>
-    </table>
-</section>
-"""
+    <section class="method">
+        {couple_text}
+        <p>Claiming ages in the tables are household targets. Each person's adjusted claiming age is limited to 62 through
+        70. Benefits reflect the resulting ages. Pension and annuity start dates stay fixed.</p>
+        <p>Dollar amounts come from a single projection per combination. Depletion measures how often a positive
+        portfolio reached zero or below. Real estate is excluded. A 0% result does not guarantee success.</p>
+        {past_age_note}
+        {sequence_risk_note}
+        <p>{_safe(COMPARISON_SAMPLE_NOTE)}</p>
+    </section>
+    """
 
 
 def _render_interaction_matrix(report_data):
@@ -460,6 +350,9 @@ def _render_interaction_matrix(report_data):
                 ]
             )
 
+            if case["deterministic_monthly_retirement_income"] is not None:
+                monthly_income += "/mo"
+
             ending_value = case[
                 "deterministic_ending_portfolio"
             ]
@@ -492,7 +385,7 @@ def _render_interaction_matrix(report_data):
                 f"{_safe(value)}"
                 "</div>"
                 f"<div class='matrix-income'>"
-                f"{_safe(monthly_income)}/mo"
+                f"{_safe(monthly_income)}"
                 "</div>"
                 f"<div class='{ending_class}'>"
                 f"{_safe(ending_text)}"
@@ -510,13 +403,8 @@ def _render_interaction_matrix(report_data):
 <section>
     <h2>Retirement and Social Security Interaction</h2>
     <p class="section-intro">
-        Each cell shows three results for that retirement and Social
-        Security combination. Monthly Retirement Income at Age 70 includes
-        Social Security, pensions, and annuities being received at that age,
-        and excludes wages, portfolio withdrawals, and investment income.
-        Pension and annuity start dates remain unchanged. For couples,
-        age 70 refers to the same person whose retirement defines Household
-        Retirement Age. The current household timing is outlined.
+        Find the retirement age on the left and the Social Security (SS) claiming age across the top.
+        Read each cell from top to bottom. The outlined cell shows the current plan.
     </p>
 
     <div class="matrix-legend">
@@ -578,140 +466,71 @@ def generate_retirement_ss_comparison_report(
     )
 
     extra_css = """
-    .current-card {
-        border: 2px solid #2e7d32;
+    .report-page {color: #172d3d;}
+    .report-page h2 {margin: 22px 0 8px; font-size: 21px;}
+    .report-page p {margin: 6px 0;}
+    .report-page .wide-table {margin-top: 10px;}
+    .wide-table td, .wide-table th {text-align: right; vertical-align: middle; padding: 9px 6px;}
+    .wide-table th:first-child, .wide-table td:first-child {text-align: left;}
+    .wide-table thead th {background: #edf2f5;}
+    .wide-table td {white-space: nowrap;}
+    .timing-table {table-layout: fixed;}
+    .report-header ~ section .timing-table td {font-size: 15px; padding: 11px 6px;}
+    .timing-table th:first-child {width: 19%;}
+    .timing-table th:last-child {width: 27%;}
+    .current-row td, .current-cell {background: #e8f5e9; font-weight: bold;}
+    .current-row td:first-child {border-left: 4px solid #2e7d32;}
+    .current-cell {outline: 2px solid #2e7d32; outline-offset: -2px;}
+    .benefits-table {font-size: 13px;}
+    .benefits-table td, .benefits-table th {padding: 8px 4px;}
+    .benefits-table td:first-child {white-space: normal;}
+    .matrix-legend {display: flex; justify-content: space-between; gap: 6px; font-size: 12px; margin-top: 14px;}
+    .matrix-table th, .matrix-table td {text-align: center; padding: 6px 2px; line-height: 1.3;}
+    .matrix-table tbody tr:nth-child(even) {background: #f6f8fa;}
+    .matrix-table th:first-child {text-align: center; width: 10%;}
+    .matrix-depletion {font-weight: bold; color: #222;}
+    .matrix-table .matrix-depletion {font-size: 16px;}
+    .matrix-income {color: #1565c0;}
+    .matrix-portfolio-positive {color: #23673c;}
+    .matrix-portfolio-zero, .funding-gap, .ending-portfolio-zero {color: #b00020;}
+    .matrix-table .matrix-income, .matrix-table .matrix-portfolio-positive,
+    .matrix-table .matrix-portfolio-zero {font-size: 13px;}
+    .method {font-size: 14px;}
+    .compact-timing-table td, .compact-timing-table th {padding: 5px;}
+    @media screen and (max-width: 800px) {
+        .report-page section {overflow-x: auto;}
+        .timing-table {min-width: 570px;}
     }
-
-    .current-timing-summary {
-        display: grid;
-        grid-template-columns: repeat(2, 1fr);
-        gap: 14px;
-        margin-top: 14px;
-        margin-bottom: 14px;
-    }
-
-    .current-timing-summary > div {
-        border: 1px solid #ccc;
-        border-top: 4px solid #2e7d32;
-        background: #fafafa;
-        border-radius: 6px;
-        padding: 12px 14px;
-    }
-
-    .current-timing-summary strong,
-    .current-timing-summary span {
-        display: block;
-    }
-
-    .current-timing-summary span {
-        margin-top: 6px;
-        font-size: 20px;
-        font-weight: bold;
-    }
-
-    .compact-timing-table {
-        margin-top: 0;
-    }
-
-    .current-row td {
-        background: #e8f5e9;
-        font-weight: bold;
-    }
-
-    .current-row td {
-        background: #e8f5e9;
-        font-weight: bold;
-    }
-
-    .ending-portfolio-zero {
-        color: #b00020;
-    }
-
-    .funding-gap {
-        color: #b00020;
-        font-weight: bold;
-    }
-
-    .current-cell {
-        background: #e8f5e9;
-        font-weight: bold;
-        border: 2px solid #2e7d32 !important;
-    }
-
-    .current-cell {
-        background: #e8f5e9;
-        font-weight: bold;
-        border: 2px solid #2e7d32 !important;
-    }
-
-    .comparison-table th,
-    .comparison-table td,
-    .matrix-table th,
-    .matrix-table td,
-    .timing-table th,
-    .timing-table td {
-        text-align: right;
-    }
-
-    .comparison-table th:first-child,
-    .comparison-table td:first-child,
-    .matrix-table th:first-child,
-    .matrix-table td:first-child,
-    .timing-table th:first-child,
-    .timing-table td:first-child {
-        text-align: left;
-    }
-
-    .matrix-table td {
-        text-align: center;
-    }
-
-    .matrix-depletion {
-        color: #222;
-        font-weight: bold;
-    }
-
-    .matrix-income {
-        color: #1565c0;
-        margin-top: 3px;
-    }
-
-    .matrix-portfolio-positive {
-        color: #2e7d32;
-        margin-top: 3px;
-    }
-
-    .matrix-portfolio-zero {
-        color: #b00020;
-        margin-top: 3px;
-    }
-
-    .timing-definition {
-        margin-top: 12px;
-    }
-
-    .matrix-legend {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px 22px;
-        margin: 10px 0 14px 0;
-        font-size: 13px;
-    }
-
-    .matrix-legend span {
-        font-weight: bold;
-        margin-top: 0;
-    }
-
     @media print {
-        .comparison-table,
-        .matrix-table {
-            font-size: 11px;
-        }
+        .report-page {margin: 0; font-size: 14px; print-color-adjust: exact; -webkit-print-color-adjust: exact;}
+        .details, .interaction {break-before: page;}
+        .report-page h1 {font-size: 23px;}
+        .report-page h2 {margin: 14px 0 6px; font-size: 18px;}
+        .report-page section {margin-bottom: 16px;}
+        .wide-table {font-size: 13px;}
+        .benefits-table, .matrix-legend {font-size: 12px;}
+        .benefits-table td, .benefits-table th {padding: 8px 3px;}
+        .interaction, .method, .compact-timing-table {font-size: 12px;}
+        .interaction section {margin-bottom: 10px;}
+        .matrix-table td, .matrix-table th {padding: 5px 2px;}
+        .compact-timing-table td, .compact-timing-table th {padding: 4px;}
+        .interaction {line-height: 1.2;}
+        .interaction .matrix-table td {padding: 2px; line-height: 1.15;}
+        .report-page .footer {margin-top: 8px;}
     }
     """
 
+    availability_note = ""
+    for case in report_data.comparison_cases:
+        missing_balance = case["is_current_social_security_timing"] and case["deterministic_portfolio_at_retirement"] is None
+        missing_final_income = case["is_current_retirement_timing"] and case["deterministic_final_monthly_retirement_income"] is None
+
+        if missing_balance or missing_final_income or case["deterministic_monthly_retirement_income"] is None:
+            availability_note = " N/A indicates that the event falls outside the modeled years."
+            break
+
     html_text = f"""
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -729,26 +548,38 @@ def generate_retirement_ss_comparison_report(
 
         {render_report_header(report_data, title="Retirement & Social Security Comparison Report")}
 
-        {_render_current_timing(
-            report_data
-        )}
+        {_render_retirement_comparison(report_data, highlights=True)}
+        {_render_social_security_comparison(report_data, highlights=True)}
 
-        {_render_retirement_comparison(
-            report_data
-        )}
+        <p><strong>Retiring later generally helps preserve your portfolio.</strong>
+        Additional years of employment can increase savings and reduce the number of years
+        your portfolio must support retirement spending.</p>
 
-        {_render_social_security_comparison(
-            report_data
-        )}
+        <p><strong>Claiming Social Security later generally increases your monthly retirement income.</strong>
+        Larger monthly benefits provide additional inflation-adjusted income for the
+        remainder of your life.</p>
 
-        {_render_interaction_matrix(
-            report_data
-        )}
+        <p>The next two sections compare all selected ages, first separately and then together.</p>
 
-        {_render_methodology(
-            report_data
-        )}
+        <div class="details">
+            {_render_retirement_comparison(report_data)}
+            {_render_social_security_comparison(report_data)}
+            <p>Monthly Social Security (SS) benefits are shown in today's dollars so you can
+            easily compare claiming ages. Monthly retirement income includes Social Security,
+            pensions and annuities. Final year refers to the last full year of the simulation.</p>
+            <p>Totals cover the projection period. Lifetime taxes include modeled federal and state income
+            taxes and payroll taxes. Medicare premiums and IRMAA surcharges are separate. A funding gap
+            is an amount the household could not cover with available resources.</p>
+            <p>Portfolio in Retirement Year shows the year-end balance when all surviving
+            household members have retired. Retirement at the start of the simulation
+            uses the initial portfolio balance.{availability_note}</p>
+        </div>
 
+        <div class="interaction">
+            {_render_interaction_matrix(report_data)}
+            {_render_current_timing(report_data)}
+            {_render_methodology(report_data)}
+        </div>
         {render_footer()}
 
     </main>

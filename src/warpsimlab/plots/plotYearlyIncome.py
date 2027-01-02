@@ -26,9 +26,62 @@ COLOR_PRE_TAX = "lightgreen"
 COLOR_POST_TAX = "lightcoral"
 
 
+def build_income_plot_breakdown(results, flow_end):
+    """
+    Gross household income from sources outside the investment portfolio.
+
+    Restore employee pre-tax retirement and HSA contributions to wages.
+    Portfolio withdrawals, RMDs and reinvested investment distributions
+    are excluded from household income.
+    """
+    wages = results["wages"][:flow_end] + results["employee_401k_contributions"][:flow_end]
+    wages += results["hsa_employee_contributions"][:flow_end]
+
+    return {
+        "work": wages,
+        "pension": results["pensions"][:flow_end],
+        "annuity": results["annuities"][:flow_end],
+        "ss": results["social_security"][:flow_end],
+        "special_income": results["special_income"][:flow_end],
+    }
+
+
+def build_cashflow_plot_breakdown(results, flow_end):
+    """
+    Sources of household cash before taxes and household expenses.
+
+    Wages already exclude employee pre-tax retirement and HSA contributions.
+    Reinvested investment distributions and QCDs provide no household cash.
+    Excess retirement RMDs returned to savings are excluded.
+
+    Cash from Portfolio includes withdrawals to cover expenses,
+    scheduled retirement withdrawals and additional tax funding.
+    Expense Mode already includes tax funding in cash_flow_shortfall.
+    """
+    income = results["wages"][:flow_end] + results["social_security"][:flow_end]
+    income += results["pensions"][:flow_end] + results["annuities"][:flow_end]
+    income += results["special_income"][:flow_end]
+
+    cash_rmd = results["rmd"][:flow_end] - results["reinvested_rmd"][:flow_end]
+
+    portfolio_cash = results["cash_flow_shortfall"][:flow_end] + results["withdrawal"][:flow_end]
+    portfolio_cash += results["tax_funding_withdrawal"][:flow_end]
+
+    return {
+        "income": income,
+        "rmd": cash_rmd,
+        "hsa_qualified_withdrawals": results["hsa_qualified_withdrawals"][:flow_end],
+        "withdrawal": portfolio_cash,
+    }
+
+
 def draw_yearly_income(ax, years_to_simulate, net_profit, net_income, breakdown,
                        taxes, expenses, husband, wife, sim_config, *, show_subtitle=True):
     """Draw the yearly income or cash flow chart into the supplied Matplotlib axes."""
+
+    cash_source_label = "Cash from Portfolio"
+    if sim_config.include_realestate:
+        cash_source_label = "Cash from Assets"
 
     x = np.arange(years_to_simulate + 1)
 
@@ -51,30 +104,27 @@ def draw_yearly_income(ax, years_to_simulate, net_profit, net_income, breakdown,
     # ------------------------------------------------------------
     if sim_config.results_mode == "sub_categories":
         colors = {
-            'work': "skyblue",
-            'pension': "mediumpurple",
-            'annuity': "gold",
-            'ss': "mediumseagreen",
-            'rmd': "orange",
-            'withdrawal': "darkblue",
-            'bond_interest': "saddlebrown",
-            'cash_interest': "gray",
-            'qualified_equity_distributions': "forestgreen",
-            'special_income': "slateblue",
-            'income': "skyblue",
+            "work": "skyblue",
+            "pension": "mediumpurple",
+            "annuity": "gold",
+            "ss": "mediumseagreen",
+            "special_income": "slateblue",
+            "income": "skyblue",
+            "rmd": "orange",
+            "hsa_qualified_withdrawals": "forestgreen",
+            "withdrawal": "darkblue",
         }
+
         display_labels = {
-            "work": "Wages",
+            "work": "Gross Wages",
             "pension": "Pension",
             "annuity": "Annuity",
             "ss": "Social Security",
-            "rmd": "RMD",
-            "withdrawal": "Portfolio Withdrawals",
-            "bond_interest": "Bond Interest",
-            "cash_interest": "Cash Interest",
-            "qualified_equity_distributions": "Qualified Equity Distributions",
             "special_income": "Special Income",
-            "income": "Net Income",
+            "income": "Income After Payroll Contributions",
+            "rmd": "RMDs",
+            "hsa_qualified_withdrawals": "HSA Payments",
+            "withdrawal": cash_source_label,
         }
         bottom = np.zeros(years_to_simulate + 1)
         if sim_config.sim_type == "income_sim":
@@ -87,12 +137,10 @@ def draw_yearly_income(ax, years_to_simulate, net_profit, net_income, breakdown,
             ]
         elif sim_config.sim_type == "cashflow_sim":
             plot_keys = [
-                'income',
-                'rmd',
-                'withdrawal',
-                'cash_interest',
-                'bond_interest',
-                'qualified_equity_distributions',
+                "income",
+                "rmd",
+                "hsa_qualified_withdrawals",
+                "withdrawal",
             ]
         else:
             plot_keys = list(breakdown.keys())
@@ -118,7 +166,7 @@ def draw_yearly_income(ax, years_to_simulate, net_profit, net_income, breakdown,
         if sim_config.sim_type == "cashflow_sim":
             total_label = "Cash Flow"
         else:
-            total_label = "Net Income"
+            total_label = "Gross Household Income"
 
         ax.bar(
             x,
@@ -133,7 +181,7 @@ def draw_yearly_income(ax, years_to_simulate, net_profit, net_income, breakdown,
             ("pension", "Pension"),
             ("annuity", "Annuity"),
             ("rmd", "RMD"),
-            ("withdrawal", "Portfolio Withdrawals"),
+            ("withdrawal", cash_source_label),
         )
 
         for key, label in income_sources:
@@ -186,9 +234,9 @@ def draw_yearly_income(ax, years_to_simulate, net_profit, net_income, breakdown,
 
     if sim_config.sim_type == "income_sim":
         if sim_config.always_use_expense_mode:
-            sim_type_text = "Income  (Expense Mode -"
+            sim_type_text = "Household Income  (Expense Mode -"
         else:
-            sim_type_text = "Income  (Withdrawal Mode -"
+            sim_type_text = "Household Income  (Withdrawal Mode -"
 
     elif sim_config.sim_type == "cashflow_sim":
         if sim_config.always_use_expense_mode:

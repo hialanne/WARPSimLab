@@ -79,14 +79,13 @@ def test_asset_composition_identity_with_realestate(make_case):
 def test_net_profit_identity(make_case):
     """
     Accounting identity:
-    net_profit = net_income - expenses
+    net_profit = net_income - reinvested investment distributions - expenses
+
+    Reinvested distributions are reported and taxed in net_income but never become operating cash.
     """
 
     core, cfg = run_case(make_case)
 
-    np.testing.assert_allclose(
-        core["net_profit"],
-        core["net_income"] - core["expense_amt"],
-        rtol=0.0,
-        atol=1e-8,
-    )
+    distributions = core["bond_interest"] + core["cash_interest"] + core["qualified_equity_distributions"]
+    assert np.all(distributions[:, 1] > 0.0)
+    np.testing.assert_allclose(core["net_profit"], core["net_income"] - distributions - core["expense_amt"], rtol=0.0, atol=1e-8)

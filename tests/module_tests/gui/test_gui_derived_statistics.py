@@ -138,60 +138,6 @@ def test_portfolio_value_returns_zero_for_missing_portfolio_or_missing_attribute
     assert frame._portfolio_value(DummyPortfolio(), "does_not_exist") == pytest.approx(0.0)
 
 
-def test_hsa_total_sums_cash_equity_and_bond(tk_root):
-    portfolio = DummyPortfolio(
-        hsa_cash=10.0,
-        hsa_equity=20.0,
-        hsa_bond=30.0,
-    )
-
-    frame = DerivedStatisticsFrame(
-        tk_root,
-        husband_portfolio=portfolio,
-    )
-
-    assert frame._hsa_total(portfolio) == pytest.approx(60.0)
-    assert frame._hsa_total(None) == pytest.approx(0.0)
-
-
-def test_combined_sums_husband_and_wife_values(tk_root):
-    h = DummyPortfolio(equity_pre=10.0)
-    w = DummyPortfolio(equity_pre=20.0)
-
-    frame = DerivedStatisticsFrame(
-        tk_root,
-        husband_portfolio=h,
-        wife_portfolio=w,
-    )
-
-    assert frame._combined("equity_pre") == pytest.approx(30.0)
-
-
-def test_combined_treats_missing_wife_as_zero(tk_root):
-    h = DummyPortfolio(equity_pre=10.0)
-
-    frame = DerivedStatisticsFrame(
-        tk_root,
-        husband_portfolio=h,
-        wife_portfolio=None,
-    )
-
-    assert frame._combined("equity_pre") == pytest.approx(10.0)
-
-
-def test_combined_hsa_sums_husband_and_wife_hsa(tk_root):
-    h = DummyPortfolio(hsa_cash=10.0, hsa_equity=20.0, hsa_bond=30.0)
-    w = DummyPortfolio(hsa_cash=1.0, hsa_equity=2.0, hsa_bond=3.0)
-
-    frame = DerivedStatisticsFrame(
-        tk_root,
-        husband_portfolio=h,
-        wife_portfolio=w,
-    )
-
-    assert frame._combined_hsa() == pytest.approx(66.0)
-
-
 def test_safe_pct_returns_double_dash_for_zero_or_negative_denominator(tk_root):
     frame = DerivedStatisticsFrame(
         tk_root,

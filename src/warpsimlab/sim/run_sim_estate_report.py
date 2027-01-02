@@ -96,7 +96,10 @@ def build_estate_report_data_from_pipeline(
         "Total Assets": total_assets,
     }
 
-    inflation_factor = (1.0 + run_context.constant_inflation_rate) ** end_index
+    inflation_years = end_index
+    if inflation_years > 0 and terminal_year == end_year:
+        inflation_years -= 1
+    inflation_factor = (1.0 + run_context.constant_inflation_rate) ** inflation_years
 
     estate_composition = _build_estate_composition(
         estate_summary, inflation_factor, sim_config.inflation_mode
@@ -456,7 +459,10 @@ def _build_longevity_estate_analysis(
             real_estate = float(results["real_estate"][end_index])
             portfolio_real -= real_estate
 
-        inflation_factor = (1.0 + run_context.constant_inflation_rate) ** end_index
+        inflation_years = end_index
+        if inflation_years > 0 and results["terminal_year"] == end_year:
+            inflation_years -= 1
+        inflation_factor = (1.0 + run_context.constant_inflation_rate) ** inflation_years
         total_nominal = total_real * inflation_factor
 
         scenarios.append({

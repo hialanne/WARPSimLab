@@ -42,6 +42,7 @@ class DummyExpenses:
 class FakePortfolioPlotData:
     years: Any
     percentiles: Any
+    total_label: Any = None
     cash: Any = None
     bonds: Any = None
     realestate: Any = None
@@ -74,6 +75,7 @@ def _core_for_extracts() -> dict:
             "rmd": np.array([[0.0, 0.0, 0.0, 0.0]]),
             "special_income": np.array([[4.0, 4.0, 4.0, 4.0]]),
             "withdrawal": np.array([[1.0, 1.0, 1.0, 1.0]]),
+            "tax_funding_withdrawal": np.array([[0.0, 6.0, 7.0, 8.0]]),
             "bond_interest": np.array([[2.0, 2.0, 2.0, 2.0]]),
             "cash_interest": np.array([[3.0, 3.0, 3.0, 3.0]]),
             "qualified_equity_distributions": np.array([[4.0, 4.0, 4.0, 4.0]]),
@@ -97,6 +99,12 @@ def _core_for_extracts() -> dict:
         "expense_amt": np.array([[50.0, 51.0, 52.0, 53.0]]),
         "cash_flow_shortfall": np.array([[0.0, 0.0, 0.0, 0.0]]),
         "funding_gap": np.array([[0.0, 1.0, 2.0, 3.0]]),
+        "scheduled_withdrawal": np.array([[0.0, 41.0, 42.0, 43.0]]),
+        "reinvested_rmd": np.array([[0.0, 11.0, 12.0, 13.0]]),
+        "taxable_special_income": np.array([[0.0, 3.0, 2.0, 1.0]]),
+        "investment_gains": np.array([[0.0, 71.0, -72.0, 73.0]]),
+        "portfolio_deposits": np.array([[0.0, 21.0, 22.0, 23.0]]),
+        "portfolio_withdrawals": np.array([[0.0, 31.0, 32.0, 33.0]]),
         "qcd_husband": np.zeros((1, 4)),
         "qcd_rmd_offset_husband": np.zeros((1, 4)),
         "taxable_rmd_husband": np.array([[0.0, 0.0, 0.0, 0.0]]),
@@ -222,6 +230,12 @@ def test_extract_summary_single_run_builds_expected_keys():
     np.testing.assert_allclose(summary["expenses"], core["expense_amt"][0])
     np.testing.assert_allclose(summary["net_cash_flow"], core["net_profit"][0])
     np.testing.assert_allclose(summary["funding_gap"], core["funding_gap"][0])
+    np.testing.assert_allclose(summary["scheduled_withdrawal"], core["scheduled_withdrawal"][0])
+    np.testing.assert_allclose(summary["reinvested_rmd"], core["reinvested_rmd"][0])
+    np.testing.assert_allclose(summary["taxable_special_income"], core["taxable_special_income"][0])
+    np.testing.assert_allclose(summary["investment_gains"], core["investment_gains"][0])
+    np.testing.assert_allclose(summary["portfolio_deposits"], core["portfolio_deposits"][0])
+    np.testing.assert_allclose(summary["portfolio_withdrawals"], core["portfolio_withdrawals"][0])
     np.testing.assert_allclose(summary["wages"], core["breakdown_by_class"]["work"][0])
     np.testing.assert_allclose(summary["rmd"], core["breakdown_by_class"]["rmd"][0])
     np.testing.assert_allclose(
@@ -253,6 +267,7 @@ def test_extract_summary_single_run_builds_expected_keys():
     np.testing.assert_allclose(summary["pensions"], core["breakdown_by_class"]["pension"][0])
     np.testing.assert_allclose(summary["annuities"], core["breakdown_by_class"]["annuity"][0])
     np.testing.assert_allclose(summary["withdrawal"], core["breakdown_by_class"]["withdrawal"][0])
+    np.testing.assert_allclose(summary["tax_funding_withdrawal"], core["breakdown_by_class"]["tax_funding_withdrawal"][0])
     np.testing.assert_allclose(summary["fund_expenses"], core["fund_expenses"][0])
     np.testing.assert_allclose(summary["bond_interest"], core["breakdown_by_class"]["bond_interest"][0])
     np.testing.assert_allclose(summary["cash_interest"], core["breakdown_by_class"]["cash_interest"][0])

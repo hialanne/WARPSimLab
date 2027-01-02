@@ -5,6 +5,7 @@ from dataclasses import replace
 from datetime import datetime
 
 from .simulation import run_pipeline
+from .engines.withdrawalEngine import use_expenses_this_year
 from src.warpsimlab.reports.report_data import YearByYearReportData
 from src.warpsimlab.reports.year_by_year_report import generate_year_by_year_report
 
@@ -40,7 +41,7 @@ def _build_projection_period_label(results):
     try:
         start_year = int(years[0])
         end_year = int(years[-1])
-        return f"{start_year}-{end_year} ({len(years) - 1} Years)"
+        return f"{start_year}-{end_year}"
     except (TypeError, ValueError):
         return "N/A"
 
@@ -86,7 +87,7 @@ def _build_filing_status(results, index):
     if bool(_array_value(results, "filing_status_single", index)):
         return "Single"
 
-    return "Married Filing Jointly"
+    return "Filing Jointly"
 
 
 def _build_year_row(results, index, husband, wife, sim_config):
@@ -101,9 +102,26 @@ def _build_year_row(results, index, husband, wife, sim_config):
 
     employee_401k_contributions = _array_value(results, "employee_401k_contributions", index)
     hsa_employee_contributions = _array_value(results, "hsa_employee_contributions", index)
-    hsa_employer_contributions = _array_value(results, "hsa_employer_contributions", index)
 
     gross_wages = _array_value(results, "wages", index) + employee_401k_contributions + hsa_employee_contributions
+
+    # Gross household income excludes transfers from the investment portfolio.
+    gross_income = gross_wages + pensions_and_annuities
+    gross_income += _array_value(results, "social_security", index)
+    gross_income += _array_value(results, "special_income", index)
+
+    cash_rmd = _array_value(results, "rmd", index) - _array_value(results, "reinvested_rmd", index)
+
+    cash_source = "Cash from Portfolio"
+    if sim_config.include_realestate:
+        cash_source = "Cash from Assets"
+
+    # Combine all sources of asset funding available for household spending.
+    funding = cash_rmd + _array_value(results, "hsa_qualified_withdrawals", index)
+    funding += _array_value(results, "cash_flow_shortfall", index)
+    funding += _array_value(results, "withdrawal", index)
+    funding += _array_value(results, "tax_funding_withdrawal", index)
+
 
     row = {
         "Year": _array_value(results, "year", index),
@@ -126,30 +144,27 @@ def _build_year_row(results, index, husband, wife, sim_config):
         "Bond Interest": _array_value(results, "bond_interest", index),
         "Cash Interest": _array_value(results, "cash_interest", index),
         "Qualified Equity Distribution": _array_value(results, "qualified_equity_distributions", index),
-        "Retirement Withdrawals": _array_value(results, "withdrawal", index),
-        "Cash Flow Shortfall": _array_value(results, "cash_flow_shortfall", index),
-        "Funding Gap": _array_value(results, "funding_gap", index),
-        "Emergency Pre-Tax Withdrawal": _array_value(results, "emergency_pre_tax_used", index),
 
-        "Gross Income": _array_value(results, "gross_income", index),
+        "Gross Income": gross_income,
+        cash_source: funding,
 
         "Employee 401(k) / IRA": employee_401k_contributions,
         "Employee HSA Contribution": hsa_employee_contributions,
-        "Employer HSA Contribution": hsa_employer_contributions,
         "Taxes": _array_value(results, "taxes", index),
         "Tax Bracket": _array_value(results, "tax_bracket", index),
-        "Net Income": _array_value(results, "net_income", index),
 
         "Roth IRA Contributions": _array_value(results, "roth_ira_contributions", index),
         "Workplace Roth Contributions": _array_value(results, "roth_workplace_contributions", index),
-        "Qualified HSA Withdrawal": _array_value(results, "hsa_qualified_withdrawals", index),
-        "Taxable HSA Withdrawal": _array_value(results, "hsa_taxable_withdrawals", index),
+        "Funding Gap": _array_value(results, "funding_gap", index),
         "Medicare Cost": _array_value(results, "medicare_cost", index),
         "IRMAA": _array_value(results, "irmaa", index),
         "Household Expenses": _array_value(results, "expenses", index),
         "Net Cash Flow": _array_value(results, "net_cash_flow", index),
 
-        "Fund Expenses": _array_value(results, "fund_expenses", index),
+        "Gains/Losses": float(results["investment_gains"][index]),
+        "Fund Expenses": float(results["fund_expenses"][index]),
+        "Deposits": float(results["portfolio_deposits"][index]),
+        "Withdrawals": float(results["portfolio_withdrawals"][index]),
 
         "Pre-Tax Equity": _array_value(results, "pre_tax_equity", index),
         "Pre-Tax Bonds": _array_value(results, "pre_tax_bonds", index),
@@ -179,12 +194,85 @@ def _build_year_row(results, index, husband, wife, sim_config):
         row["Age 1"] = row.pop("Age")
         row["Age 2"] = _build_age_value(wife, index)
 
+    if not sim_config.always_use_expense_mode:
+        row["Scheduled Withdrawal"] = None
+        if index > 0 and row["Year"] != results["terminal_year"]:
+            use_expenses = use_expenses_this_year(sim_config, husband, wife, index,
+                                                  results["husband_alive"][index], results["wife_alive"][index])
+            if not use_expenses:
+                row["Scheduled Withdrawal"] = float(results["scheduled_withdrawal"][index])
+
+    # Detailed shows RMDs and HSA payments separately from other funding.
+    rmd = float(results["rmd"][index])
+    other_cash = float(results["cash_flow_shortfall"][index])
+    other_cash += float(results["withdrawal"][index]) + float(results["tax_funding_withdrawal"][index])
+
+    net_income = gross_income - employee_401k_contributions - hsa_employee_contributions
+    row["Net Household Income"] = net_income + rmd - row["Taxes"]
+    row["RMDs"] = rmd
+    row["HSA Payments"] = float(results["hsa_qualified_withdrawals"][index])
+
+    # Only retirement withdrawal years have a numeric schedule, including zero.
+    if row.get("Scheduled Withdrawal") is not None:
+        # Restore Roth funding because contributions are displayed separately.
+        other_cash += row["Roth IRA Contributions"] + row["Workplace Roth Contributions"]
+        returned = float(results["reinvested_rmd"][index])
+    else:
+        returned = row["Net Cash Flow"] + row["HSA Payments"]
+        if returned < 0.0:
+            returned = 0.0
+
+    row["Other " + cash_source] = other_cash
+    row["Returned to Savings"] = returned
+
     return row
 
 
 def _build_year_rows(results, husband, wife, sim_config):
     years = results.get("year", [])
     return [_build_year_row(results, index, husband, wife, sim_config) for index in range(len(years))]
+
+
+def run_report_projection(
+    husband_portfolio,
+    wife_portfolio,
+    husband,
+    wife,
+    expenses,
+    sim_config,
+):
+    report_config = replace(sim_config, results_mode="fill", calculate_simulated_shortfall_rate=False)
+    p, run_context = run_pipeline(
+        husband_portfolio, wife_portfolio, husband, wife, expenses, report_config,
+        force_num_sims=1, return_run_context=True, build_plot_data=False
+    )
+
+    results = p["summary_results"].copy()
+
+    # Include property in Total Assets even when it cannot fund withdrawals.
+    if not sim_config.include_realestate:
+        property_value = husband_portfolio.real_estate
+        if sim_config.second_person_enabled:
+            property_value += wife_portfolio.real_estate
+
+        growth = 1.0 + run_context.deterministic_re_return
+        inflation = 1.0 + run_context.constant_inflation_rate
+        property_values = []
+        for index, year in enumerate(results["year"]):
+            if index > 0:
+                if year == results["terminal_year"]:
+                    property_values.append(property_values[-1])
+                    continue
+                property_value *= growth
+
+            value = property_value
+            if sim_config.inflation_mode == "real":
+                value /= inflation ** index
+            property_values.append(value)
+
+        results["real_estate"] = property_values
+
+    return p, results
 
 
 def build_year_by_year_report_data_from_pipeline(
@@ -195,16 +283,19 @@ def build_year_by_year_report_data_from_pipeline(
     expenses,
     sim_config,
 ):
-    original_config = sim_config
+    p, results = run_report_projection(
+        husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config
+    )
 
-    sim_config = replace(sim_config, include_realestate=True, calculate_simulated_shortfall_rate=False)
-
-    p = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, force_num_sims=1)
-
-    sim_config = original_config
-
-    results = p["summary_results"]
     report_options = dict(getattr(sim_config, "report_options", {}) or {})
+
+    # Exclude the opening balance and final death snapshot from operating years.
+    years_simulated = len(results["year"]) - 1
+    if results["terminal_year"] >= 0 and years_simulated > 0:
+        years_simulated -= 1
+
+    report_options["_years_simulated"] = years_simulated
+
     report_options["_always_use_expense_mode"] = bool(getattr(sim_config, "always_use_expense_mode", False))
 
     generated_timestamp = datetime.now()

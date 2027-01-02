@@ -94,7 +94,7 @@ def make_simulation(**overrides):
         calculate_payroll_taxes=False,
         calculate_state_taxes=False, state_of_residence="TX", second_person_enabled=False,
         post_tax_equity_dividend_yield=0.0, sim_type="portfolio_sim",
-        always_use_expense_mode=True, output_csv="None", show_simulated_shortfall_rate=False,
+        always_use_expense_mode=True, show_simulated_shortfall_rate=False,
         overlay_profit_loss=False,
     )
     values.update(overrides)
@@ -206,7 +206,7 @@ def make_execution_case(market_assumptions=None, **config_overrides):
         always_use_expense_mode=False, retirement_withdraw_mode="Percentage + Inflation",
         retirement_withdraw_pct=5.0, irmaa_enabled=True,
         historical_magi=dict(two_years_prior=300_000, one_year_prior=150_000),
-        show_simulated_shortfall_rate=False, output_csv="None", overlay_profit_loss=True,
+        show_simulated_shortfall_rate=False, overlay_profit_loss=True,
         special_income_streams=[dict(
             name="Temporary consulting", owner="wife", amount=7_000,
             start_age=67, end_age=69, taxable=True, enabled=True,
@@ -241,13 +241,11 @@ def public_input_tree(value):
 def user_config_tree(config):
     """Current compatibility boundary, not future whole-object immutability.
 
-    Maintain-current allocation writes these public derived targets; private
-    sampling, withdrawal and engine caches are also existing runtime state.
+    Private sampling, withdrawal and engine caches are existing runtime state.
     Do not assert that those caches must remain stored on SimulationConfig forever.
     """
-    derived_targets = {"household_eq_target", "household_bd_target", "household_cs_target"}
     return {key: public_input_tree(value) for key, value in vars(config).items()
-            if not key.startswith("_") and key not in derived_targets}
+            if not key.startswith("_")}
 
 
 def assert_tree_equal(actual, expected, location="result"):

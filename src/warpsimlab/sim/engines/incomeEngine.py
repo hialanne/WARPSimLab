@@ -30,9 +30,16 @@ def _build_income_inflation_factors(sim_config, run_context=None, path_context=N
     return factors
 
 
-def _build_pension_factors(sim_config, inflation_adjustment_pct, run_context=None, path_context=None):
+def _build_pension_factors(sim_config, person, run_context=None, path_context=None):
     years = sim_config.years_to_simulate + 1
     factors = [1.0] * years
+
+    # Pension amounts are entered in nominal dollars at commencement.
+    # Existing pensions are entered at their current annual amount.
+    inflation_adjustment_pct = person.pension_inflation_adjustment_pct
+    first_cola_year = person.pension_age - person.age + 1
+    if first_cola_year < 1:
+        first_cola_year = 1
 
     historical_mode_active = (
         sim_config.results_mode == "risk_analysis"
@@ -44,7 +51,7 @@ def _build_pension_factors(sim_config, inflation_adjustment_pct, run_context=Non
 
     if historical_mode_active:
         start_idx = int(run_context.hist_window_start_indices[path_context.active_historical_sim_index])
-        for y in range(1, years):
+        for y in range(first_cola_year, years):
             annual_inflation = float(run_context.hist_inflation[start_idx + (y - 1)])
             pension_step = 1.0 + (
                 annual_inflation * inflation_adjustment_pct / 100.0
@@ -53,7 +60,7 @@ def _build_pension_factors(sim_config, inflation_adjustment_pct, run_context=Non
         return factors
 
     pension_mult = 1.0 + (run_context.constant_inflation_rate * inflation_adjustment_pct / 100.0)
-    for y in range(1, years):
+    for y in range(first_cola_year, years):
         factors[y] = factors[y - 1] * pension_mult
 
     return factors
@@ -200,13 +207,11 @@ def initialize_income_engine_for_simulation(husband, wife, sim_config, run_conte
 
     if husband.pension != 0.0:
         path_context.husband_pension_factors = _build_pension_factors(
-            sim_config, husband.pension_inflation_adjustment_pct,
-            run_context=run_context, path_context=path_context)
+            sim_config, husband, run_context=run_context, path_context=path_context)
 
     if sim_config.second_person_enabled and wife.pension != 0.0:
         path_context.wife_pension_factors = _build_pension_factors(
-            sim_config, wife.pension_inflation_adjustment_pct,
-            run_context=run_context, path_context=path_context)
+            sim_config, wife, run_context=run_context, path_context=path_context)
 
     husband._ss_start_age = husband.ss_age if husband.ss_age <= 70 else 70
 
@@ -376,7 +381,7 @@ def _calculate_fixed_income_components(
 def calculate_income_breakdown(
     husband, wife, curr_husband_age, curr_wife_age, rmd_h, rmd_w, year,
     husband_alive, wife_alive, sim_config, run_context=None, path_context=None,
-    use_year_cache=False):
+    use_year_cache=False, state_income=None):
 
     if not sim_config.second_person_enabled:
         rmd_w = 0.0
@@ -444,7 +449,9 @@ def calculate_income_breakdown(
     }
 
     if fixed_by_owner is not None:
-        detail = StateTaxIncome()
+        detail = state_income
+        if detail is None:
+            detail = StateTaxIncome()
         (detail.husband_gross_ss, detail.wife_gross_ss,
          detail.husband_pension, detail.wife_pension,
          detail.husband_annuity, detail.wife_annuity,
@@ -456,30 +463,6 @@ def calculate_income_breakdown(
         income["state_tax_income"] = detail
 
     return income
-
-
-def calculate_social_security(husband, wife, year, sim_config, run_context=None, path_context=None):
-    """
-    Calculate husband's and wife's Social Security with inflation adjustment.
-    """
-    _ensure_income_engine_initialized(husband, wife, sim_config, run_context=run_context, path_context=path_context)
-
-    second_person_enabled = sim_config.second_person_enabled
-
-    # Husband SS
-    curr_husband_age = husband.age + year
-    husband_ss_infl = 0.0
-    if curr_husband_age >= husband._ss_start_age:
-        husband_ss_infl = husband.ss * path_context.income_inflation_factors[year]
-
-    # Wife SS
-    wife_ss_infl = 0.0
-    if second_person_enabled:
-        curr_wife_age = wife.age + year
-        if curr_wife_age >= wife._ss_start_age:
-            wife_ss_infl = wife.ss * path_context.income_inflation_factors[year]
-
-    return husband_ss_infl, wife_ss_infl
 
 
 def calculate_pre_tax_401k_contributions(person, current_age, year, alive, sim_config, path_context=None):

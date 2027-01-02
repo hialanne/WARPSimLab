@@ -119,6 +119,7 @@ def _extract_summary_single_run(core, simulated_shortfall_rate=None):
         "taxable_ordinary_income": r["taxable_ordinary_income"][0],
         "taxable_social_security": r["taxable_social_security"][0],
         "federal_agi": r["federal_agi"][0],
+        "taxable_special_income": r["taxable_special_income"][0],
         "federal_bracket_lower_threshold": r["federal_bracket_lower_threshold"][0],
         "federal_bracket_upper_threshold": r["federal_bracket_upper_threshold"][0],
         "federal_ordinary_tax": r["federal_ordinary_tax"][0],
@@ -137,6 +138,8 @@ def _extract_summary_single_run(core, simulated_shortfall_rate=None):
         "net_cash_flow": r["net_profit"][0],
         "cash_flow_shortfall": r["cash_flow_shortfall"][0],
         "funding_gap": r["funding_gap"][0],
+        "scheduled_withdrawal": r["scheduled_withdrawal"][0],
+        "reinvested_rmd": r["reinvested_rmd"][0],
         "wages": r["breakdown_by_class"]["work"][0],
         "rmd": r["breakdown_by_class"]["rmd"][0],
         "rmd_husband": r["rmd_husband"][0],
@@ -162,7 +165,11 @@ def _extract_summary_single_run(core, simulated_shortfall_rate=None):
         "pensions": r["breakdown_by_class"]["pension"][0],
         "annuities": r["breakdown_by_class"]["annuity"][0],
         "withdrawal": r["breakdown_by_class"]["withdrawal"][0],
+        "tax_funding_withdrawal": r["breakdown_by_class"]["tax_funding_withdrawal"][0],
         "fund_expenses": r["fund_expenses"][0],
+        "investment_gains": r["investment_gains"][0],
+        "portfolio_deposits": r["portfolio_deposits"][0],
+        "portfolio_withdrawals": r["portfolio_withdrawals"][0],
         "bond_interest": r["breakdown_by_class"]["bond_interest"][0],
         "cash_interest": r["breakdown_by_class"]["cash_interest"][0],
         "qualified_equity_distributions": r["breakdown_by_class"]["qualified_equity_distributions"][0],
@@ -214,9 +221,16 @@ def _build_portfolio_plot_data(core, sim_config):
         if sim_config.include_realestate:
             realestate_series = optional_stats(core["real_estate"])
 
+    # Total Assets includes real estate. Risk analysis always measures
+    # the investable portfolio alone.
+    total_label = "Total Portfolio"
+    if sim_config.include_realestate and sim_config.results_mode != "risk_analysis":
+        total_label = "Total Assets"
+
     return PortfolioPlotData(
         years=years_list,
         percentiles=percentiles,
+        total_label=total_label,
         cash=cash_series,
         bonds=bonds_series,
         realestate=realestate_series,

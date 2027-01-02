@@ -331,15 +331,8 @@ def test_complete_loss_remains_stable_in_later_years(
         ]
     )
 
-    assert results["uncovered_expense"][0] == pytest.approx(
-        [
-            0.0,
-            0.0,
-            10_000.0,
-            10_000.0,
-            10_000.0,
-        ]
-    )
+    # The -100% return precedes year-end transactions, so nothing remains to fund even the first year's spending.
+    assert results["uncovered_expense"][0] == pytest.approx([0.0, 10_000.0, 10_000.0, 10_000.0, 10_000.0])
 
     assert results["expense_amt"][0] == pytest.approx(
         [

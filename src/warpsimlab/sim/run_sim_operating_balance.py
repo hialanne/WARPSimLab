@@ -4,7 +4,6 @@ import numpy as np
 
 from .simulation import run_pipeline
 from src.warpsimlab.plots.plotOperatingBalance import plot_operating_balance
-from src.warpsimlab.plots import io  # ensure io.py is imported
 
 
 def run_sim_operating_balance(husband_portfolio, wife_portfolio, husband, wife, expenses, sim_config, *, root=None):
@@ -36,36 +35,17 @@ def run_sim_operating_balance(husband_portfolio, wife_portfolio, husband, wife, 
     if len(net_profit) > 1:
         operating_balance[1:] = np.cumsum(net_profit[1:])
 
-    # --------------------------
-    # Portfolio value series for coverage test
-    # --------------------------
-    portfolio_plot_data = p["portfolio_plot_data"]
-    portfolio_value = np.array(portfolio_plot_data.percentiles["median"][:end], dtype=float)
+    # A negative operating balance can be fully funded by existing assets.
+    # Only an actual funding gap indicates an unmet financial obligation.
+    funding_gap = p["summary_results"]["funding_gap"][:end]
 
     # Plot
     plot_operating_balance(
         years_to_simulate=years,
         net_profit=net_profit,
         operating_balance=operating_balance,
-        portfolio_value=portfolio_value,   # NEW
+        funding_gap=funding_gap,
         husband=husband,
         wife=wife,
         sim_config=sim_config, root=root)
 
-    # Optional CSV output (reuse existing toggle; write function may or may not exist)
-    if sim_config.output_csv == "Output":
-        # If you already have an IO writer you want to reuse, point to it here.
-        # Otherwise, leave this disabled for now (no new files requested).
-        try:
-            csv_file = io.write_operating_balance_results_csv(
-                p["years_list"],
-                net_profit,
-                operating_balance,
-                sim_config,
-                prefix="operating_balance_simulation"
-            )
-            if csv_file:
-                print(f"Operating balance simulation results written to: {csv_file}")
-        except AttributeError:
-            # No writer exists; silently skip to avoid adding new files/functions.
-            pass

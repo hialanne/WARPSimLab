@@ -89,9 +89,6 @@ def make_sim(*, years, inflation_rate=0.0, inflation_mode="nominal"):
         retirement_withdraw_dollars=0.0,
         always_use_expense_mode=True,
         scenario_expense_multiplier=1.0,
-        household_eq_target=None,
-        household_bd_target=None,
-        household_cs_target=None,
         roth_flows=[],
     )
 

@@ -145,6 +145,9 @@ def make_config(
     sim_type="portfolio_sim",
     second_person_enabled=False,
     post_tax_equity_dividend_yield=0.0,
+    deterministic_bd_return=0.0,
+    use_fund_expenses=False,
+    fund_expense=0.0,
 ):
     config = types.SimpleNamespace(
         include_realestate=include_realestate,
@@ -156,18 +159,15 @@ def make_config(
         sim_type=sim_type,
         second_person_enabled=second_person_enabled,
         post_tax_equity_dividend_yield=post_tax_equity_dividend_yield,
+        use_fund_expenses=use_fund_expenses,
+        fund_expense=fund_expense,
     )
-    run_context = RunContext(post_tax_equity_dividend_yield_normalized=post_tax_equity_dividend_yield)
+    run_context = RunContext(post_tax_equity_dividend_yield_normalized=post_tax_equity_dividend_yield, deterministic_bd_return=deterministic_bd_return)
     return config, run_context
 
 @pytest.fixture(autouse=True)
 def patch_portfolio_state(monkeypatch):
     monkeypatch.setattr(pe, "PortfolioState", DummyPortfolioState)
-
-
-def test_initialize_portfolio_returns_inputs():
-    out = pe.initialize_portfolio(1, 2, 3, 4, 5, 6)
-    assert out == (1, 2, 3, 4, 5, 6)
 
 
 def test_create_sim_portfolio_original_allocation_records_ratios_and_keeps_holdings():
@@ -327,20 +327,20 @@ def test_survivor_merge_uses_deceased_current_allocation_when_original_category_
     assert deceased.total_value == 0
 
 
-def test_estimate_household_post_tax_income_components_single_uses_realized_returns_and_dividend_yield():
-    # Taxable interest is the positive realized bond/cash return; the former interest-yield inputs were removed.
+def test_estimate_household_post_tax_income_components_single_uses_average_bond_return_and_dividend_yield():
+    # Bond interest is the prepared average return, not this year's 5%. Cash interest is the realized cash return.
     ps = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=1000, bd_post=2000, cs_post=500)
     empty = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=0, bd_post=0, cs_post=0)
-    cfg, run_context = make_config(post_tax_equity_dividend_yield=0.03)
+    cfg, run_context = make_config(post_tax_equity_dividend_yield=0.03, deterministic_bd_return=0.04)
 
     bond_interest, cash_interest, qualified, total, h_total, w_total = pe.estimate_household_post_tax_income_components(
         ps, empty, cfg, equity_return=0.07, bond_return=0.05, cash_return=0.02, run_context=run_context)
 
-    assert bond_interest == pytest.approx(100.0)
+    assert bond_interest == pytest.approx(80.0)
     assert cash_interest == pytest.approx(10.0)
     assert qualified == pytest.approx(30.0)
-    assert total == pytest.approx(140.0)
-    assert h_total == pytest.approx(140.0)
+    assert total == pytest.approx(120.0)
+    assert h_total == pytest.approx(120.0)
     assert w_total == pytest.approx(0.0)
 
 
@@ -362,7 +362,7 @@ def test_estimate_household_post_tax_income_components_two_people():
         bd_post=500,
         cs_post=500,
     )
-    cfg, run_context = make_config(second_person_enabled=True, post_tax_equity_dividend_yield=0.03)
+    cfg, run_context = make_config(second_person_enabled=True, post_tax_equity_dividend_yield=0.03, deterministic_bd_return=0.04)
 
     bond_interest, cash_interest, qualified_equity_distributions, total, h_total, w_total = (
         pe.estimate_household_post_tax_income_components(h, w, cfg, equity_return=0.0, bond_return=0.04, cash_return=0.02, run_context=run_context)
@@ -376,115 +376,63 @@ def test_estimate_household_post_tax_income_components_two_people():
     assert w_total == pytest.approx(45.0)
 
 
-def test_apply_post_tax_income_components_to_income_updates_structure():
-    income = {
-        "by_class": {
-            "bond_interest": 1.0,
-            "cash_interest": 2.0,
-            "qualified_equity_distributions": 3.0,
-        },
-        "by_person": {
-            "husband": 10.0,
-            "wife": 20.0,
-        },
-        "total": 100.0,
-    }
-
-    post_tax_income = {
-        "bond_interest": 5.0,
-        "cash_interest": 6.0,
-        "qualified_equity_distributions": 7.0,
-        "total": 18.0,
-        "by_person": {
-            "husband": {"total": 11.0},
-            "wife": {"total": 7.0},
-        },
-    }
-
-    out = pe.apply_post_tax_income_components_to_income(
-        income,
-        post_tax_income,
-        second_person_enabled=True,
-    )
-
-    assert out["by_class"]["bond_interest"] == pytest.approx(6.0)
-    assert out["by_class"]["cash_interest"] == pytest.approx(8.0)
-    assert out["by_class"]["qualified_equity_distributions"] == pytest.approx(10.0)
-    assert out["by_person"]["husband"] == pytest.approx(21.0)
-    assert out["by_person"]["wife"] == pytest.approx(27.0)
-    assert out["total"] == pytest.approx(118.0)
+@pytest.mark.parametrize("returns, average_bond, expected", [
+    # A 1% fee on the grown balance takes 1.10%, 1.05% and 1.02% of the opening balances.
+    ((0.10, 0.05, 0.02), 0.04, (0.03 - 0.011, 0.04 - 0.0105, 0.02 - 0.0102)),
+    # A bond loss lowers the fee, not the assumed 4% yield.
+    ((0.10, -0.20, 0.02), 0.04, (0.03 - 0.011, 0.04 - 0.008, 0.02 - 0.0102)),
+    # Fees above the bond and cash yields leave zero there and do not reduce the dividend.
+    ((0.10, 0.05, 0.005), 0.01, (0.03 - 0.011, 0.0, 0.0)),
+    # A 98% loss leaves 2% to distribute and a fee of 0.02%.
+    ((-0.98, 0.0, 0.0), -0.01, (0.02 - 0.0002, 0.0, 0.0)),
+])
+def test_taxable_distributions_pay_their_own_fund_expense_and_never_fall_below_zero(returns, average_bond, expected):
+    h = DummyPortfolioState(eq_pre=9e6, bd_pre=9e6, cs_pre=9e6, eq_post=100_000, bd_post=200_000, cs_post=300_000)
+    w = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=50_000, bd_post=20_000, cs_post=10_000)
+    cfg, run_context = make_config(second_person_enabled=True, post_tax_equity_dividend_yield=0.03, deterministic_bd_return=average_bond,
+                                   use_fund_expenses=True, fund_expense=0.01)
+    bond, cash, qualified, total, h_total, w_total = pe.estimate_household_post_tax_income_components(h, w, cfg, *returns, run_context=run_context)
+    stock_rate, bond_rate, cash_rate = expected
+    assert (qualified, bond, cash) == pytest.approx((150_000 * stock_rate, 220_000 * bond_rate, 310_000 * cash_rate), abs=1e-9)
+    assert h_total == pytest.approx(100_000 * stock_rate + 200_000 * bond_rate + 300_000 * cash_rate, abs=1e-9)
+    assert w_total == pytest.approx(50_000 * stock_rate + 20_000 * bond_rate + 10_000 * cash_rate, abs=1e-9)
+    assert total == pytest.approx(h_total + w_total, abs=1e-9)
 
 
-def test_apply_returns_deterministic_branch_applies_means_to_all_buckets_and_real_estate():
-    ps = DummyPortfolioState(
-        eq_pre=100,
-        bd_pre=100,
-        cs_pre=100,
-        eq_post=100,
-        bd_post=100,
-        cs_post=100,
-        re_post=100,
-    )
-    pe.apply_returns(ps, 0.10, 0.05, 0.01, 0.02)
-
-    assert ps.eq_pre == pytest.approx(110.0)
-    assert ps.bd_pre == pytest.approx(105.0)
-    assert ps.cs_pre == pytest.approx(101.0)
-    assert ps.eq_post == pytest.approx(110.0)
-    assert ps.bd_post == pytest.approx(105.0)
-    assert ps.cs_post == pytest.approx(101.0)
-    assert ps.re_post == pytest.approx(102.0)
+def test_disabled_fund_expense_does_not_reduce_taxable_distributions():
+    port = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=1000, bd_post=1000, cs_post=1000)
+    cfg, run_context = make_config(post_tax_equity_dividend_yield=0.03, deterministic_bd_return=0.04, use_fund_expenses=False, fund_expense=0.01)
+    result = pe.estimate_household_post_tax_income_components(port, port, cfg, 0.07, 0.04, 0.02, run_context=run_context)
+    assert result[:4] == pytest.approx((40.0, 20.0, 30.0, 90.0))
 
 
-# Commenting out.  The code no longer clamps.  This is safe as we will never have portfolio losses greater
-#   than -100% (or -1.0)
-'''
-def test_apply_returns_clamps_to_zero_when_negative():
-    ps = DummyPortfolioState(
-        eq_pre=10,
-        bd_pre=10,
-        cs_pre=10,
-        eq_post=10,
-        bd_post=10,
-        cs_post=10,
-        re_post=10,
-    )
-    cfg, run_context = make_config(
-        results_mode="not-monte-carlo",
-        sim_type="portfolio_sim",
-        eq_mean=-2.0,
-        bd_mean=-2.0,
-        cs_mean=-2.0,
-        re_mean=-2.0,
-    )
+FINANCIAL_BUCKETS = [f"{asset}_{account}" for account in ("pre", "post", "roth") for asset in ("eq", "bd", "cs")] + ["hsa_eq", "hsa_bd", "hsa_cs"]
 
-    pe.apply_returns(
-        ps,
-        cfg.eq_mean,
-        cfg.bd_mean,
-        cfg.cs_mean,
-        cfg.re_mean,
-    )
 
-    assert ps.eq_pre == 0.0
-    assert ps.bd_pre == 0.0
-    assert ps.cs_pre == 0.0
-    assert ps.eq_post == 0.0
-    assert ps.bd_post == 0.0
-    assert ps.cs_post == 0.0
-    assert ps.re_post == 0.0
-'''
+@pytest.mark.parametrize("fee", [0.0, 0.10])
+def test_total_returns_reach_every_bucket_before_a_fee_that_excludes_real_estate(fee):
+    # Twelve different balances: 100, 200, ... 1,200. Each keeps its own asset return, then the same share pays the fee.
+    opening = {name: 100.0 * (index + 1) for index, name in enumerate(FINANCIAL_BUCKETS)}
+    ps = DummyPortfolioState(**opening, re_post=1_000)
+    returns = {"eq": 0.10, "bd": 0.05, "cs": -0.01, "re": 0.02}
+    removed = pe.apply_total_returns_and_fund_expenses(ps, returns, fee)
+    grown = {}
+    for name, value in opening.items():
+        asset = name.replace("hsa_", "")[:2]
+        grown[name] = value * (1 + returns[asset])
+        assert getattr(ps, name) == pytest.approx(grown[name] * (1 - fee)), name
+    assert ps.re_post == pytest.approx(1_020.0)
+    assert removed == pytest.approx(sum(grown.values()) * fee)
 
-def test_apply_fund_expenses_reduces_all_components_and_returns_removed_amount():
-    ps = DummyPortfolioState(eq_pre=100, bd_pre=50, cs_pre=50, eq_post=100, bd_post=50, cs_post=50)
-    total_before = ps.total_value
 
-    removed = pe.apply_fund_expenses(ps, fund_expense=0.10)
-
-    total_after = ps.total_value
-
-    assert total_after == pytest.approx(total_before * 0.90)
-    assert removed == pytest.approx(total_before - total_after)
+def test_total_returns_reject_a_missing_real_estate_return_only_when_real_estate_is_owned():
+    returns = {"eq": 0.10, "bd": 0.0, "cs": 0.0, "re": float("nan")}
+    renter = DummyPortfolioState(eq_pre=100, bd_pre=0, cs_pre=0, eq_post=0, bd_post=0, cs_post=0)
+    pe.apply_total_returns_and_fund_expenses(renter, returns, 0.0)
+    assert (renter.eq_pre, renter.re_post) == (pytest.approx(110.0), 0.0)
+    owner = DummyPortfolioState(eq_pre=100, bd_pre=0, cs_pre=0, eq_post=0, bd_post=0, cs_post=0, re_post=100)
+    with pytest.raises(ValueError, match="real estate"):
+        pe.apply_total_returns_and_fund_expenses(owner, returns, 0.0)
 
 
 def test_rebalance_original_allocation_uses_stored_ratios():
@@ -577,78 +525,6 @@ def test_rebalance_preset_uses_preset_ratios():
     assert ps.cs_post == pytest.approx(40.0)
 
 
-def test_apply_net_income_proportionally_positive_adds_to_post_tax_proportionally():
-    ps = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=50, bd_post=30, cs_post=20)
-
-    total = pe.apply_net_income_proportionally(ps, net_change=100)
-
-    assert ps.eq_post == pytest.approx(50 + 100 * 0.5)
-    assert ps.bd_post == pytest.approx(30 + 100 * 0.3)
-    assert ps.cs_post == pytest.approx(20 + 100 * 0.2)
-    assert total == pytest.approx(ps.total_value)
-
-
-def test_apply_net_income_proportionally_uses_pre_ratios_when_post_empty():
-    ps = DummyPortfolioState(eq_pre=60, bd_pre=30, cs_pre=10, eq_post=0, bd_post=0, cs_post=0)
-
-    pe.apply_net_income_proportionally(ps, net_change=100)
-
-    assert ps.eq_post == pytest.approx(60.0)
-    assert ps.bd_post == pytest.approx(30.0)
-    assert ps.cs_post == pytest.approx(10.0)
-
-
-def test_apply_net_income_proportionally_defaults_to_thirds_when_all_empty():
-    ps = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=0, bd_post=0, cs_post=0)
-
-    pe.apply_net_income_proportionally(ps, net_change=90)
-
-    assert ps.eq_post == pytest.approx(30.0)
-    assert ps.bd_post == pytest.approx(30.0)
-    assert ps.cs_post == pytest.approx(30.0)
-
-
-def test_apply_net_income_proportionally_negative_clamps_components_to_zero():
-    ps = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=10, bd_post=10, cs_post=10)
-
-    pe.apply_net_income_proportionally(ps, net_change=-100)
-
-    assert ps.eq_post == pytest.approx(0.0)
-    assert ps.bd_post == pytest.approx(0.0)
-    assert ps.cs_post == pytest.approx(0.0)
-
-
-def test_apply_net_income_proportionally_pre_positive_adds_to_pre_tax_proportionally():
-    ps = DummyPortfolioState(eq_pre=50, bd_pre=30, cs_pre=20, eq_post=0, bd_post=0, cs_post=0)
-
-    total = pe.apply_net_income_proportionally_pre(ps, net_change=100)
-
-    assert ps.eq_pre == pytest.approx(100.0)
-    assert ps.bd_pre == pytest.approx(60.0)
-    assert ps.cs_pre == pytest.approx(40.0)
-    assert total == pytest.approx(ps.total_value)
-
-
-def test_get_pre_tax_ratios_returns_current_ratios():
-    ps = DummyPortfolioState(eq_pre=60, bd_pre=30, cs_pre=10, eq_post=0, bd_post=0, cs_post=0)
-
-    out = pe.get_pre_tax_ratios(ps)
-
-    assert out["equity"] == pytest.approx(0.6)
-    assert out["bonds"] == pytest.approx(0.3)
-    assert out["cash"] == pytest.approx(0.1)
-
-
-def test_get_pre_tax_ratios_empty_returns_thirds():
-    ps = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=0, bd_post=0, cs_post=0)
-
-    out = pe.get_pre_tax_ratios(ps)
-
-    assert out["equity"] == pytest.approx(1 / 3)
-    assert out["bonds"] == pytest.approx(1 / 3)
-    assert out["cash"] == pytest.approx(1 / 3)
-
-
 def test_create_empty_sim_portfolio_returns_zeros():
     cfg, run_context = make_config(include_realestate=True)
 
@@ -661,42 +537,6 @@ def test_create_empty_sim_portfolio_returns_zeros():
     assert ps.bd_post == 0.0
     assert ps.cs_post == 0.0
     assert ps.re_post == 0.0
-
-
-def test_deduct_post_tax_amount_single_person_proportional():
-    h = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=50, bd_post=30, cs_post=20)
-    w = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=0, bd_post=0, cs_post=0)
-    cfg, run_context = make_config(second_person_enabled=False)
-
-    deducted = pe.deduct_post_tax_amount(h, w, amount=40, sim_config=cfg)
-
-    assert deducted == pytest.approx(40.0)
-    assert h.eq_post == pytest.approx(30.0)
-    assert h.bd_post == pytest.approx(18.0)
-    assert h.cs_post == pytest.approx(12.0)
-
-
-def test_deduct_post_tax_amount_two_people_splits_by_household_post_tax():
-    h = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=60, bd_post=20, cs_post=20)
-    w = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=20, bd_post=20, cs_post=10)
-    cfg, run_context = make_config(second_person_enabled=True)
-
-    deducted = pe.deduct_post_tax_amount(h, w, amount=60, sim_config=cfg)
-
-    assert deducted == pytest.approx(60.0)
-    assert h.total_value_post == pytest.approx(100.0 - (60.0 * (100.0 / 150.0)))
-    assert w.total_value_post == pytest.approx(50.0 - (60.0 * (50.0 / 150.0)))
-
-
-def test_deduct_post_tax_amount_cannot_exceed_available():
-    h = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=10, bd_post=0, cs_post=0)
-    w = DummyPortfolioState(eq_pre=0, bd_pre=0, cs_pre=0, eq_post=0, bd_post=0, cs_post=0)
-    cfg, run_context = make_config(second_person_enabled=False)
-
-    deducted = pe.deduct_post_tax_amount(h, w, amount=50, sim_config=cfg)
-
-    assert deducted == pytest.approx(10.0)
-    assert h.total_value_post == pytest.approx(0.0)
 
 
 def test_apply_net_income_single_positive_adds_to_eq_post_only():

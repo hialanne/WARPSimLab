@@ -349,9 +349,9 @@ def test_post_tax_income_components_record_owner_investment_income_without_chang
                             re_post=0.0)
     w_port = PortfolioState(eq_pre=0.0, bd_pre=0.0, cs_pre=0.0, eq_post=20_000.0, bd_post=40_000.0, cs_post=5_000.0,
                             re_post=0.0)
-    run_context = RunContext(post_tax_equity_dividend_yield_normalized=0.02)
+    run_context = RunContext(post_tax_equity_dividend_yield_normalized=0.02, deterministic_bd_return=0.04)
     for second_person_enabled in (True, False):
-        config = SimpleNamespace(second_person_enabled=second_person_enabled, post_tax_equity_dividend_yield=0.02)
+        config = SimpleNamespace(second_person_enabled=second_person_enabled, post_tax_equity_dividend_yield=0.02, use_fund_expenses=False)
         detail = StateTaxIncome()
         plain = portfolioEngine.estimate_household_post_tax_income_components(
             h_port, w_port, config, 0.05, 0.04, -0.01, run_context=run_context)

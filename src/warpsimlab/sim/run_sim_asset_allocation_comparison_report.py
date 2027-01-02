@@ -11,7 +11,9 @@ from .simulation import run_pipeline, build_comparison_mc_config
 from .engines import diagnosticEngine
 
 from src.warpsimlab.reports.report_data import AssetAllocationComparisonReportData
-from src.warpsimlab.reports.asset_allocation_comparison_report import generate_asset_allocation_comparison_report
+from src.warpsimlab.reports.asset_allocation_comparison_report import (
+    format_current_plot, format_alternative_plot, generate_asset_allocation_comparison_report,
+)
 from src.warpsimlab.reports.report_common import get_report_output_folder, safe_report_id
 from src.warpsimlab.reports.report_plot_helpers import save_portfolio_projection_report_plot
 
@@ -24,15 +26,32 @@ def _build_report_metadata(sim_config, years):
     end_year = start_year + years
     now = datetime.now()
 
+    sequence_risk_note = ""
+    if sim_config.sequence_risk_enabled and sim_config.sequence_risk_timing != "None":
+        sequence_risk_note = (
+            f"Sequence Risk: {sim_config.sequence_risk_timing}, "
+            f"{sim_config.sequence_risk_depth.lower()} severity, "
+            f"{sim_config.sequence_risk_length.lower()} duration. "
+            "The downturn applies to both the ending portfolio projection and Monte Carlo simulations."
+        )
+
     return {
         "Report Title": "Asset Allocation Comparison Report",
+        "Sequence Risk Note": sequence_risk_note,
         "Generated Timestamp": now.isoformat(timespec="seconds"),
-        "Projection Period": f"{start_year}-{end_year} ({years} Years)",
+        "Projection Period": f"{start_year}-{end_year}",
         "Report Basis": (
             "Real Dollars (Inflation Adjusted)"
             if getattr(sim_config, "inflation_mode", None) == "real"
             else "Raw Dollars (Future Nominal Values)"
         ),
+        "Market Statistics": sim_config.market_period_selection["statistics"],
+        "Market Adjustments": sim_config.market_period_selection["adjustments"],
+        "Inflation Delta": sim_config.inflation_delta,
+        "Annual Rebalancing": sim_config.rebalance_every_year,
+        "Fund Expenses Enabled": sim_config.use_fund_expenses,
+        "Fund Expense Rate": sim_config.fund_expense,
+        "Spending Mode": "Expense Mode" if sim_config.always_use_expense_mode else "Withdrawal Mode",
         "Report ID": now.strftime("%Y-%m-%d_%H_%M_%S"),
     }
 
@@ -213,6 +232,9 @@ def _generate_allocation_plots(
 
     for key in ("current", "minus_20", "plus_20"):
         case = plot_cases[key]
+        if key != "current" and case is plot_cases["current"]:
+            continue
+
         plot_data = case["portfolio_plot_data"]
 
         image_path = save_portfolio_projection_report_plot(
@@ -227,6 +249,7 @@ def _generate_allocation_plots(
             x_max=shared_limits["x_max"],
             y_min=shared_limits["y_min"],
             y_max=shared_limits["y_max"],
+            format_axes=format_current_plot if key == "current" else format_alternative_plot,
         )
 
         plot_assets[key] = {

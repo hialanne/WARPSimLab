@@ -31,6 +31,7 @@ def make_config(
     overlay_profit_loss=False,
     overlay_retirement_age=False,
     second_person_enabled=False,
+    include_realestate=False,
     use_snapshot_annotations=False,
     annotation_strings=None,
 ):
@@ -50,6 +51,7 @@ def make_config(
         overlay_profit_loss=overlay_profit_loss,
         overlay_retirement_age=overlay_retirement_age,
         second_person_enabled=second_person_enabled,
+        include_realestate=include_realestate,
         use_snapshot_annotations=use_snapshot_annotations,
         annotation_strings=annotation_strings,
     )
@@ -299,11 +301,25 @@ def test_draw_yearly_income_annotates_first_year_of_each_supplied_source(sim_typ
         cfg = make_config(sim_type=sim_type, annotate_plots=True)
         draw_yearly_income(ax, 5, np.zeros(6), np.full(6, 200.0), breakdown, np.zeros(6), np.zeros(6), None, None, cfg)
 
-        labels = {"ss": "SS", "pension": "Pension", "annuity": "Annuity", "rmd": "RMD", "withdrawal": "Portfolio Withdrawals"}
+        labels = {"ss": "SS", "pension": "Pension", "annuity": "Annuity", "rmd": "RMD", "withdrawal": "Cash from Portfolio"}
         expected = {}
         for offset, (key, start) in enumerate(starts.items()):
             expected[f"Start {labels[key]}"] = (start, 100.0 + offset)
         assert {text.get_text(): text.xy for text in ax.texts} == expected
+    finally:
+        plt.close(fig)
+
+
+@pytest.mark.parametrize("include_realestate, label", [(False, "Cash from Portfolio"), (True, "Cash from Assets")])
+def test_cash_flow_plot_names_real_estate_as_a_source_only_when_it_can_be_spent(include_realestate, label):
+    breakdown = {name: np.full(4, 10.0) for name in ("income", "rmd", "hsa_qualified_withdrawals", "withdrawal")}
+    fig, ax = plt.subplots()
+    try:
+        cfg = make_config(sim_type="cashflow_sim", results_mode="sub_categories", annotate_plots=True, include_realestate=include_realestate)
+        draw_yearly_income(ax, 3, np.zeros(4), np.full(4, 40.0), breakdown, np.zeros(4), np.zeros(4), None, None, cfg)
+        legend = [text.get_text() for text in ax.get_legend().get_texts()]
+        assert legend == ["Income After Payroll Contributions", "RMDs", "HSA Payments", label]
+        assert [text.get_text() for text in ax.texts] == ["Start RMD", f"Start {label}"]
     finally:
         plt.close(fig)
 

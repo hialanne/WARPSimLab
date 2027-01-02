@@ -116,7 +116,18 @@ class YearByYearDetailsReportFrame(ScalableFrameMixin, ttk.Frame):
     def _build_output_options(self, parent):
         row = 0
 
+        row = self._add_section_label_to_frame(parent, "Layout", row)
+        row = self._add_check_path_to_frame(
+            parent,
+            "Insert visual break every 5 years",
+            ["insert_5_year_breaks"],
+            row,
+            "Add a visual separator after every five simulation years in the HTML table.",
+        )
+
+        row += 1
         row = self._add_section_label_to_frame(parent, "Output", row)
+
         row = self._add_check_path_to_frame(
             parent,
             "Generate HTML report",
@@ -126,28 +137,17 @@ class YearByYearDetailsReportFrame(ScalableFrameMixin, ttk.Frame):
         )
         row = self._add_check_path_to_frame(
             parent,
-            "Open HTML report in web browser when complete",
-            ["open_report_in_browser"],
-            row,
-            "Open the generated HTML report in the default web browser when report generation is complete.",
-        )
-        row = self._add_check_path_to_frame(
-            parent,
             "Generate CSV export",
             ["generate_csv"],
             row,
             "Generate a CSV file containing the year-by-year report data.",
         )
-
-        row += 1
-        row = self._add_section_label_to_frame(parent, "Layout", row)
-
         self._add_check_path_to_frame(
             parent,
-            "Insert visual break every 5 years",
-            ["insert_5_year_breaks"],
+            "Open HTML report in web browser when complete",
+            ["open_report_in_browser"],
             row,
-            "Add a visual separator after every five simulation years in the HTML table.",
+            "Open the generated HTML report in the default web browser when report generation is complete.",
         )
 
 

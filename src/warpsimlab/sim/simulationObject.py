@@ -84,8 +84,6 @@ class SimulationConfig:
     calculate_simulated_shortfall_rate: bool | None = None
     annotate_plots: bool = False
     constant_y_plots: bool = False
-    output_csv: str = "None"
-    csv_output_dir: str | None = None
     warpsimlab_version: str = "Unknown"
     loaded_data_file: str | None = None
 
@@ -367,6 +365,8 @@ class YearResult:
     expense_amt: float = 0.0
     uncovered_expense: float = 0.0
     funding_gap: float = 0.0
+    scheduled_withdrawal: float = 0.0
+    reinvested_rmd: float = 0.0
     cash_flow_shortfall: float = 0.0
 
     rmd_h: float = 0.0
@@ -400,6 +400,8 @@ class YearResult:
     qualified_equity_distributions: float = 0.0
 
     fund_expenses: float = 0.0
+    savings_deposits: float = 0.0
+    portfolio_withdrawals: float = 0.0
 
     final_tax_delta: float = 0.0
     final_tax_delta_deducted: float = 0.0

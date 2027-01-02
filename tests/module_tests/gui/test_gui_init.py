@@ -88,9 +88,8 @@ def test_init_vars_loads_market_data_and_defaults(monkeypatch):
     assert gui.simulation_controls["overlay_profit_loss"] is True
     assert gui.simulation_controls["user_annotation_strings"] == []
     assert gui.simulation_controls["state_of_residence"] == gui_init.DEFAULT_STATE_OF_RESIDENCE
-    assert gui.simulation_controls["csv_output_dir"] == os.path.join(
-        "C:\\Users\\TestUser", "Desktop", "WARPSimLab"
-    )
+    # CSV export belongs to the reports alone.
+    assert not {"output_csv", "csv_output_dir"} & set(gui.simulation_controls)
 
     assert "executive_summary" in gui.report_options
     assert "year_by_year_details" in gui.report_options
@@ -242,7 +241,7 @@ def test_new_empty_household_has_no_finances_and_default_plan_settings(monkeypat
 @pytest.mark.parametrize("use_defaults", [False, True])
 def test_new_household_restores_factory_plan_controls_and_keeps_display_preferences(monkeypatch, use_defaults):
     gui, _, _ = _make_edited_household(monkeypatch)
-    preferences = dict(inflation_mode="nominal", results_mode="risk_analysis", constant_y_plots=True, csv_output_dir="custom")
+    preferences = dict(inflation_mode="nominal", results_mode="risk_analysis", constant_y_plots=True)
     gui.simulation_controls.update(preferences)
     gui._new_household(use_defaults=use_defaults)
 

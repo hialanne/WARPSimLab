@@ -47,8 +47,6 @@ def make_sim_config(**overrides):
         constant_y_plots=False,
         rebalance_every_year=False,
         include_realestate=True,
-        output_csv="None",
-        csv_output_dir=None,
         retirement_withdraw_mode="None",
         retirement_withdraw_pct=0.04,
         retirement_withdraw_dollars=0,
@@ -228,6 +226,12 @@ def build_synthetic_core(total_assets):
         "hsa_assets": zeros.copy(),
         "cash_flow_shortfall": zeros.copy(),
         "funding_gap": zeros.copy(),
+        "scheduled_withdrawal": zeros.copy(),
+        "reinvested_rmd": zeros.copy(),
+        "taxable_special_income": zeros.copy(),
+        "investment_gains": zeros.copy(),
+        "portfolio_deposits": zeros.copy(),
+        "portfolio_withdrawals": zeros.copy(),
         "qcd_husband": zeros.copy(),
         "qcd_wife": zeros.copy(),
         "qcd_rmd_offset_husband": zeros.copy(),
@@ -399,6 +403,10 @@ class FakePortfolio:
         )
 
     @property
+    def total_value_equity(self):
+        return self.eq_pre + self.eq_post + self.eq_roth + self.hsa_eq
+
+    @property
     def total_value_cash(self):
         return self.cs_pre + self.cs_post + self.cs_roth + self.hsa_cs
 
@@ -428,9 +436,6 @@ def install_minimal_core_engine_mocks(run_sim_core_module, monkeypatch):
     def create_empty_sim_portfolio(*args, **kwargs):
         return FakePortfolio()
 
-    def compute_household_allocation_targets(*args, **kwargs):
-        return None
-
     def estimate_household_post_tax_income_components(*args, **kwargs):
         return (
             0.0,  # bond_interest
@@ -440,39 +445,6 @@ def install_minimal_core_engine_mocks(run_sim_core_module, monkeypatch):
             0.0,  # husband total
             0.0,  # wife total
         )
-
-    def apply_returns_and_fund_expenses(port, eq, bd, cs, re, fund_expense):
-        eq_mult = 1.0 + eq
-        bd_mult = 1.0 + bd
-        cs_mult = 1.0 + cs
-        re_mult = 1.0 + re
-        exp_mult = 1.0 - fund_expense
-
-        for attr in ["eq_pre", "eq_post", "eq_roth", "hsa_eq"]:
-            setattr(port, attr, getattr(port, attr) * eq_mult)
-
-        for attr in ["bd_pre", "bd_post", "bd_roth", "hsa_bd"]:
-            setattr(port, attr, getattr(port, attr) * bd_mult)
-
-        for attr in ["cs_pre", "cs_post", "cs_roth", "hsa_cs"]:
-            setattr(port, attr, getattr(port, attr) * cs_mult)
-
-        port.re_post *= re_mult
-
-        total_before = port.total_value
-
-        for attr in [
-            "eq_pre", "bd_pre", "cs_pre",
-            "eq_post", "bd_post", "cs_post",
-            "eq_roth", "bd_roth", "cs_roth",
-            "hsa_eq", "hsa_bd", "hsa_cs",
-        ]:
-            setattr(port, attr, getattr(port, attr) * exp_mult)
-
-        return total_before * fund_expense
-
-    def apply_post_tax_income_components_to_income(income, *args, **kwargs):
-        return income
 
     def apply_pre_tax_contribution(*args, **kwargs):
         return None
@@ -491,35 +463,15 @@ def install_minimal_core_engine_mocks(run_sim_core_module, monkeypatch):
             "uncovered": 0.0,
         }
 
-    def deduct_post_tax_amount(*args, **kwargs):
-        return 0.0
-
-    def apply_returns(port, eq, bd, cs, re):
-        growth = 1.0 + (0.60 * eq + 0.30 * bd + 0.10 * cs)
-        port.total_value *= growth
-        port.total_value_pre *= growth
-        port.total_value_post *= growth
-        port.total_value_cash *= (1.0 + cs)
-        port.total_value_bonds *= (1.0 + bd)
-        port.re_post *= (1.0 + re)
-
-    def apply_fund_expenses(*args, **kwargs):
-        return 0.0
-
     def rebalance(*args, **kwargs):
         return None
 
     monkeypatch.setattr(run_sim_core_module.portfolioEngine, "create_sim_portfolio", create_sim_portfolio)
     monkeypatch.setattr(run_sim_core_module.portfolioEngine, "create_empty_sim_portfolio", create_empty_sim_portfolio)
-    monkeypatch.setattr(run_sim_core_module.portfolioEngine, "compute_household_allocation_targets", compute_household_allocation_targets)
     monkeypatch.setattr(run_sim_core_module.portfolioEngine, "estimate_household_post_tax_income_components", estimate_household_post_tax_income_components)
-    monkeypatch.setattr(run_sim_core_module.portfolioEngine, "apply_post_tax_income_components_to_income", apply_post_tax_income_components_to_income)
     monkeypatch.setattr(run_sim_core_module.portfolioEngine, "apply_pre_tax_contribution", apply_pre_tax_contribution)
     monkeypatch.setattr(run_sim_core_module.portfolioEngine, "apply_net_income_single", apply_net_income_single)
     monkeypatch.setattr(run_sim_core_module.portfolioEngine, "apply_net_income_couple", apply_net_income_couple)
-    monkeypatch.setattr(run_sim_core_module.portfolioEngine, "deduct_post_tax_amount", deduct_post_tax_amount)
-    monkeypatch.setattr(run_sim_core_module.portfolioEngine, "apply_returns", apply_returns)
-    monkeypatch.setattr(run_sim_core_module.portfolioEngine, "apply_fund_expenses", apply_fund_expenses)
     monkeypatch.setattr(run_sim_core_module.portfolioEngine, "rebalance", rebalance)
 
     monkeypatch.setattr(run_sim_core_module.withdrawalEngine, "use_expenses_this_year", lambda *args, **kwargs: False)
@@ -535,6 +487,9 @@ def install_minimal_core_engine_mocks(run_sim_core_module, monkeypatch):
             "hsa": 0.0,
             "rmd": 0.0,
             "total": 0.0,
+            "scheduled": 0.0,
+            "qcd": 0.0,
+            "real_estate": 0.0,
             "by_person": {
                 "husband": 0.0,
                 "wife": 0.0,
@@ -583,4 +538,3 @@ def install_minimal_core_engine_mocks(run_sim_core_module, monkeypatch):
         lambda *args, **kwargs: {"husband": 0.0, "wife": 0.0},
     )
 
-    monkeypatch.setattr(run_sim_core_module.expenseEngine, "calculate_expenses", lambda *args, **kwargs: 0.0)

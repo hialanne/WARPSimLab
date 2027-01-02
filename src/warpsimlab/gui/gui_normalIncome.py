@@ -151,26 +151,45 @@ class NormalIncomeEditFrame(ScalableFrameMixin, ttk.Frame):
             ),
         ]
 
-        fields_full_right = [
-            ("Social Security ($)", "ss", "Annual Social Security benefit"),
-            ("Social Security Start Age", "ss_age", "Age Social Security payments begin"),
-            ("Pension ($)", "pension", "Annual pension income"),
-            ("Pension Start Age", "pension_age", "Age pension payments begin"),
-            (
-                "Pension COLA (% of Inflation)",
-                "pension_inflation_adjustment_pct",
-                "Percentage of annual inflation applied to the pension after it starts." 
-                " 0% = no COLA, 50% = half of inflation, 100% = full inflation adjustment.",
-            ),
-            ("Annuity ($)", "annuity", "Annual annuity income"),
-            ("Annuity Start Age", "annuity_age", "Age annuity payments begin"),
-        ]
+        social_security_tooltip = "Annual Social Security benefit."
 
+        if wife_vars:
+            social_security_tooltip += (
+                "\n\nFollowing the death of a spouse, the survivor receives the larger "
+                "of the two modeled benefits, beginning no earlier than the survivor's "
+                "selected Social Security start age.\n\n"
+                "Separate survivor benefit claiming strategies are not modeled."
+            )
+
+        fields_full_right = [
+            ("Social Security ($)", "ss", social_security_tooltip),
+            ("Social Security Start Age", "ss_age", "Age Social Security payments begin."),
+            (
+                "Pension ($)", "pension",
+                "Enter the annual dollar amount of your first pension payment, without adjusting "
+                "for inflation before payments begin.\n\n"
+                "If already receiving a pension, enter your current annual amount.\n\n"
+                "Pension payments end at death. Survivor benefits are not modeled.",
+            ),
+            ("Pension Start Age", "pension_age", "Age pension payments begin."),
+            (
+                "Pension COLA (% of Inflation)", "pension_inflation_adjustment_pct",
+                "Percentage of annual inflation applied to the pension beginning the year "
+                "after payments start.\n\n"
+                "0% = no COLA, 50% = half of inflation, 100% = full inflation adjustment.",
+            ),
+            (
+                "Annuity ($)", "annuity",
+                "Annual annuity income. Payments remain fixed in nominal dollars and end "
+                "at death. Survivor benefits are not modeled.",
+            ),
+            ("Annuity Start Age", "annuity_age", "Age annuity payments begin."),
+        ]
 
         fields_basic = [
             ("Income ($)", "income", "Annual gross earned income"),
             ("Retirement Age", "retire_age", "Age at which earned income stops"),
-            ("Social Security ($)", "ss", "Annual Social Security benefit"),
+            ("Social Security ($)", "ss", social_security_tooltip),
         ]
 
 

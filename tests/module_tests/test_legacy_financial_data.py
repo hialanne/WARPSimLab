@@ -105,7 +105,7 @@ def test_pin_reaches_the_qcd_limit():
 
 def test_pin_reaches_irmaa_tiers_and_surcharges():
     # At 0% inflation neither base year changes the thresholds, so the legacy and bundled tiers are directly distinct.
-    config = make_config(market_period_selection=make_market_period_selection(inflation=0.0))
+    config = make_config(market_period_selection=make_market_period_selection(inflation=0.0), irmaa_enabled=True)
     person = SimpleNamespace(medicare_start_age=65)
 
     def medicare():
@@ -114,7 +114,9 @@ def test_pin_reaches_irmaa_tiers_and_surcharges():
         medicareEngine.initialize_medicare_engine_for_simulation(config, run_context=run_context, path_context=path_context)
         levels = []
         for magi in (109_000.0, 109_000.01, 218_000.01):
-            levels.append(medicareEngine.get_irmaa_level(magi, 0, True, config, run_context=run_context, path_context=path_context))
+            result = medicareEngine.calculate_household_irmaa(person, person, 70, 0, 0, False, True, False, magi, True, True,
+                                                              config, run_context=run_context, path_context=path_context)
+            levels.append(result["level"])
         surcharge = medicareEngine.calculate_person_irmaa(person, 70, 2, 0, config, run_context=run_context, path_context=path_context)
         return levels, surcharge
 

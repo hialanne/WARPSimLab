@@ -7,6 +7,7 @@ import pytest
 from src.warpsimlab.sim import run_sim_risk_reports as mod
 from src.warpsimlab.sim.engines.statsCollector import compute_depletion_statistics
 from src.warpsimlab.sim.simulationObject import RunContext
+from tests.architectural_helpers import make_person
 
 
 def test_failure_statistics_counts_first_depletion_even_after_recovery():
@@ -36,12 +37,28 @@ def test_historical_ranking_breaks_depleted_ties_by_first_failure():
     assets = [[100, 0, 0], [100, 50, 0], [100, 100, 300], [100, 100, 200]]
     core = {"historical_window_start_year": [1929, 1930, 1980, -1],
             "historical_window_end_year": [1931, 1932, 1982, -1]}
-    insights = mod._build_historical_insights(core, assets, {"Simulated Shortfall Rate": 50})
+    insights = mod._build_historical_insights(core, assets)
     assert insights["Best Indices"] == [2, 1, 0]
     assert insights["Worst Indices"] == [0, 1, 2]
     assert insights["Worst Retirement Years"][0]["Retirement Start Year"] == 1929
-    assert insights["Commentary"]
-    assert mod._build_historical_insights({}, assets, {}) == {}
+    assert insights["Worst Retirement Years"][0]["Historical Window End Year"] == 1931
+    # Supplied end years replace the core's, which cover the configured horizon even when a death ends the plan early.
+    insights = mod._build_historical_insights(core, assets, np.array([1930, 1931, 1981, -1]))
+    ends = {row["Retirement Start Year"]: row["Historical Window End Year"] for row in insights["Best Retirement Years"]}
+    assert ends == {1929: 1930, 1930: 1931, 1980: 1981}
+    assert mod._build_historical_insights({}, assets) == {}
+
+
+def test_projection_details_ages_and_return_years():
+    couple, single = SimpleNamespace(second_person_enabled=True), SimpleNamespace(second_person_enabled=False)
+    young, old = make_person(age=60, modeled_death_age=62), make_person(age=70, modeled_death_age=73)
+    # The last death ends the projection: that year is a snapshot without returns. Ages stop at the age of death.
+    assert mod._projection_details(couple, young, old, 3) == ({"Your Age": [60, 61, 62, ""], "Spouse Age": [70, 71, 72, 73]}, 2)
+    # Another living person keeps every year a return year.
+    assert mod._projection_details(couple, young, make_person(age=70), 3)[1] == 3
+    # A disabled second person neither appears nor extends the plan.
+    assert mod._projection_details(single, young, make_person(age=70), 2) == ({"Your Age": [60, 61, 62]}, 1)
+    assert mod._projection_details(single, make_person(age=60, modeled_death_age=80), old, 3)[1] == 3
 
 
 @pytest.mark.parametrize("runner,mode", [(mod.run_sim_monte_carlo_risk_report, "monte_carlo"), (mod.run_sim_historical_window_risk_report, "historical_windows")])
@@ -95,7 +112,7 @@ def test_report_assembly_selects_options_and_effective_horizon(monkeypatch, scen
     monkeypatch.setattr(mod, "_build_risk_plot_assets", Mock(return_value={}))
     generate = Mock(return_value="risk.html")
     monkeypatch.setattr(mod, "generate_risk_report", generate)
-    assert mod._build_and_generate_risk_report(pipeline, config, None, None, risk_analysis_mode="monte_carlo") == "risk.html"
+    assert mod._build_and_generate_risk_report(pipeline, config, make_person(), make_person(), risk_analysis_mode="monte_carlo") == "risk.html"
     report = generate.call_args.args[0]
     assert report.report_options == {"include_csv": True}
     assert report.analysis_summary["Years Simulated"] == 1
@@ -120,7 +137,7 @@ def test_monte_carlo_report_distinguishes_selected_simulations_from_standard_dep
     generate = Mock(return_value="risk.html")
     monkeypatch.setattr(mod, "generate_risk_report", generate)
 
-    mod._build_and_generate_risk_report(pipeline, config, None, None, risk_analysis_mode="monte_carlo")
+    mod._build_and_generate_risk_report(pipeline, config, make_person(), make_person(), risk_analysis_mode="monte_carlo")
     report = generate.call_args.args[0]
 
     # Selected-count results use every report path.
@@ -146,12 +163,16 @@ def test_historical_report_uses_pipeline_statistics_for_every_window(monkeypatch
     generate = Mock(return_value="risk.html")
     monkeypatch.setattr(mod, "generate_risk_report", generate)
 
-    mod._build_and_generate_risk_report(pipeline, config, None, None, risk_analysis_mode="historical_windows")
+    mod._build_and_generate_risk_report(pipeline, config, make_person(), make_person(), risk_analysis_mode="historical_windows")
     report = generate.call_args.args[0]
 
     assert report.failure_statistics == mod._build_failure_statistics(stats)
     assert report.failure_statistics["Scenario Count"] == 3
     assert report.failure_statistics["Portfolio Depleted Count"] == 2
+    assert report.failure_statistics["Simulated Shortfall Rate"] == pytest.approx(200 / 3)
+    # The third window recovers after depleting in its first year and still counts as depleted then.
+    worst = report.historical_insights["Worst Retirement Years"]
+    assert [(row["Retirement Start Year"], row["Depletion Offset"]) for row in worst] == [(1992, 1), (1990, 2), (1991, None)]
     assert report.analysis_summary["Historical Window Count"] == 3
     assert report.analysis_summary["Earliest Simulation Start Year"] == 1990
     assert report.analysis_summary["Latest Simulation Start Year"] == 1992

@@ -251,15 +251,6 @@ def prepare_market_path_sampling(sim_config, run_context=None):
     raise ValueError(f"Unsupported risk_analysis_mode: {mode}")
 
 
-def _sequence_risk_length_to_years(length_label):
-    mapping = {
-        "Short": 1,
-        "Medium": 3,
-        "Long": 5,
-    }
-    return mapping.get(length_label, 3)
-
-
 def _sequence_risk_depth_to_base_shocks(depth_label):
     """
     Return per-asset shocked annual returns for the peak downturn year.

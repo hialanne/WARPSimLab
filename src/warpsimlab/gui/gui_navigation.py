@@ -7,8 +7,7 @@ from pathlib import Path
 import traceback
 
 from src.warpsimlab.gui.gui_utils import (
-    create_dropdown_button, create_top_button, dismiss_active_popup, noop, set_tk_button_soft_disabled
-)
+    create_dropdown_button, dismiss_active_popup, noop, set_tk_button_soft_disabled)
 from src.warpsimlab.gui.gui_scaling import ScalableClientMixin
 
 MODE_DEBUG = False
@@ -137,6 +136,17 @@ class PortfolioSimulatorGUI_NavigationMixin(ScalableClientMixin):
                 label="Cumulative Operating Balance",
                 command=lambda: self.run_simulation_from_gui(sim_type="operating_balance_sim"),
             )
+
+
+    def _update_operating_balance_menu(self):
+        if not self._advanced_only():
+            return
+
+        state = "disabled"
+        if self.simulation_controls.get("always_use_expense_mode", False):
+            state = "normal"
+
+        self.results_menu.entryconfigure("Cumulative Operating Balance", state=state)
 
 
     def _apply_mode_to_results_button(self):
@@ -418,7 +428,7 @@ class PortfolioSimulatorGUI_NavigationMixin(ScalableClientMixin):
             row=0, column=6, padx=(25, 15), pady=2
         )
         self.results_button.configure(font=self._navigation_font)
-        self.results_menu.configure(font=self._menu_font)
+        self.results_menu.configure(font=self._menu_font, postcommand=self._update_operating_balance_menu)
 
         self.reports_button, self.reports_menu, self._show_reports_menu = create_dropdown_button(
             self.button_frame, text="Reports \u25BE", menu_labels_and_commands=[],

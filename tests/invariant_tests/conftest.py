@@ -189,8 +189,6 @@ def make_case(tmp_path):
             constant_y_plots=constant_y_plots,
             rebalance_every_year=rebalance_every_year,
             include_realestate=include_realestate,
-            output_csv="None",
-            csv_output_dir=str(tmp_path),
             retirement_withdraw_mode=retirement_withdraw_mode,
             retirement_withdraw_pct=retirement_withdraw_pct,
             retirement_withdraw_dollars=retirement_withdraw_dollars,

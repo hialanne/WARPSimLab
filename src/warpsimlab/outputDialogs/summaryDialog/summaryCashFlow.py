@@ -2,148 +2,165 @@
 
 from tkinter import ttk
 
+from src.warpsimlab.sim.engines.withdrawalEngine import use_expenses_this_year
+
 
 def build_cash_flow_tab(dialog, notebook):
     cash_flow_tab = ttk.Frame(notebook, padding=(15, 5))
     notebook.add(cash_flow_tab, text="Cash Flow")
 
-    header_font = dialog._report_header_font
     body_font = dialog._report_body_font
-    body_font_bold = dialog._report_body_bold_font
-    column_label_font = dialog._report_body_font
-    column_label_bold_font = dialog._report_body_bold_font
-
+    bold_font = dialog._report_body_bold_font
     r = dialog.results
+    
+    cash_source_label = "Cash from Portfolio"
+    if dialog.sim_config.include_realestate:
+        cash_source_label = "Cash from Assets"
+
     column_indices = dialog._get_display_indices()
-    dialog._add_year_headers(cash_flow_tab, column_indices, header_font)
+    dialog._add_year_headers(cash_flow_tab, column_indices, dialog._report_header_font)
+    row = 1
 
+    def add_row(label, values, bold=False, gap=False):
+        nonlocal row
 
-    def fmt(value):
-        return f"${value:,.0f}"
-
-
-    def fmt_pct(value):
-        if value is None:
-            return "N/A"
-        return f"{value * 100:.0f}%"
-
-
-    def negative_color(value):
-        if value < 0:
-            return "red"
-        return None
-
-    row_idx = 1
-
-
-    def add_row(label, key, bold=False, color_fn=None):
-        nonlocal row_idx
-
+        font = body_font
         if bold:
-            label_font = column_label_bold_font
-            value_font = body_font_bold
-        else:
-            label_font = column_label_font
-            value_font = body_font
+            font = bold_font
+        ttk.Label(cash_flow_tab, text=label, font=font).grid(row=row, column=0, padx=20, pady=1, sticky="w")
 
-        ttk.Label(cash_flow_tab, text=label, font=label_font, anchor="w").grid(
-            row=row_idx, column=0, padx=20, pady=1, sticky="w"
-        )
+        for column, idx in enumerate(column_indices, start=1):
+            amount = values[idx]
+            text = "-"
+            if amount is not None:
+                text = f"${round(amount):,}"
 
-        for col_offset, idx in enumerate(column_indices, start=1):
-            value = r[key][idx]
-            label_args = {"text": fmt(value), "font": value_font}
+            cell = ttk.Label(cash_flow_tab, text=text, font=font)
+            if gap and round(amount) > 0:
+                cell.configure(foreground="red")
+            cell.grid(row=row, column=column, padx=20, pady=1, sticky="w")
 
-            if color_fn:
-                color = color_fn(value)
-                if color:
-                    label_args["foreground"] = color
-
-            ttk.Label(cash_flow_tab, **label_args).grid(
-                row=row_idx, column=col_offset, padx=20, pady=1, sticky="w"
-            )
-
-        row_idx += 1
-
+        row += 1
 
     def add_separator():
-        nonlocal row_idx
+        nonlocal row
+        ttk.Separator(cash_flow_tab, orient="horizontal").grid(row=row, column=0, columnspan=5, sticky="ew", pady=3)
+        row += 1
 
-        ttk.Separator(cash_flow_tab, orient="horizontal").grid(
-            row=row_idx, column=0, columnspan=5, sticky="ew", pady=3
-        )
-        row_idx += 1
+    total_income = {}
+    employee_contributions = {}
+    net_household_income = {}
+    returned_to_savings = {}
 
+    for idx in column_indices:
+        cash_income = r["wages"][idx] + r["social_security"][idx] + r["special_income"][idx]
+        cash_income += r["pensions"][idx] + r["annuities"][idx]
+        employee_contributions[idx] = r["employee_401k_contributions"][idx] + r["hsa_employee_contributions"][idx]
+        total_income[idx] = cash_income + employee_contributions[idx]
+        net_household_income[idx] = cash_income + r["rmd"][idx] - r["taxes"][idx]
 
-    add_row("Gross Income", "gross_income", bold=True)
-    add_row("Employee 401(k) / IRA", "employee_401k_contributions")
-    add_row("Employee HSA Contribution", "hsa_employee_contributions")
-    add_row("Taxes", "taxes")
-
-    ttk.Label(cash_flow_tab, text="Tax Bracket", font=column_label_font, anchor="w").grid(
-        row=row_idx, column=0, padx=20, pady=1, sticky="w"
-    )
-
-    for col_offset, idx in enumerate(column_indices, start=1):
-        value = r["tax_bracket"][idx]
-        ttk.Label(cash_flow_tab, text=fmt_pct(value), font=body_font).grid(
-            row=row_idx, column=col_offset, padx=20, pady=1, sticky="w"
-        )
-
-    row_idx += 1
-    add_separator()
-
-    add_row("Net Income", "net_income", bold=True)
-    add_row("Employer HSA Contribution", "hsa_employer_contributions")
-    add_row("Roth IRA Contributions", "roth_ira_contributions")
-    add_row("Workplace Roth Contributions", "roth_workplace_contributions")
-    add_row("Qualified HSA Withdrawal", "hsa_qualified_withdrawals")
-    add_row("Taxable HSA Withdrawal", "hsa_taxable_withdrawals")
-    add_separator()
-    add_row("Medicare Cost", "medicare_cost")
-    add_row("IRMAA", "irmaa")
+        # Qualified HSA payments cover expenses already included in Net Cash Flow.
+        surplus = r["net_cash_flow"][idx] + r["hsa_qualified_withdrawals"][idx]
+        if surplus < 0.0:
+            surplus = 0.0
+        returned_to_savings[idx] = surplus
 
     if dialog.sim_config.always_use_expense_mode:
-        add_row("Household Expenses", "expenses")
+        add_row("Gross Household Income", total_income, bold=True)
+        add_row("Employee 401(k) / IRA Contributions", r["employee_401k_contributions"])
+        add_row("Employee HSA Contributions", r["hsa_employee_contributions"])
+        add_row("RMDs", r["rmd"])
+        add_row("Taxes", r["taxes"])
         add_separator()
-        add_row("Net Cash Flow", "net_cash_flow", bold=True, color_fn=negative_color)
 
-    add_row("Fund Expenses", "fund_expenses", bold=True)
+        add_row("Net Household Income", net_household_income, bold=True)
+        add_row("Roth IRA Contributions", r["roth_ira_contributions"])
+        add_row("Workplace Roth Contributions", r["roth_workplace_contributions"])
+        add_row("Medicare", r["medicare_cost"])
+        add_row("IRMAA", r["irmaa"])
+        add_row("Household Expenses", r["expenses"])
+        add_separator()
 
-    if dialog.sim_config.always_use_expense_mode:
+        add_row("Net Cash Flow", r["net_cash_flow"], bold=True)
+        add_row("HSA Payments", r["hsa_qualified_withdrawals"])
+        add_row(cash_source_label, r["cash_flow_shortfall"])
+        add_row("Returned to Savings", returned_to_savings)
+
         note_text = (
-            "Net Income is Gross Income after modeled taxes and employee traditional 401k and HSA contributions.\n"
-            "Net Cash Flow also reflects household expenses, Roth contributions, and HSA funding flows.\n"
-            "Medicare costs and IRMAA are cash outflows included in Net Cash Flow, not Taxes.\n"
-            "Fund expenses are removed directly from the portfolio and are shown for reference."
+            "Negative Net Cash Flow shows how much the household needs from savings, investments or real estate.\n"
+            "The Funding Gap shows how much remains unpaid after using available assets."
         )
     else:
+        scheduled = {}
+        charity = {}
+        withdrawal_cash = {}
+        roth_contributions = {}
+        medicare = {}
+        expenses = {}
+        expense_cash_flow = {}
+        hsa_payments = {}
+        spending = {}
+
+        has_expense_years = False
+        for idx in column_indices:
+            charity[idx] = r["qcd_husband"][idx] + r["qcd_wife"][idx]
+            roth_contributions[idx] = r["roth_ira_contributions"][idx] + r["roth_workplace_contributions"][idx]
+            medicare[idx] = r["medicare_cost"][idx] + r["irmaa"][idx]
+
+            use_expenses = use_expenses_this_year(dialog.sim_config, dialog.husband, dialog.wife, idx,
+                                                  r["husband_alive"][idx], r["wife_alive"][idx])
+            if use_expenses:
+                has_expense_years = True
+                scheduled[idx] = None
+                withdrawal_cash[idx] = r["cash_flow_shortfall"][idx]
+                expenses[idx] = r["expenses"][idx]
+                expense_cash_flow[idx] = r["net_cash_flow"][idx]
+                hsa_payments[idx] = r["hsa_qualified_withdrawals"][idx]
+                spending[idx] = None
+            else:
+                scheduled[idx] = r["scheduled_withdrawal"][idx]
+                # Include tax funding and restore Roth contributions shown separately below.
+                withdrawal_cash[idx] = r["withdrawal"][idx] + r["tax_funding_withdrawal"][idx]
+                withdrawal_cash[idx] += roth_contributions[idx]
+                expenses[idx] = None
+                expense_cash_flow[idx] = None
+                hsa_payments[idx] = None
+                returned_to_savings[idx] = r["reinvested_rmd"][idx]
+                spending[idx] = r["net_cash_flow"][idx]
+                if spending[idx] < 0.0:
+                    spending[idx] = 0.0
+
+        add_row("Scheduled Withdrawal", scheduled, bold=True)
+        add_row("Qualified Charitable Distributions", charity)
+        add_separator()
+
+        add_row("Gross Household Income", total_income, bold=True)
+        add_row("RMDs", r["rmd"])
+        add_row(cash_source_label, withdrawal_cash)
+        add_row("Employee 401(k) / IRA and HSA", employee_contributions)
+        add_row("Roth Contributions", roth_contributions)
+        add_row("Taxes", r["taxes"])
+        add_row("Medicare and IRMAA", medicare)
+        add_separator()
+
+        if has_expense_years:
+            add_row("Household Expenses", expenses)
+            add_row("Net Cash Flow Before Retirement", expense_cash_flow, bold=True)
+            add_row("HSA Payments", hsa_payments)
+            add_row("Returned to Savings", returned_to_savings)
+        else:
+            add_row("Reinvested RMDs", returned_to_savings)
+        add_row("Available for Spending", spending, bold=True)
+
         note_text = (
-            "Gross Income and Net Income include modeled retirement withdrawal cash and taxable HSA withdrawals.\n"
-            "Medicare costs and IRMAA are modeled cash outflows and are not included in Taxes.\n"
-            "Roth contributions are after-tax cash uses; qualified HSA withdrawals are tax-free\n"
-            "Fund expenses are removed directly from the portfolio and are shown for reference."
+            "Before retirement, expenses determine asset funding. A dash means the row does not apply.\n"
+            "In retirement, QCDs count toward the schedule. Excess RMD cash returns to savings."
         )
-    ttk.Label(cash_flow_tab, text=note_text, font=body_font, justify="left").grid(
-        row=row_idx, column=0, columnspan=5, sticky="w", pady=(0, 0)
+
+    add_separator()
+    add_row("Funding Gap", r["funding_gap"], bold=True, gap=True)
+
+    ttk.Label(cash_flow_tab, text="\n" + note_text, font=body_font, justify="left").grid(
+        row=row, column=0, columnspan=5, sticky="w"
     )
-
-    def debug_cash_flow_height(event):
-        if notebook.select() != str(cash_flow_tab):
-            return
-
-        def report():
-            needed = cash_flow_tab.winfo_reqheight()
-            available = cash_flow_tab.winfo_height()
-
-            print(f"[SUMMARY] Cash Flow: "
-                  f"requested={needed}, actual={available}, "
-                  f"shortfall={needed - available}, "
-                  f"dialog_height={dialog.winfo_height()}, "
-                  f"screen_height={dialog.winfo_screenheight()}")
-
-        dialog.after_idle(report)
-
-    #notebook.bind("<<NotebookTabChanged>>", debug_cash_flow_height, add="+")
-
     return cash_flow_tab

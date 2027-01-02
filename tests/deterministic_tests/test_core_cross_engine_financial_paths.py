@@ -124,7 +124,6 @@ def make_config(
         custom_cash=0.20,
         rebalance_every_year=rebalance_every_year,
         include_realestate=False,
-        output_csv="None",
         retirement_withdraw_mode="Off",
         retirement_withdraw_pct=4.0,
         retirement_withdraw_dollars=0.0,
@@ -518,15 +517,8 @@ def test_hsa_returns_fund_expenses_and_rebalance_preserve_bucket_accounting():
     )
     config = make_config(initial_allocation_mode="custom")
 
-    fund_expenses = portfolioEngine.apply_returns_and_fund_expenses(
-        portfolio,
-        eq_total_return=0.10,
-        eq_taxable_price_return=0.10,
-        bd_return=0.05,
-        cs_return=0.0,
-        re_return=0.0,
-        fund_expense=0.01,
-    )
+    year_returns = {"eq": 0.10, "bd": 0.05, "cs": 0.0, "re": 0.0}
+    fund_expenses = portfolioEngine.apply_total_returns_and_fund_expenses(portfolio, year_returns, 0.01)
     value_after_returns_and_expenses = portfolio.total_value_hsa
     portfolioEngine.rebalance(portfolio, config, run_context=run_context)
 

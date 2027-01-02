@@ -14,7 +14,9 @@ from src.warpsimlab.outputDialogs.summaryDialog.summaryCashFlow import build_cas
 from src.warpsimlab.outputDialogs.summaryDialog.summaryIncome import build_income_tab
 from src.warpsimlab.outputDialogs.summaryDialog.summaryOverview import build_summary_tab
 from src.warpsimlab.outputDialogs.summaryDialog.summaryPortfolio import build_portfolio_tab
+from src.warpsimlab.outputDialogs.summaryDialog.summaryTaxes import build_taxes_tab
 from tests.architectural_helpers import make_market_period_selection
+from tests.summary_dialog_helpers import build_tab, headers, make_dialog
 
 
 @pytest.fixture
@@ -86,6 +88,24 @@ def _make_results():
         "net_cash_flow": values(18250, 19250, 2750, 6750),
         "fund_expenses": values(1000, 950, 900, 850),
         "funding_gap": values(0, 0, 0, 0),
+        "cash_flow_shortfall": values(0, 0, 0, 0),
+        "terminal_year": -1,
+        "husband_alive": np.ones(4, dtype=bool),
+        "wife_alive": np.ones(4, dtype=bool),
+        "investment_gains": values(0, -12000, 9000, 8000),
+        "portfolio_deposits": values(0, 32250, 4000, 7750),
+        "portfolio_withdrawals": values(0, 0, 11000, 6000),
+        "taxable_social_security": values(0, 0, 25500, 25500),
+        "taxable_rmd_husband": values(0, 0, 0, 5000),
+        "taxable_rmd_wife": values(0, 0, 0, 0),
+        "pre_tax_withdrawals": values(0, 0, 0, 0),
+        "roth_conversions": values(0, 0, 0, 0),
+        "taxable_special_income": values(0, 1000, 0, 0),
+        "federal_agi": values(0, 83250, 45750, 50750),
+        "federal_ordinary_tax": values(0, 8000, 6500, 7000),
+        "federal_qualified_dividend_tax": values(0, 100, 0, 100),
+        "state_income_tax": values(0, 780, 1500, 1900),
+        "payroll_tax": values(0, 6120, 0, 0),
         "simulated_shortfall_rate": 0.0,
     }
 
@@ -100,6 +120,9 @@ def _make_tab_dialog():
         sim_config=SimpleNamespace(
             second_person_enabled=True,
             always_use_expense_mode=True,
+            include_realestate=False,
+            calculate_income_taxes=True,
+            inflation_mode="nominal",
             market_period_selection=make_market_period_selection(equities=7.0, bonds=3.0, cash=2.0, inflation=2.5),
             inflation_delta=0.0,
             fund_expense=0.001,
@@ -116,10 +139,16 @@ def _make_tab_dialog():
         for col in range(5):
             tk.Label(tab, text=str(col), font=header_font).grid(row=0, column=col)
 
+    dialog.last_operating_index = 3
+    dialog.compare_retirement = False
     dialog._get_display_indices = get_display_indices
     dialog._add_year_headers = add_year_headers
 
     return dialog
+
+
+def _make_overview_person(age, retire_age):
+    return SimpleNamespace(age=age, retire_age=retire_age, sex="female", modeled_death_age=None)
 
 
 def _make_bare_dialog(tk_root, summary_settings):
@@ -137,24 +166,116 @@ def _make_bare_dialog(tk_root, summary_settings):
     return dialog
 
 
-def test_get_display_indices_single_person():
-    dialog = mod.SummaryDialog.__new__(mod.SummaryDialog)
-    dialog.results = {"year": np.arange(2025, 2036)}
-    dialog.husband = SimpleNamespace(age=60, retire_age=65)
-    dialog.wife = None
-    dialog.sim_config = SimpleNamespace(second_person_enabled=False)
-
-    assert dialog._get_display_indices() == [1, 4, 6, 10]
+START, END = "Start Simulation", "End Simulation"
+BEFORE, AFTER, LAST = "Year Before Retirement", "Year After Retirement", "Last Operating Year"
 
 
-def test_get_display_indices_uses_later_retirement_for_couple():
-    dialog = mod.SummaryDialog.__new__(mod.SummaryDialog)
-    dialog.results = {"year": np.arange(2025, 2041)}
-    dialog.husband = SimpleNamespace(age=60, retire_age=65)
-    dialog.wife = SimpleNamespace(age=58, retire_age=66)
-    dialog.sim_config = SimpleNamespace(second_person_enabled=True)
+def _make_year_dialog(years, you, spouse=None, died=False, deaths=(999, 999)):
+    """A simulation starting in 2025. people are (age, retirement age) pairs and deaths are their first years not alive."""
+    terminal_year = -1
+    if died:
+        terminal_year = 2025 + years
+    index = np.arange(years + 1)
+    results = dict(year=2025 + index, terminal_year=terminal_year, husband_alive=index < deaths[0], wife_alive=index < deaths[1])
+    people = [SimpleNamespace(age=age, retire_age=retire_age) for age, retire_age in (you, spouse or (30, 99))]
+    return make_dialog(results, *people, SimpleNamespace(second_person_enabled=spouse is not None))
 
-    assert dialog._get_display_indices() == [1, 7, 9, 15]
+
+def _year_headings(monkeypatch, years, you, spouse=None, died=False, deaths=(999, 999)):
+    dialog = _make_year_dialog(years, you, spouse, died, deaths)
+
+    def build(dialog, notebook):
+        tab = mod.ttk.Frame(notebook)
+        dialog._add_year_headers(tab, dialog._get_display_indices(), "header")
+        return tab
+
+    return headers(build_tab(monkeypatch, build, dialog))
+
+
+@pytest.mark.parametrize("years, you, spouse, died, expected", [
+    # A single household, and couples whose later retirement counts.
+    (10, (60, 65), None, False, [(START, 2026), (BEFORE, 2029), (AFTER, 2031), (END, 2035)]),
+    (15, (60, 65), (58, 66), False, [(START, 2026), (BEFORE, 2032), (AFTER, 2034), (END, 2040)]),
+    (15, (60, 68), (58, 60), False, [(START, 2026), (BEFORE, 2032), (AFTER, 2034), (END, 2040)]),
+    # A disabled spouse is ignored. The unused person here would retire later.
+    (10, (60, 65), None, True, [(START, 2026), (BEFORE, 2029), (AFTER, 2031), (LAST, 2034)]),
+    # Already retired, retiring in the first year, and retiring in or after the last operating year.
+    (10, (70, 60), None, False, [(START, 2026), ("Simulation Year 3", 2028), ("Simulation Year 7", 2032), (END, 2035)]),
+    (10, (60, 61), None, False, [(START, 2026), ("Simulation Year 3", 2028), ("Simulation Year 7", 2032), (END, 2035)]),
+    (10, (60, 70), None, False, [(START, 2026), ("Simulation Year 3", 2028), ("Simulation Year 7", 2032), (END, 2035)]),
+    (10, (60, 69), None, True, [(START, 2026), ("Simulation Year 3", 2028), ("Simulation Year 6", 2031), (LAST, 2034)]),
+    (30, (30, 65), None, False, [(START, 2026), ("Simulation Year 10", 2035), ("Simulation Year 20", 2045), (END, 2055)]),
+    (12, (60, 62), (30, 65), False, [(START, 2026), ("Simulation Year 4", 2029), ("Simulation Year 8", 2033), (END, 2037)]),
+    # The first and last retirements with distinct years on both sides, and their neighbors.
+    (10, (60, 62), None, False, [(START, 2026), ("Simulation Year 3", 2028), ("Simulation Year 7", 2032), (END, 2035)]),
+    (10, (60, 63), None, False, [(START, 2026), (BEFORE, 2027), (AFTER, 2029), (END, 2035)]),
+    (10, (60, 68), None, False, [(START, 2026), (BEFORE, 2032), (AFTER, 2034), (END, 2035)]),
+    (10, (60, 67), None, True, [(START, 2026), (BEFORE, 2031), (AFTER, 2033), (LAST, 2034)]),
+    (10, (60, 68), None, True, [(START, 2026), ("Simulation Year 3", 2028), ("Simulation Year 6", 2031), (LAST, 2034)]),
+    (5, (60, 62), None, False, [(START, 2026), ("Simulation Year 2", 2027), ("Simulation Year 3", 2028), (END, 2030)]),
+    (5, (60, 63), None, False, [(START, 2026), (BEFORE, 2027), (AFTER, 2029), (END, 2030)]),
+    (5, (60, 64), None, False, [(START, 2026), ("Simulation Year 2", 2027), ("Simulation Year 3", 2028), (END, 2030)]),
+    (4, (60, 62), None, False, [(START, 2026), ("Simulation Year 2", 2027), ("Simulation Year 3", 2028), (END, 2029)]),
+    # Short simulations show every operating year. The year of death is not one of them.
+    (1, (70, 60), None, False, [(START, 2026)]),
+    (2, (70, 60), None, False, [(START, 2026), (END, 2027)]),
+    (4, (70, 60), None, False, [(START, 2026), ("Simulation Year 2", 2027), ("Simulation Year 3", 2028), (END, 2029)]),
+    (5, (70, 60), None, True, [(START, 2026), ("Simulation Year 2", 2027), ("Simulation Year 3", 2028), (LAST, 2029)]),
+    (5, (70, 60), None, False, [(START, 2026), ("Simulation Year 2", 2027), ("Simulation Year 3", 2028), (END, 2030)]),
+])
+def test_displayed_years_and_headings(monkeypatch, years, you, spouse, died, expected):
+    assert _year_headings(monkeypatch, years, you, spouse, died) == [f"{label} ({year})" for label, year in expected]
+
+
+@pytest.mark.parametrize("swap", [False, True], ids=["spouse-dies", "you-die"])
+@pytest.mark.parametrize("survivor, deceased, death, retirement", [
+    # The deceased person planned to retire after the survivor, and died before or after the survivor's retirement.
+    ((60, 65), (58, 70), 3, 5), ((60, 65), (58, 70), 8, 8),
+    # The survivor was already retired, so the death of the last worker begins household retirement.
+    ((70, 60), (50, 70), 6, 6),
+    # The deceased person had already retired, before or after the survivor.
+    ((60, 65), (60, 63), 10, 5), ((60, 63), (60, 65), 10, 5),
+    # The survivor retires after both the death and the deceased person's planned retirement.
+    ((60, 70), (60, 65), 3, 10),
+])
+def test_only_surviving_members_determine_retirement(monkeypatch, survivor, deceased, death, retirement, swap):
+    people, deaths = (survivor, deceased), (999, death)
+    if swap:
+        people, deaths = (deceased, survivor), (death, 999)
+    start = 2025 + retirement
+    expected = [(START, 2026), (BEFORE, start - 1), (AFTER, start + 1), (END, 2040)]
+    assert _year_headings(monkeypatch, 15, *people, deaths=deaths) == [f"{label} ({year})" for label, year in expected]
+
+
+@pytest.mark.parametrize("died", [False, True])
+def test_displayed_years_never_repeat(died):
+    # A death in the first year leaves no operating years and is tested below.
+    for years in range(1 + died, 41):
+        last = years - died
+        for wait in range(-1, years + 3):
+            dialog = _make_year_dialog(years, (60, 60 + wait), died=died)
+            indices = dialog._get_display_indices()
+            assert indices == sorted(set(indices)), (years, wait)
+            assert len(indices) == min(4, last), (years, wait)
+            assert (indices[0], indices[-1]) == (1, last), (years, wait)
+            # Retirement is compared whenever its neighbors differ from both ends.
+            assert dialog.compare_retirement == (1 < wait - 1 and wait + 1 < last), (years, wait)
+
+
+def test_death_in_the_first_year_leaves_no_operating_years(monkeypatch):
+    assert _year_headings(monkeypatch, 1, (70, 60), died=True) == ["No Operating Years"]
+
+
+def test_complete_dialog_shows_five_tabs_with_the_value_basis_and_mode(tk_root):
+    tk_root._warpsimlab_display_settings = _make_summary_settings()
+    source = _make_tab_dialog()
+    dialog = mod.SummaryDialog(source.results, _make_overview_person(60, 62), _make_overview_person(59, 63), source.sim_config, root=tk_root)
+    try:
+        notebook = next(widget for frame in dialog.winfo_children() for widget in frame.winfo_children() if isinstance(widget, ttk.Notebook))
+        assert [notebook.tab(tab, "text") for tab in notebook.tabs()] == ["Portfolio", "Income", "Cash Flow", "Taxes", "Summary"]
+        assert dialog.title() == "Simulation Summary (Nominal - Expense Mode)"
+    finally:
+        dialog.destroy()
 
 
 def test_summary_startup_maximized(monkeypatch, tk_root):
@@ -381,6 +502,16 @@ def test_cash_flow_tab_builds(tk_root):
     dialog = _make_tab_dialog()
 
     tab = build_cash_flow_tab(dialog, notebook)
+
+    assert tab.winfo_exists()
+    assert len(notebook.tabs()) == 1
+
+
+def test_taxes_tab_builds(tk_root):
+    notebook = ttk.Notebook(tk_root)
+    dialog = _make_tab_dialog()
+
+    tab = build_taxes_tab(dialog, notebook)
 
     assert tab.winfo_exists()
     assert len(notebook.tabs()) == 1

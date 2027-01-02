@@ -363,10 +363,6 @@ class PortfolioSimulatorGUI_DisplayMixin:
         self.root.event_generate("<<WARPSimLabScaleChanged>>", when="tail")
 
 
-    def get_gui_scale(self):
-        return self._gui_scale
-
-
     def _print_display_diagnostics(self):
         """
         Print Tk display and geometry information for debugging.

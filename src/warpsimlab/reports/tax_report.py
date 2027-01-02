@@ -55,17 +55,6 @@ PERSON_LABELS = {
 }
 
 
-def _get_report_option(report_options, path, default=False):
-    target = report_options
-
-    for key in path:
-        if not isinstance(target, dict) or key not in target:
-            return default
-        target = target[key]
-
-    return target
-
-
 def _is_percent_key(key):
     if key in {"Lower Bracket Limit", "Upper Bracket Limit"}:
         return False
@@ -111,12 +100,19 @@ def _fmt_value(value, key=None):
     return str(value)
 
 
-def _render_kv_table(data, emphasize_keys=None):
+def _render_kv_table(data, emphasize_keys=None, *, component_keys=(), subtotal_keys=(), space_before=None):
     emphasize_keys = set(emphasize_keys or [])
     rows = []
 
     for key, value in data.items():
         row_class = " class='emphasis-row'" if key in emphasize_keys else ""
+        if key in subtotal_keys:
+            row_class = " class='tax-subtotal'"
+        if key in component_keys:
+            row_class = " class='tax-component'"
+        if key == space_before:
+            rows.append("<tr class='tax-spacer' aria-hidden='true'><td colspan='2'></td></tr>")
+
         value_class = " class='negative'" if isinstance(value, (int, float)) and value < 0 else ""
 
         rows.append(
@@ -137,8 +133,8 @@ def _render_highlights(report_data):
         "Lifetime Federal Income Tax": summary.get("Lifetime Federal Income Tax"),
         "Lifetime State Income Tax": summary.get("Lifetime State Income Tax"),
         "Lifetime Payroll Tax": summary.get("Lifetime Payroll Tax"),
-        "Average Effective Tax Rate": summary.get("Average Effective Tax Rate"),
-        "Highest Marginal Tax Bracket": summary.get("Highest Marginal Tax Bracket"),
+        "Lifetime Effective Federal Income Tax Rate": summary.get("Lifetime Effective Federal Income Tax Rate"),
+        "Highest Federal Marginal Tax Rate": summary.get("Highest Federal Marginal Tax Rate"),
     }
 
     cards = []
@@ -197,12 +193,15 @@ def _render_tax_model_limitations(report_data):
             State taxation uses a separate simplified methodology.
         </li>
         <li>
-            Taxable equity distributions: WARPSimLab assumes taxable equities are held primarily
-            in low-turnover U.S. stock funds or ETFs and that applicable holding-period requirements
-            are met. Qualified dividends and long-term capital gain distributions are combined into
-            a single simplified taxable-equity-distribution amount and taxed using the federal
-            preferential rate structure. The distribution amount is based on the simulator's
-            taxable-equity portfolio bucket rather than individual securities.
+            WARPSimLab groups estimated qualified dividends and long-term capital gain
+            distributions from taxable equity funds together. The model assumes the
+            holding period requirements are met and applies federal preferential rates.
+            Reinvested distributions can generate tax without providing spending cash.
+        </li>
+        <li>
+            WARPSimLab does not track investment cost basis or recognize capital gains and
+            losses from selling individual holdings. It also excludes the Net Investment
+            Income Tax (NIIT). These limitations can affect projected taxes.
         </li>
         <li>
             Additional portfolio withdrawals required to fund taxes are calculated
@@ -257,21 +256,51 @@ def _render_tax_settings(report_data):
 
 
 def _render_lifetime_tax_summary(report_data):
+    summary = report_data.lifetime_tax_summary
+    rows = {
+        "Federal Ordinary Income Tax": summary.get("Lifetime Federal Ordinary Tax"),
+        "Federal Qualified Distribution Tax": summary.get("Lifetime Federal Qualified Distribution Tax"),
+        "Federal Income Tax": summary.get("Lifetime Federal Income Tax"),
+        "State Income Tax": summary.get("Lifetime State Income Tax"),
+        "Social Security Payroll Tax": summary.get("Lifetime Social Security Payroll Tax"),
+        "Medicare Payroll Tax": summary.get("Lifetime Medicare Payroll Tax"),
+        "Additional Medicare Payroll Tax": summary.get("Lifetime Additional Medicare Payroll Tax"),
+        "Payroll Tax": summary.get("Lifetime Payroll Tax"),
+        "Total Tax": summary.get("Lifetime Total Tax"),
+        "Gross Household Income": summary.get("Lifetime Gross Household Income"),
+        "Federal AGI": summary.get("Lifetime Federal AGI"),
+        "Effective Federal Income Tax Rate": summary.get("Lifetime Effective Federal Income Tax Rate"),
+        "Highest Annual Tax Bill": summary.get("Highest Annual Tax Bill"),
+        "Lowest Annual Tax Bill": summary.get("Lowest Annual Tax Bill"),
+        "Highest Federal Marginal Tax Rate": summary.get("Highest Federal Marginal Tax Rate"),
+    }
+
     return f"""
 <section>
     <h2>Lifetime Tax Summary</h2>
     <p class="section-intro">
-        This section summarizes estimated taxes across the full simulation period.
+        The lifetime effective federal income tax rate is total federal income tax divided by
+        cumulative federal adjusted gross income (AGI). It excludes state income and payroll taxes.
+        N/A means cumulative federal AGI is zero or negative.
     </p>
     <div class="card-grid two-col">
-        <div class="summary-card">
+        <div class="summary-card tax-breakdown">
             {_render_kv_table(
-                report_data.lifetime_tax_summary,
-                emphasize_keys={
-                    "Lifetime Total Tax",
-                    "Average Effective Tax Rate",
-                    "Highest Marginal Tax Bracket",
+                rows,
+                component_keys={
+                    "Federal Ordinary Income Tax",
+                    "Federal Qualified Distribution Tax",
+                    "Social Security Payroll Tax",
+                    "Medicare Payroll Tax",
+                    "Additional Medicare Payroll Tax",
                 },
+                subtotal_keys={"Federal Income Tax", "State Income Tax", "Payroll Tax"},
+                emphasize_keys={
+                    "Total Tax",
+                    "Effective Federal Income Tax Rate",
+                    "Highest Federal Marginal Tax Rate",
+                },
+                space_before="Gross Household Income",
             )}
         </div>
     </div>
@@ -288,7 +317,7 @@ def _render_medicare_summary(report_data):
         for tax-planning context but are not included in Lifetime Total Tax.
     </p>
     <div class="card-grid two-col">
-        <div class="summary-card">
+        <div class="summary-card tax-breakdown">
             {_render_kv_table(report_data.medicare_summary)}
         </div>
     </div>
@@ -306,8 +335,12 @@ def _render_irmaa_analysis(report_data):
     for title in ["First Medicare Year", "First IRMAA Year"]:
         card_data = milestones.get(title, {})
 
+        card_class = "summary-card tax-breakdown"
+        if "Status" in card_data:
+            card_class += " irmaa-status"
+
         cards.append(f"""
-        <div class="summary-card">
+        <div class="{card_class}">
             <h3>{_safe(title)}</h3>
             {_render_kv_table(card_data)}
         </div>
@@ -410,7 +443,7 @@ def _render_irmaa_analysis(report_data):
         {''.join(cards)}
     </div>
 
-    <h3>IRMAA Projection by Year</h3>
+    <h3 class="irmaa-projection">IRMAA Projection by Year</h3>
     <p class="section-intro">
         IRMAA Year is the year in which the surcharge applies. MAGI Year identifies the
         two-year lookback year whose MAGI is used for that determination. Lower and upper
@@ -440,15 +473,13 @@ def _render_tax_source_summary(report_data):
 <section>
     <h2>Tax Source Breakdown</h2>
     <p class="section-intro">
-        These values summarize income sources that contribute to taxable income
-        and tax exposure during the simulation. Taxable Social Security is the
-        portion of gross Social Security included in federal income.
-        Traditional Withdrawals exclude amounts separately reported as
-        Emergency Tax-Deferred Withdrawals.
+        These amounts show the sources of federal adjusted gross income (AGI) over the
+        projection period. The Other Tax-Deferred Withdrawals row includes emergency withdrawals.
+        Taxable RMDs are shown separately. Rounding can cause small differences in the totals.
     </p>
     <div class="card-grid two-col">
-        <div class="summary-card">
-            {_render_kv_table(report_data.tax_source_summary)}
+        <div class="summary-card tax-breakdown">
+            {_render_kv_table(report_data.tax_source_summary, emphasize_keys={"Federal AGI"})}
         </div>
     </div>
 </section>
@@ -468,7 +499,7 @@ def _render_roth_analysis(report_data):
         spendable household cash.
     </p>
     <div class="card-grid two-col">
-        <div class="summary-card">
+        <div class="summary-card tax-breakdown">
             {_render_kv_table(report_data.roth_summary)}
         </div>
     </div>
@@ -488,7 +519,7 @@ def _render_hsa_analysis(report_data):
         General-purpose HSA withdrawals are treated as ordinary taxable income.
     </p>
     <div class="card-grid two-col">
-        <div class="summary-card">
+        <div class="summary-card tax-breakdown">
             {_render_kv_table(report_data.hsa_summary)}
         </div>
     </div>
@@ -514,7 +545,7 @@ def _render_rmd_analysis(report_data):
         QCDs exceeding the RMD are included in total QCDs but not taxable income.
     </p>
     <div class="card-grid two-col">
-        <div class="summary-card">
+        <div class="summary-card tax-breakdown">
             {_render_kv_table(report_data.rmd_summary)}
         </div>
     </div>
@@ -540,7 +571,7 @@ def _render_yearly_tax_table(report_data):
         "Gross Social Security",
         "Taxable Social Security",
         "Taxable Ordinary Income",
-        "Marginal Tax Bracket",
+        "Federal Marginal Tax Rate",
         "Lower Bracket Limit",
         "Upper Bracket Limit",
     ]
@@ -555,7 +586,7 @@ def _render_yearly_tax_table(report_data):
 
     tax_columns.extend([
         "Filing Status",
-        "Gross Income",
+        "Gross Household Income",
         "Federal AGI",
         "MAGI",
         "IRMAA Lookback MAGI",
@@ -563,8 +594,8 @@ def _render_yearly_tax_table(report_data):
         "State Income Tax",
         "Payroll Tax",
         "Total Taxes",
-        "Effective Tax Rate",
-        "Marginal Tax Bracket",
+        "Effective Federal Income Tax Rate",
+        "Federal Marginal Tax Rate",
     ])
 
     distribution_columns = [
@@ -643,7 +674,13 @@ def _render_yearly_tax_table(report_data):
     <p class="section-intro">
         These tables show annual taxes, filing status, MAGI, IRMAA lookback values,
         Medicare and IRMAA outlays, and taxable or retirement flows that affect the simulation.
-        Medicare costs and IRMAA are not included in Total Taxes.
+        Total Taxes includes federal income tax, state income tax and payroll taxes.
+        Medicare premiums and IRMAA are excluded.
+    </p>
+    <p class="section-intro">
+        The effective federal income tax rate is federal income tax divided by federal AGI.
+        N/A means federal AGI is zero or negative. The federal marginal tax rate identifies
+        the applicable federal ordinary income tax bracket.
     </p>
 
     <h3>Annual Tax Summary</h3>
@@ -681,7 +718,6 @@ def _render_yearly_tax_table(report_data):
 
 def _render_tax_insights(report_data):
     summary = report_data.lifetime_tax_summary
-    sources = report_data.tax_source_summary
     rmd = report_data.rmd_summary
     rows = report_data.yearly_tax_rows
 
@@ -709,11 +745,11 @@ def _render_tax_insights(report_data):
             f"Payroll taxes account for {100.0 * payroll / lifetime_total:.1f}% of lifetime taxes."
         )
 
-    highest_rate = summary.get("Average Effective Tax Rate")
+    effective_rate = summary.get("Lifetime Effective Federal Income Tax Rate")
 
-    if highest_rate is not None:
+    if effective_rate is not None:
         observations.append(
-            f"Average effective tax rate over the simulation is {highest_rate * 100.0:.2f}%."
+            f"The lifetime effective federal income tax rate is {effective_rate * 100.0:.2f}%."
         )
 
     #
@@ -858,8 +894,8 @@ def _build_tax_plot_assets(report_data, output_folder, safe_id):
                 "effective_tax_rate.png",
                 rows,
             ),
-            "title": "Effective Tax Rate by Year",
-            "alt": "Effective tax rate by year",
+            "title": "Effective Federal Income Tax Rate by Year",
+            "alt": "Effective federal income tax rate by year",
         },
         "taxable_retirement_income_sources": {
             "path": save_taxable_income_source_report_plot(
@@ -976,8 +1012,6 @@ def _write_tax_source_csv(report_data, output_folder, safe_id):
         writer.writerow(["Income Source", "Amount"])
 
         for key, value in report_data.tax_source_summary.items():
-            if key == "Taxable Social Security":
-                key = "Taxable Social Security (subset of Gross Social Security)"
             writer.writerow([key, value])
 
 def generate_tax_report(report_data) -> ReportResult:
@@ -1000,16 +1034,21 @@ def generate_tax_report(report_data) -> ReportResult:
         f"tax_report_{safe_id}_assets",
     )
 
-    plot_assets = _build_tax_plot_assets(
-        report_data,
-        asset_folder,
-        safe_id,
-    )
-
     report_options = report_data.report_options or {}
 
     sections = report_options.get("sections", {})
     output = report_options.get("output", {})
+
+    if output.get("generate_csv", True):
+        try:
+            _write_yearly_tax_csv(report_data, output_folder, safe_id)
+            _write_summary_csv(report_data, output_folder, safe_id)
+            _write_tax_source_csv(report_data, output_folder, safe_id)
+        except OSError as exc:
+            return ReportResult(
+                success=False, report_path=None, output_folder=output_folder,
+                warnings=list(report_data.warnings), errors=[str(exc)],
+            )
 
     if not output.get("generate_html", True):
         return ReportResult(
@@ -1019,6 +1058,12 @@ def generate_tax_report(report_data) -> ReportResult:
             warnings=list(report_data.warnings),
             errors=[],
         )
+
+    plot_assets = _build_tax_plot_assets(
+        report_data,
+        asset_folder,
+        safe_id,
+    )
 
     roth_html = ""
     if sections.get("include_roth_analysis", True):
@@ -1053,6 +1098,37 @@ def generate_tax_report(report_data) -> ReportResult:
         width: 1%;
         white-space: nowrap;
         text-align: right;
+    }}
+
+    .tax-breakdown .kv-table tr:not(.emphasis-row) th {{
+        font-weight: normal;
+    }}
+
+    .tax-subtotal th,
+    .tax-subtotal td {{
+        background: #f2f2f2;
+    }}
+
+    .kv-table .tax-component th {{
+        padding-left: 24px;
+    }}
+
+    .kv-table .tax-spacer td {{
+        height: 14px;
+        padding: 0;
+        border: none;
+    }}
+
+    @media screen {{
+        .irmaa-status .kv-table td {{
+            width: auto;
+            white-space: normal;
+            overflow-wrap: anywhere;
+        }}
+    }}
+
+    h3.irmaa-projection {{
+        margin-top: 28px;
     }}
 
     .wide-table {{
@@ -1122,25 +1198,6 @@ def generate_tax_report(report_data) -> ReportResult:
     try:
         with open(report_path, "w", encoding="utf-8") as f:
             f.write(html_text)
-
-        if output.get("generate_csv", True):
-            _write_yearly_tax_csv(
-                report_data,
-                output_folder,
-                safe_id,
-            )
-
-            _write_summary_csv(
-                report_data,
-                output_folder,
-                safe_id,
-            )
-
-            _write_tax_source_csv(
-                report_data,
-                output_folder,
-                safe_id,
-            )
 
         if output.get("open_report_in_browser", False):
             open_html_report_in_browser(report_path)

@@ -24,7 +24,8 @@ COMPACT_COLUMNS = [
     "Gross Income",
     "Taxes",
     "Household Expenses",
-    "Retirement Withdrawals",
+    "Cash from Portfolio",
+    "Cash from Assets",
     "Net Cash Flow",
     "Total Portfolio",
     "Total Assets",
@@ -36,24 +37,24 @@ DETAILED_INCOME_COLUMNS = [
     "Age 1",
     "Age 2",
     "Life Event",
-    "Filing Status",
-    "MAGI",
 
     "Gross Wages",
-    "Required RMD",
-    "QCD",
-    "Taxable RMD",
     "Social Security",
     "Pensions and Annuities",
     "Special Income",
+    "Gross Income",
+
+    "Required RMD",
+    "QCD",
+    "Taxable RMD",
 
     "Bond Interest",
     "Cash Interest",
     "Qualified Equity Distribution",
-    "Retirement Withdrawals",
-    "Emergency Pre-Tax Withdrawal",
 
-    "Gross Income",
+    "Filing Status",
+    "MAGI",
+    "Tax Bracket",
 ]
 
 
@@ -62,28 +63,30 @@ DETAILED_CASH_FLOW_COLUMNS = [
     "Age",
     "Age 1",
     "Age 2",
+    "Scheduled Withdrawal",
 
     "Gross Income",
-
     "Employee 401(k) / IRA",
     "Employee HSA Contribution",
+    "RMDs",
     "Taxes",
-    "Tax Bracket",
-    "Net Income",
+    "Net Household Income",
 
-    "Employer HSA Contribution",
+    "HSA Payments",
+    "Other Cash from Portfolio",
+    "Other Cash from Assets",
+
     "Roth IRA Contributions",
     "Workplace Roth Contributions",
-    "Qualified HSA Withdrawal",
-    "Taxable HSA Withdrawal",
     "Medicare Cost",
     "IRMAA",
 
     "Household Expenses",
     "Net Cash Flow",
-    "Cash Flow Shortfall",
+    "Returned to Savings",
     "Funding Gap",
 ]
+
 
 DETAILED_PORTFOLIO_COLUMNS = [
     "Year",
@@ -91,8 +94,10 @@ DETAILED_PORTFOLIO_COLUMNS = [
     "Age 1",
     "Age 2",
 
-    "Net Cash Flow",
+    "Gains/Losses",
     "Fund Expenses",
+    "Deposits",
+    "Withdrawals",
 
     "Pre-Tax Equity",
     "Pre-Tax Bonds",
@@ -118,7 +123,6 @@ DETAILED_PORTFOLIO_COLUMNS = [
     "Total Portfolio",
     "Total Assets",
 ]
-
 
 DETAILED_COLUMNS = DETAILED_INCOME_COLUMNS + [
     column for column in DETAILED_CASH_FLOW_COLUMNS
@@ -195,19 +199,19 @@ def _calculate_summary_statistics(report_data):
     last = rows[-1]
 
     stats = {
-        "Years Simulated": len(rows) - 1,
+        "Years Simulated": report_data.report_options["_years_simulated"],
         "Total Gross Income": total("Gross Income"),
         "Total Taxes Paid": total("Taxes"),
         "Total Household Expenses": total("Household Expenses"),
         "Lifetime Funding Gap": total("Funding Gap"),
     }
 
-    if report_data.report_options.get("_always_use_expense_mode", False):
-        stats["Total Cash Flow Shortfall"] = total("Cash Flow Shortfall")
-        stats["Largest Annual Cash Flow Shortfall"] = maximum("Cash Flow Shortfall")
-    else:
-        stats["Total Retirement Withdrawals"] = total("Retirement Withdrawals")
-        stats["Largest Annual Retirement Withdrawal"] = maximum("Retirement Withdrawals")
+    cash_source = "Cash from Portfolio"
+    if "Cash from Assets" in rows[0]:
+        cash_source = "Cash from Assets"
+
+    stats[f"Total {cash_source}"] = total(cash_source)
+    stats[f"Largest Annual {cash_source}"] = maximum(cash_source)
 
     stats["Ending Portfolio"] = last.get("Total Portfolio", 0.0)
     stats["Ending Total Assets"] = last.get("Total Assets", 0.0)
@@ -239,10 +243,16 @@ def _render_summary_statistics(report_data):
             else:
                 formatted = str(value)
 
+            value_class = "summary-value"
+            if label == "Ending Portfolio" and value == 0:
+                value_class += " negative"
+            elif label == "Lifetime Funding Gap" and value > 0:
+                value_class += " negative"
+
             rows.append(f"""
 <tr>
     <td class="summary-label">{_safe(label)}</td>
-    <td class="summary-value">{_safe(formatted)}</td>
+    <td class="{value_class}">{_safe(formatted)}</td>
 </tr>
 """)
 
@@ -281,31 +291,40 @@ def _render_year_table(report_data):
     header_labels = {
         "Age 1": "Your<br>Age",
         "Age 2": "Spouse's<br>Age",
+        "Life Event": "Life<br>Event",
+        "Filing Status": "Filing<br>Status",
+        "Tax Bracket": "Tax<br>Bracket",
+
         "Gross Wages": "Gross<br>Wages",
         "Social Security": "Social<br>Security",
         "Pensions and Annuities": "Pensions<br>and<br>Annuities",
         "Special Income": "Special<br>Income",
+        "Gross Income": "Gross<br>Income",
+
+        "Required RMD": "Required<br>RMD",
+        "Taxable RMD": "Taxable<br>RMD",
         "Bond Interest": "Bond<br>Interest",
         "Cash Interest": "Cash<br>Interest",
         "Qualified Equity Distribution": "Qualified<br>Equity<br>Distribution",
-        "Retirement Withdrawals": "Retirement<br>Withdrawals",
-        "Emergency Pre-Tax Withdrawal": "Emergency<br>Tax-Deferred<br>Withdrawal",
-        "Gross Income": "Gross<br>Income",
+
+        "Scheduled Withdrawal": "Scheduled<br>Withdrawal",
         "Employee 401(k) / IRA": "Employee<br>401(k) /<br>IRA",
-        "Employee HSA Contribution": "Employee HSA<br>Contribution",
-        "Employer HSA Contribution": "Employer HSA<br>Contribution",
-        "Life Event": "Life<br>Event",
-        "Filing Status": "Filing<br>Status",
+        "Employee HSA Contribution": "Employee<br>HSA<br>Contribution",
+        "Gains/Losses": "Gains/<br>Losses",
+        "Net Household Income": "Net<br>Household<br>Income",
+
+        "HSA Payments": "HSA<br>Payments",
+        "Cash from Portfolio": "Cash<br>from<br>Portfolio",
+        "Cash from Assets": "Cash<br>from<br>Assets",
+        "Other Cash from Portfolio": "Other Cash<br>from<br>Portfolio",
+        "Other Cash from Assets": "Other Cash<br>from<br>Assets",
+
+        "Roth IRA Contributions": "Roth<br>IRA<br>Contributions",
+        "Workplace Roth Contributions": "Workplace<br>Roth<br>Contributions",
         "Medicare Cost": "Medicare<br>Cost",
-        "Tax Bracket": "Tax<br>Bracket",
-        "Net Income": "Net<br>Income",
-        "Roth IRA Contributions": "Roth IRA<br>Contributions",
-        "Workplace Roth Contributions": "Workplace Roth<br>Contributions",
-        "Qualified HSA Withdrawal": "Qualified HSA<br>Withdrawal",
-        "Taxable HSA Withdrawal": "Taxable HSA<br>Withdrawal",
         "Household Expenses": "Household<br>Expenses",
-        "Net Cash Flow": "Net Cash<br>Flow",
-        "Cash Flow Shortfall": "Cash Flow<br>Shortfall",
+        "Net Cash Flow": "Net<br>Cash<br>Flow",
+        "Returned to Savings": "Returned<br>to<br>Savings",
         "Funding Gap": "Funding<br>Gap",
         "Fund Expenses": "Fund<br>Expenses",
 
@@ -323,7 +342,7 @@ def _render_year_table(report_data):
         "Roth Bonds": "Roth<br>Bonds",
         "Roth Cash": "Roth<br>Cash",
         "Roth Assets": "Roth<br>Total",
-        
+
         "HSA Equity": "HSA<br>Equity",
         "HSA Bonds": "HSA<br>Bonds",
         "HSA Cash": "HSA<br>Cash",
@@ -375,7 +394,10 @@ def _render_year_table(report_data):
 
                 if isinstance(value, (int, float)) and value < 0:
                     css_classes.append("negative")
-
+                elif column == "Total Portfolio" and value == 0:
+                    css_classes.append("negative")
+                elif column == "Funding Gap" and value > 0:
+                    css_classes.append("negative")
                 class_attr = ""
 
                 if css_classes:
@@ -410,8 +432,19 @@ def _render_year_table(report_data):
 <section>
     <h2>Year-by-Year Details</h2>
     <p class="section-intro">
-        This table shows one deterministic simulation path using the selected assumptions.
-        Monte Carlo and Historical Window detail rows are intentionally excluded from this report.
+        This table shows a single deterministic simulation. Gross Income includes household
+        income from outside the investment portfolio, before taxes. Cash from Portfolio
+        includes RMDs, HSA payments and other withdrawals. When real estate is enabled,
+        Cash from Assets also includes proceeds from real estate sales.
+        Total Assets includes the portfolio and real estate, regardless of whether
+        real estate is available to fund expenses.
+    </p>
+    <p class="section-intro">
+        In Expense Mode, Net Cash Flow shows the annual household surplus or deficit.
+        A negative value indicates a need for additional funding and does not necessarily
+        mean the household has run out of money. In Withdrawal Mode, once all living
+        household members have retired, Household Expenses are set to zero and Net Cash
+        Flow shows the money available for spending.
     </p>
     {build_table(COMPACT_COLUMNS, set())}
 </section>
@@ -420,18 +453,20 @@ def _render_year_table(report_data):
     income_table = build_table(
         DETAILED_INCOME_COLUMNS,
         {
-            "Life Event",
             "Gross Wages",
+            "Required RMD",
+            "Bond Interest",
+            "Filing Status",
         },
     )
 
     cash_flow_table = build_table(
         DETAILED_CASH_FLOW_COLUMNS,
         {
+            "Scheduled Withdrawal",
             "Gross Income",
-            "Employee 401(k) / IRA",
-            "Employer HSA Contribution",
-            "Medicare Cost",
+            "HSA Payments",
+            "Roth IRA Contributions",
             "Household Expenses",
         },
     )
@@ -439,23 +474,30 @@ def _render_year_table(report_data):
     portfolio_table = build_table(
         DETAILED_PORTFOLIO_COLUMNS,
         {
-            "Net Cash Flow",
+            "Gains/Losses",
             "Pre-Tax Equity",
             "Post-Tax Equity",
             "Roth Equity",
             "HSA Equity",
+            "Real Estate",
         },
     )
+
     return f"""
 <section>
     <h2>Year-by-Year Income</h2>
     <p class="section-intro">
-        This table shows the sources that make up annual gross household income.
-        Retirement Withdrawals are amounts generated by the selected retirement withdrawal
-        strategy. Emergency Tax-Deferred Withdrawal shows additional tax-deferred assets used when
-        household cash flow is insufficient. Life Event identifies modeled deaths. A final
-        modeled-death row records the terminal portfolio or estate state and may therefore
-        contain no normal annual income.
+        Gross Income includes wages before employee contributions, Social Security,
+        pensions, annuities and special income. Required Minimum Distributions (RMDs)
+        and other portfolio withdrawals are transfers from existing assets and are
+        excluded from Gross Income. Qualified Charitable Distributions (QCDs) can
+        satisfy part or all of an RMD.
+    </p>
+    <p class="section-intro">
+        Investment interest and equity distributions are reinvested and may generate
+        taxable income. Modified Adjusted Gross Income (MAGI) is shown separately.
+        Life Event identifies modeled deaths. The final death row records the
+        remaining estate without an additional year of financial activity.
     </p>
     {income_table}
 </section>
@@ -463,12 +505,22 @@ def _render_year_table(report_data):
 <section>
     <h2>Year-by-Year Cash Flow</h2>
     <p class="section-intro">
-        This table starts with Gross Income and shows employee contributions, taxes,
-        other contribution and HSA flows, Medicare costs, IRMAA, household expenses,
-        and resulting Net Cash Flow. Medicare costs and IRMAA are modeled cash outflows
-        and are not included in Taxes. Cash Flow Shortfall shows the amount funded from
-        modeled assets when household cash flow is insufficient. Funding Gap shows the
-        amount that could not be funded after available modeled assets were exhausted.
+        Net Household Income includes gross household income and RMDs, less employee
+        retirement and HSA contributions and taxes. HSA Payments and other withdrawals
+        are shown separately. Medicare and IRMAA are household costs and are excluded
+        from Taxes.
+    </p>
+    <p class="section-intro">
+        In Expense Mode, Net Cash Flow shows the household surplus or deficit before
+        additional asset funding and HSA payments. In Withdrawal Mode, Scheduled
+        Withdrawal shows the requested gross withdrawal once all living household
+        members have retired. Net Cash Flow then represents money available for
+        spending after mandatory costs and reinvestment of excess RMDs.
+    </p>
+    <p class="section-intro">
+        Returned to Savings includes household surpluses or reinvested RMDs.
+        Funding Gap shows the amount that could not be funded after available
+        assets were exhausted.
     </p>
     {cash_flow_table}
 </section>
@@ -476,8 +528,22 @@ def _render_year_table(report_data):
 <section>
     <h2>Year-by-Year Portfolio</h2>
     <p class="section-intro">
-        This table shows year-end portfolio balances and fund expenses for the same
-        deterministic simulation path.
+        This table shows annual investment gains and losses, fund expenses,
+        deposits, withdrawals and year-end account balances. Investment gains
+        and losses are calculated before fund expenses. Deposits include
+        employee and employer contributions and money returned to savings.
+        Withdrawals include distributions from financial accounts.
+    </p>
+    <p class="section-intro">
+        Total Portfolio includes tax-deferred, taxable, Roth and HSA accounts.
+        Total Assets also includes real estate. Real estate appreciation and
+        sales are excluded from portfolio gains and withdrawals.
+    </p>
+    <p class="section-intro">
+        When amounts are displayed in Real Dollars, inflation also changes
+        the purchasing power of the opening portfolio balance. Consequently,
+        adding annual activity to the previous year's displayed balance may
+        not reproduce the current year's displayed balance.
     </p>
     {portfolio_table}
 </section>

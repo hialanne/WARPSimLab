@@ -286,7 +286,13 @@ class RothEditFrame(ScalableFrameMixin, ttk.Frame):
         )
         amount_entry.grid(row=row, column=3, padx=5, pady=2, sticky="w")
         bind_entry_commit_on_return(amount_entry)
-        Tooltip(amount_entry, "Annual Roth contribution or conversion amount.", font=self._tooltip_font)
+        Tooltip(
+            amount_entry,
+            "Annual Roth contribution or conversion amount.\n\n"
+            "WARPSimLab does not enforce Roth IRA contribution eligibility or annual "
+            "contribution limits. Enter an amount appropriate for your circumstances.",
+            font=self._tooltip_font
+        )
 
         start_age_entry = ttk.Entry(
             self, textvariable=start_age_var, width=10, font=self._body_font, validate="focusout",

@@ -6,6 +6,7 @@ import copy
 
 from src.warpsimlab.gui.scenario.gui_scenarioSnapshots import ScenarioSnapshots
 from src.warpsimlab.sim.simulation import run_pipeline
+from src.warpsimlab.utils.constants import MONTE_CARLO_COMPARISON_RUNS
 from src.warpsimlab.gui.gui_annotations import build_scenario_explorer_annotations
 from src.warpsimlab.sim.engines.portfolioEngine import (
     compute_portfolio_asset_values, apply_starting_allocation,
@@ -222,14 +223,16 @@ class ScenarioStateManager:
 
             apply_scenario_allocation(portfolios_copy, target_stocks, target_bonds)
 
-        sim_config = replace(sim_config, sim_initial_allocation_mode="original-allocation",
-            show_simulated_shortfall_rate=False, calculate_simulated_shortfall_rate=False)
+        # Results, Income and Cash Flow always use the deterministic projection.
+        monte_carlo = plot_style == "monte_carlo"
+        if monte_carlo:
+            plot_style = "fill"
 
-        if plot_style == "historical_risk":
-            sim_config = replace(sim_config, results_mode='risk_analysis', risk_analysis_mode='historical_windows',
-                risk_analysis_plot_style='fill', include_realestate=False)
-        else:
-            sim_config = replace(sim_config, results_mode=plot_style, include_realestate=bool(include_realestate))
+        sim_config = replace(
+            sim_config, results_mode=plot_style, include_realestate=bool(include_realestate),
+            sim_initial_allocation_mode="original-allocation",
+            show_simulated_shortfall_rate=False, calculate_simulated_shortfall_rate=False
+        )
 
         husband = persons_copy["husband"]
         if sim_config.second_person_enabled:
@@ -243,11 +246,24 @@ class ScenarioStateManager:
         else:
             wife_portfolio = None
 
-        p = run_pipeline(husband_portfolio, wife_portfolio, husband, wife, self.main_gui.expensesDict, sim_config)
+        inputs = (husband_portfolio, wife_portfolio, husband, wife, self.main_gui.expensesDict)
+        p = run_pipeline(*inputs, sim_config, build_plot_data=not monte_carlo)
+
+        # Only the portfolio plot uses Monte Carlo. Keep the deterministic summary
+        # and cash flows, and skip the separate depletion calculation.
+        portfolio_config = sim_config
+        if monte_carlo:
+            portfolio_config = replace(
+                sim_config, results_mode="risk_analysis", risk_analysis_mode="monte_carlo",
+                risk_analysis_plot_style="fill", include_realestate=False,
+                num_sims=MONTE_CARLO_COMPARISON_RUNS
+            )
+            risk = run_pipeline(*inputs, portfolio_config, balances_only=True)
+            p["portfolio_plot_data"] = risk["portfolio_plot_data"]
 
         return {
-            "p": p, "sim_config": sim_config, "husband": husband, "wife": wife,
-            "retirement_snapshots": retirement_copy,
+            "p": p, "sim_config": sim_config, "portfolio_config": portfolio_config,
+            "husband": husband, "wife": wife, "retirement_snapshots": retirement_copy,
         }
 
 
@@ -274,8 +290,16 @@ class ScenarioStateManager:
         if summary.get("terminal_year", -1) >= 0 and flow_end_index > 0:
             flow_end_index -= 1
 
+        # Ending Portfolio excludes real estate regardless of the plot setting.
+        ending_portfolio = (
+            summary["pre_tax_assets"][-1]
+            + summary["post_tax_assets"][-1]
+            + summary["roth_assets"][-1]
+            + summary["hsa_assets"][-1]
+        )
+
         return ScenarioResultMetrics(
-            ending_portfolio=summary["total_assets"][-1],
+            ending_portfolio=ending_portfolio,
             ending_cash_flow=summary["net_cash_flow"][flow_end_index],
             lifetime_funding_gap=sum(summary["funding_gap"]),
             lifetime_taxes=sum(summary["taxes"]),

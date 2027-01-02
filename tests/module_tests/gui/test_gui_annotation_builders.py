@@ -1,19 +1,8 @@
-from copy import deepcopy
 from types import SimpleNamespace
 
 import pytest
 
 from src.warpsimlab.gui import gui_annotations as mod
-
-
-@pytest.mark.parametrize("controls,label", [({}, None), ({"results_mode": "fill"}, None),
-    ({"results_mode": "risk_analysis"}, "Monte Carlo"),
-    ({"results_mode": "risk_analysis", "risk_analysis_mode": "historical_windows"}, "Historical Windows")])
-def test_normal_annotations_only_label_multi_path_runs(controls, label):
-    before = deepcopy(controls)
-    expected = [] if label is None else [[{"text": f"Percentile Bands ({label})", "color": "black"}]]
-    assert mod.build_normal_run_annotations(controls) == expected
-    assert controls == before
 
 
 @pytest.mark.parametrize("manual,couple", [(True, True), (False, False)])

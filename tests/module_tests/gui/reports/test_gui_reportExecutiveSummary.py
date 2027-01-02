@@ -32,6 +32,7 @@ def parent_gui():
 
     return SimpleNamespace(
         calls=calls,
+        simulation_controls={"always_use_expense_mode": True},
         edit_blank=edit_blank,
         run_simulation_from_gui=run_simulation_from_gui,
     )
@@ -82,7 +83,7 @@ def test_normalize_options_merges_nested_current_options(tk_root, parent_gui, mo
     assert frame.working_options["output_format"] == "PDF"
 
 
-def test_normalize_options_migrates_legacy_flat_options(tk_root, parent_gui, mod):
+def test_normalize_options_ignores_legacy_flat_options_and_keeps_current_ones(tk_root, parent_gui, mod):
     options = {
         "include_portfolio_plot": False,
         "include_income_plot": False,
@@ -100,14 +101,10 @@ def test_normalize_options_migrates_legacy_flat_options(tk_root, parent_gui, mod
         parent_gui=parent_gui,
     )
 
-    assert frame.working_options["portfolio_visuals"]["include_normal_projection"] is False
-    assert frame.working_options["income_visuals"]["include_normal_income"] is False
-    assert frame.working_options["cash_flow_visuals"]["include_cumulative_operating_balance"] is True
-    assert frame.working_options["portfolio_visuals"]["include_historical_windows_analysis"] is True
-    assert frame.working_options["portfolio_visuals"]["include_monte_carlo_analysis"] is True
-    assert frame.working_options["include_simulation_summary"] is False
-    assert frame.working_options["include_assumptions_appendix"] is False
-    assert frame.working_options["output_format"] == "PDF"
+    # The plot choices of old versions are no longer migrated. Every plot returns to its default and no unused key is kept.
+    expected = copy.deepcopy(mod.ExecutiveSummaryReportFrame.DEFAULT_OPTIONS)
+    expected.update(include_simulation_summary=False, include_assumptions_appendix=False, output_format="PDF")
+    assert frame.working_options == expected
 
 
 def test_boolean_var_updates_working_options(tk_root, parent_gui, mod):
@@ -213,3 +210,10 @@ def test_cancel_changes_restores_vars_from_original_options(tk_root, parent_gui,
     assert frame.working_options["portfolio_visuals"]["include_normal_projection"] is True
     assert frame.working_options["output_format"] == "HTML"
     assert parent_gui.calls == [("edit_blank", None)]
+
+
+@pytest.mark.parametrize("expense_mode", [False, True])
+def test_operating_balance_option_is_offered_only_in_expense_mode(tk_root, parent_gui, mod, expense_mode):
+    parent_gui.simulation_controls["always_use_expense_mode"] = expense_mode
+    frame = mod.ExecutiveSummaryReportFrame(tk_root, report_options={}, parent_gui=parent_gui)
+    assert ("operating_balance_visuals.include_cumulative_operating_balance" in frame.vars) is expense_mode

@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from tests.architectural_helpers import make_person as build_person, make_portfolio, make_simulation
+from tests.architectural_helpers import make_market_period_selection, make_person as build_person, make_portfolio, make_simulation
 
 from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.sim.engines import monteCarloEngine
@@ -182,6 +182,8 @@ def run_simulation(
         use_fund_expenses=use_fund_expenses,
         fund_expense=fund_expense,
     )
+    # Taxable bond interest comes from the configured average return, which must agree with the installed path.
+    config.market_period_selection = make_market_period_selection(bonds=100.0 * bond_return)
 
     return simulate_yearly_portfolios(
         husband_portfolio,
@@ -587,3 +589,39 @@ def test_identical_deterministic_simulations_produce_identical_rows(
         assert results[key][2] == pytest.approx(
             results[key][0]
         )
+
+
+@pytest.mark.parametrize("include_realestate", [False, True])
+def test_couple_totals_count_every_account_of_both_spouses_while_living_and_after_both_die(monkeypatch, include_realestate):
+    # Each holding is a different power of two, so an omitted or repeated holding always changes the total.
+    names = ("equity_pre", "bond_pre", "cash_pre", "equity_post", "bond_post", "cash_post", "equity_roth", "bond_roth", "cash_roth",
+             "hsa_equity", "hsa_bond", "hsa_cash", "real_estate")
+    husband = {}
+    wife = {}
+    for index, name in enumerate(names):
+        husband[name] = float(2 ** index)
+        wife[name] = float(2 ** (index + len(names)))
+
+    def total(word):
+        amount = 0.0
+        for name in names:
+            if word in name:
+                amount += husband[name] + wife[name]
+        return amount
+
+    people = dict(age=60)
+    first = build_person(**people, modeled_death_age=62)
+    second = build_person(**people, modeled_death_age=62)
+    results = run_simulation(monkeypatch, husband_portfolio=make_portfolio(**husband), wife_portfolio=make_portfolio(**wife), husband=first,
+                             wife=second, second_person_enabled=True, include_realestate=include_realestate, years_to_simulate=2)
+
+    assert results["husband_alive"][0].tolist() == results["wife_alive"][0].tolist() == [True, True, False]
+    everything = total("equity") + total("bond") + total("cash")
+    if include_realestate:
+        everything += total("real_estate")
+    # Opening balances, a living year and the terminal year are totaled by separate production code.
+    assert results["cash"][0].tolist() == [total("cash")] * 3
+    assert results["bonds"][0].tolist() == [total("bond")] * 3
+    assert results["total_assets"][0].tolist() == [everything] * 3
+    if include_realestate:
+        assert results["real_estate"][0].tolist() == [total("real_estate")] * 3

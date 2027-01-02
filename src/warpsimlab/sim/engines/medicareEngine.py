@@ -150,13 +150,6 @@ def get_irmaa_lookback_magi(year, sim_index, results, sim_config):
     return max(0.0, value), True
 
 
-def get_irmaa_lookback_filing_status_single(year, sim_index, results, sim_config):
-    if year <= 2:
-        return sim_config.tax_filing_status == "Single"
-
-    return bool(results["filing_status_single"][sim_index, year - 2])
-
-
 def _get_irmaa_thresholds(year, filing_status_single, sim_config, run_context=None, path_context=None):
     if run_context.medicare_base_year_anchor_factor is None:
         prepare_medicare_run_context(sim_config, run_context)
@@ -188,14 +181,6 @@ def _get_irmaa_level_from_thresholds(magi, thresholds):
             return level
 
     return 5
-
-
-def get_irmaa_level(magi, year, filing_status_single, sim_config, run_context=None, path_context=None):
-    if run_context.medicare_base_year_anchor_factor is None:
-        prepare_medicare_run_context(sim_config, run_context)
-    thresholds = _get_irmaa_thresholds(year, filing_status_single, sim_config, run_context=run_context, path_context=path_context)
-
-    return _get_irmaa_level_from_thresholds(magi, thresholds)
 
 
 def calculate_person_irmaa(person, current_age, level, year, sim_config, run_context=None, path_context=None):

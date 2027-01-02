@@ -267,8 +267,6 @@ class PortfolioSimulatorGUI(
         # Historical market statistics
         self.market_statistics = MarketStatistics()
 
-        default_csv_dir = os.path.join(os.path.expanduser("~"), "Desktop", "WARPSimLab")
-
         self.simulation_controls = {
             "inflation_mode": "real",
             "results_mode": "fill",
@@ -278,8 +276,6 @@ class PortfolioSimulatorGUI(
             "historical_window_mode": "rolling_overlapping_all",
             "show_simulated_shortfall_rate": True,
             "constant_y_plots": False,
-            "output_csv": "None",
-            "csv_output_dir": default_csv_dir,
             "overlay_tax_impacts": False,
             "overlay_fund_expense_impacts": False,
             "overlay_household_expenses": False,

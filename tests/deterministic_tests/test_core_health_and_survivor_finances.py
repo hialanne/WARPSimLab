@@ -122,6 +122,24 @@ def test_survivor_irmaa_uses_historical_filing_status_until_two_year_lag_expires
 
 
 @pytest.mark.parametrize("deceased", ["husband", "wife"])
+def test_irmaa_reports_the_filing_status_from_two_years_earlier(run_health_case, deceased):
+    people = dict(husband=dict(age=70, pension=150_000), wife=dict(age=70, pension=150_000))
+    people[deceased]["modeled_death_age"] = 72
+    result = run_health_case(**people, h_assets=dict(cash_post=50_000), second_person_enabled=True, tax_filing_status="Married filing jointly",
+                             irmaa_enabled=True, years_to_simulate=5, historical_magi=dict(two_years_prior=150_000, one_year_prior=150_000))
+    # The couple still files jointly in the year of the death (year 2), so the first Single lookback is year 5.
+    assert result["filing_status_single"][0].tolist() == [False, False, False, True, True, True]
+    assert result["irmaa_filing_status_single"][0, 1:].tolist() == [False, False, False, False, True]
+
+
+@pytest.mark.parametrize("status,couple,single", [("Single", False, True), ("Married filing jointly", True, False)])
+def test_irmaa_uses_the_configured_filing_status_while_the_household_is_unchanged(run_health_case, status, couple, single):
+    result = run_health_case(husband=dict(age=70), wife=dict(age=70), h_assets=dict(cash_post=50_000), second_person_enabled=couple,
+                             tax_filing_status=status, irmaa_enabled=True, historical_magi=dict(two_years_prior=0, one_year_prior=0))
+    assert result["irmaa_filing_status_single"][0, 1:].tolist() == [single] * 4
+
+
+@pytest.mark.parametrize("deceased", ["husband", "wife"])
 def test_death_stops_owner_income_and_health_costs_and_preserves_survivor_cashflow(
     run_health_case, deceased,
 ):

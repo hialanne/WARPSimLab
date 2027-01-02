@@ -13,18 +13,19 @@ def test_run_sim_income_plots_pipeline_outputs_exactly(monkeypatch):
     taxes = np.array([0.0, 15.0, 16.0, 17.0, 18.0])
     expense_amt = np.array([0.0, 80.0, 82.0, 84.0, 86.0])
 
-    breakdown = {
-        "work": np.array([0.0, 90.0, 95.0, 100.0, 105.0]),
-        "pension": np.array([0.0, 5.0, 5.0, 5.0, 5.0]),
-        "annuity": np.array([0.0, 2.0, 2.0, 2.0, 2.0]),
-        "ss": np.array([0.0, 1.0, 2.0, 3.0, 4.0]),
+    summary_results = {
+        "terminal_year": -1,
+        "wages": np.array([0.0, 90.0, 95.0, 100.0, 105.0]),
+        "pensions": np.array([0.0, 5.0, 5.0, 5.0, 5.0]),
+        "annuities": np.array([0.0, 2.0, 2.0, 2.0, 2.0]),
+        "social_security": np.array([0.0, 1.0, 2.0, 3.0, 4.0]),
         "special_income": np.array([0.0, 4.0, 4.0, 4.0, 4.0]),
-        "rmd": np.array([0.0, 0.0, 1.0, 1.0, 1.0]),
+        "rmd": np.array([0.0, 0.0, 6.0, 7.0, 8.0]),
+        "reinvested_rmd": np.array([0.0, 0.0, 1.0, 2.0, 3.0]),
+        "hsa_qualified_withdrawals": np.array([0.0, 3.0, 3.0, 3.0, 3.0]),
+        "cash_flow_shortfall": np.array([0.0, 11.0, 0.0, 12.0, 0.0]),
         "withdrawal": np.array([0.0, 7.0, 8.0, 9.0, 10.0]),
-        "tax_funding_withdrawal": np.array([0.0, 0.0, 0.0, 0.0, 0.0]),
-        "bond_interest": np.array([0.0, 0.5, 0.5, 0.5, 0.5]),
-        "cash_interest": np.array([0.0, 0.2, 0.2, 0.2, 0.2]),
-        "qualified_equity_distributions": np.array([0.0, 0.3, 0.3, 0.3, 0.3]),
+        "tax_funding_withdrawal": np.array([0.0, 0.0, 1.0, 0.0, 2.0]),
     }
 
     pipeline_payload = {
@@ -32,12 +33,9 @@ def test_run_sim_income_plots_pipeline_outputs_exactly(monkeypatch):
         "years_list": years_list,
         "net_profit": net_profit,
         "net_income": net_income,
-        "breakdown_by_class": breakdown,
         "taxes": taxes,
         "expense_amt": expense_amt,
-        "summary_results": {
-            "terminal_year": -1,
-        },
+        "summary_results": summary_results,
     }
 
     captured = {}
@@ -66,7 +64,6 @@ def test_run_sim_income_plots_pipeline_outputs_exactly(monkeypatch):
         "SimConfig",
         (),
         {
-            "output_csv": "Do Not Output",
             "sim_type": "cashflow_sim",
         },
     )()
@@ -83,38 +80,17 @@ def test_run_sim_income_plots_pipeline_outputs_exactly(monkeypatch):
     assert captured["years_to_simulate"] == pipeline_payload["years"]
     np.testing.assert_array_equal(captured["net_profit"], pipeline_payload["net_profit"])
 
-    expected_plot_income = (
-        breakdown["work"]
-        + breakdown["pension"]
-        + breakdown["annuity"]
-        + breakdown["ss"]
-        + breakdown["special_income"]
-        + breakdown["rmd"]
-        + breakdown["withdrawal"]
-        + breakdown["bond_interest"]
-        + breakdown["cash_interest"]
-        + breakdown["qualified_equity_distributions"]
-    )
+    # External income, spendable RMDs, HSA payments and portfolio cash; reinvested RMDs are not household cash.
+    expected_plot_breakdown = {
+        "income": np.array([0.0, 102.0, 108.0, 114.0, 120.0]),
+        "rmd": np.array([0.0, 0.0, 5.0, 5.0, 5.0]),
+        "hsa_qualified_withdrawals": np.array([0.0, 3.0, 3.0, 3.0, 3.0]),
+        "withdrawal": np.array([0.0, 18.0, 9.0, 21.0, 12.0]),
+    }
 
-    np.testing.assert_array_equal(captured["net_income"], expected_plot_income)    
+    np.testing.assert_array_equal(captured["net_income"], np.array([0.0, 123.0, 125.0, 143.0, 140.0]))
     np.testing.assert_array_equal(captured["taxes"], pipeline_payload["taxes"])
     np.testing.assert_array_equal(captured["expenses"], pipeline_payload["expense_amt"])
-
-    expected_plot_breakdown = {
-        "income": (
-            breakdown["work"]
-            + breakdown["pension"]
-            + breakdown["annuity"]
-            + breakdown["ss"]
-            + breakdown["special_income"]
-        ),
-        "rmd": breakdown["rmd"],
-        "withdrawal": breakdown["withdrawal"],
-        "tax_funding_withdrawal": breakdown["tax_funding_withdrawal"],
-        "bond_interest": breakdown["bond_interest"],
-        "cash_interest": breakdown["cash_interest"],
-        "qualified_equity_distributions": breakdown["qualified_equity_distributions"],
-    }
 
     assert set(captured["breakdown"]) == set(expected_plot_breakdown)
 

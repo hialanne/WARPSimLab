@@ -45,7 +45,7 @@ def _rgba_tuple(color):
 def test_draw_operating_balance_draws_expected_number_of_bars():
     years_to_simulate = 3
     operating_balance = [0, 10, -5, -20]
-    portfolio_value = [0, 0, 10, 10]  # last year deficit (20) exceeds portfolio (10)
+    funding_gap = [0, 0, 0, 10]
 
     fig, ax = plt.subplots()
 
@@ -54,7 +54,7 @@ def test_draw_operating_balance_draws_expected_number_of_bars():
         years_to_simulate=years_to_simulate,
         net_profit=[0, 0, 0, 0],
         operating_balance=operating_balance,
-        portfolio_value=portfolio_value,
+        funding_gap=funding_gap,
         husband=make_person(age=40, retire_age=65),
         wife=None,
         sim_config=make_config(overlay_retirement_age=False),
@@ -68,38 +68,42 @@ def test_draw_operating_balance_draws_expected_number_of_bars():
 def test_draw_operating_balance_color_logic_positive_covered_uncovered():
     """
     Color rules (per code):
+      - red when that year has a funding gap, whatever the cumulative balance is
+      - orange when operating_balance < 0 and the year was fully funded
       - skyblue when operating_balance >= 0
-      - orange when operating_balance < 0 and portfolio_value >= deficit
-      - red when operating_balance < 0 and portfolio_value < deficit
     """
-    years_to_simulate = 2
-    operating_balance = [5, -10, -10]
-    portfolio_value = [0, 10, 9]  # year1 covered (deficit=10, pv=10), year2 uncovered (pv=9)
+    years_to_simulate = 5
+    operating_balance = [0, 5, -10, -10, 3, -4]
+    # A later funded year returns to orange or skyblue: a gap colors only its own year.
+    funding_gap = [0, 0, 0, 1, 2, 0]
 
     fig, ax = plt.subplots()
 
     draw_operating_balance(
         ax=ax,
         years_to_simulate=years_to_simulate,
-        net_profit=[0, 0, 0],
+        net_profit=[0] * 6,
         operating_balance=operating_balance,
-        portfolio_value=portfolio_value,
+        funding_gap=funding_gap,
         husband=make_person(age=40, retire_age=65),
         wife=None,
         sim_config=make_config(overlay_retirement_age=False),
     )
 
     bars = [p for p in ax.patches if p.get_width() > 0]
-    assert len(bars) == 3
+    assert len(bars) == 6
 
     # Compare RGBA values (stable)
     skyblue = matplotlib.colors.to_rgba("skyblue")
     orange = matplotlib.colors.to_rgba("orange")
     red = matplotlib.colors.to_rgba("red")
 
-    assert _rgba_tuple(bars[0].get_facecolor()) == pytest.approx(skyblue)
-    assert _rgba_tuple(bars[1].get_facecolor()) == pytest.approx(orange)
-    assert _rgba_tuple(bars[2].get_facecolor()) == pytest.approx(red)
+    for bar, expected in zip(bars, (skyblue, skyblue, orange, red, red, orange), strict=True):
+        assert _rgba_tuple(bar.get_facecolor()) == pytest.approx(expected)
+
+    legend = {text.get_text(): patch.get_facecolor() for text, patch in zip(ax.get_legend().get_texts(), ax.get_legend().get_patches())}
+    assert legend == {"Cumulative Surplus": skyblue, "Cumulative Deficit": orange, "Funding Gap This Year": red}
+    assert ax.get_title() == "Cumulative Operating Balance  (Expense Mode - Nominal)"
 
 
 def test_draw_operating_balance_retirement_overlay_single_person():
@@ -114,7 +118,7 @@ def test_draw_operating_balance_retirement_overlay_single_person():
         years_to_simulate=years_to_simulate,
         net_profit=[0] * (years_to_simulate + 1),
         operating_balance=[0] * (years_to_simulate + 1),
-        portfolio_value=[0] * (years_to_simulate + 1),
+        funding_gap=[0] * (years_to_simulate + 1),
         husband=husband,
         wife=None,
         sim_config=cfg,
@@ -145,7 +149,7 @@ def test_draw_operating_balance_retirement_overlay_couple_uses_later_retirement(
         years_to_simulate=years_to_simulate,
         net_profit=[0] * (years_to_simulate + 1),
         operating_balance=[0] * (years_to_simulate + 1),
-        portfolio_value=[0] * (years_to_simulate + 1),
+        funding_gap=[0] * (years_to_simulate + 1),
         husband=husband,
         wife=wife,
         sim_config=cfg,

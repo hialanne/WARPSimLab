@@ -188,27 +188,29 @@ def test_retirement_base_is_captured_on_first_withdrawal_for_each_path(monkeypat
     def withdraw(*args, **kwargs):
         path = kwargs["path_context"]
         before = path.ret_withdraw_base_dollars
-        initial_portfolio = args[0].total_value + args[1].total_value
         result = original(*args, **kwargs)
-        observations.append((path, args[4], before, path.ret_withdraw_base_dollars, initial_portfolio))
+        observations.append((path, args[4], before, path.ret_withdraw_base_dollars))
         return result
 
     monkeypatch.setattr(withdrawalEngine, "calculate_retirement_withdrawal", withdraw)
     case = config_case(results_mode="risk_analysis")
-    run_pipeline(**case)
+    core = run_pipeline(**case)["core"]
     first_calls = [row for row in observations if row[2] is None]
     config = case["sim_config"]
     assert len(first_calls) == config.num_sims
-    assert all(year == 2 for _, year, _, _, _ in first_calls)
+    assert all(year == 2 for _, year, _, _ in first_calls)
     # CF-02: the year 2 portfolio already reflects one year of the constant 2.5% inflation, which the base removes so
     # that the first withdrawal keeps only one year of inflation.
     assert config.retirement_withdraw_mode == "Percentage + Inflation"
     assert config.market_period_selection["statistics"]["inflation"]["geometric_mean"] == 2.5
     assert config.inflation_delta == 0.0
-    for path, _, _, captured, portfolio in first_calls:
+    # The base is a share of the financial portfolio at the start of year 2: the reported year 1 closing balance, before
+    # any year 2 growth. Real estate is excluded.
+    opening = core["total_assets"][:, 1] - core["real_estate"][:, 1]
+    for (path, _, _, captured), portfolio in zip(first_calls, opening):
         assert captured == pytest.approx(portfolio * config.retirement_withdraw_pct / 100.0 / 1.025, rel=1e-12, abs=0)
         assert path.ret_withdraw_base_dollars == captured
-    assert all(before == after for _, _, before, after, _ in observations if before is not None)
+    assert all(before == after for _, _, before, after in observations if before is not None)
 
 
 def test_completed_core_does_not_retain_path_or_wrapper_objects(monkeypatch):

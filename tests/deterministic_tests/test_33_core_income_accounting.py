@@ -276,8 +276,8 @@ def test_pension_uses_configured_fraction_of_inflation(
         pytest.approx(
             [
                 0.0,
+                30_000.0,
                 31_500.0,
-                33_075.0,
             ]
         )
     )

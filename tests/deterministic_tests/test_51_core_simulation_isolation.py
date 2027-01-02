@@ -97,7 +97,7 @@ def make_config(
 ):
     config = make_simulation(
         years_to_simulate=years_to_simulate,
-        market_period_selection=make_market_period_selection(inflation=2.0),
+        market_period_selection=make_market_period_selection(bonds=2.0, inflation=2.0),
         num_sims=num_sims,
         fund_expense=0.005,
         use_fund_expenses=True,

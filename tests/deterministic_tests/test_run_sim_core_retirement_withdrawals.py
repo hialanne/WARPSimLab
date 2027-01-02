@@ -138,4 +138,5 @@ def test_rmd_off_mode_still_withdraws_required_minimum_distribution(scenario_bui
 
     assert results["breakdown_by_class"]["rmd"][0, 1] == pytest.approx(expected_rmd)
     assert results["pre_tax_assets"][0, 1] == pytest.approx(expected_remaining_pre_tax)
-    assert results["total_assets"][0, 1] == pytest.approx(expected_remaining_pre_tax)
+    assert results["post_tax_assets"][0, 1] == pytest.approx(expected_rmd)
+    assert results["total_assets"][0, 1] == pytest.approx(100.0)

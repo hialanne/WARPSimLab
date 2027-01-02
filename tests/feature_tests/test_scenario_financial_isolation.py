@@ -12,6 +12,7 @@ import pytest
 
 from src.warpsimlab.gui.gui_run import PortfolioSimulatorGUI_RunMixin
 from src.warpsimlab.gui.scenario.gui_scenarioState import ScenarioSessionState, ScenarioStateManager
+from src.warpsimlab.utils.constants import MONTE_CARLO_COMPARISON_RUNS
 from tests.architectural_helpers import assert_tree_equal, make_execution_case, public_input_tree
 
 
@@ -77,7 +78,7 @@ def session_input_tree(gui, state):
 
 
 @pytest.mark.parametrize("expense_mode", [False, True])
-@pytest.mark.parametrize("plot_style", ["fill", "risk_analysis"])
+@pytest.mark.parametrize("plot_style", ["fill", "monte_carlo"])
 @pytest.mark.parametrize("order", [("baseline", "scenario"), ("scenario", "baseline")])
 def test_baseline_and_modified_scenarios_are_independent_with_real_execution(
     expense_mode, plot_style, order,
@@ -127,7 +128,9 @@ def test_comparison_view_reconciles_real_results_and_reopened_session(expense_mo
     for metrics, result in [(comparison.original_metrics, state.baseline_results),
                             (comparison.changed_metrics, state.scenario_results)]:
         summary = result["p"]["summary_results"]
-        assert metrics.ending_portfolio == summary["total_assets"][-1]
+        # Ending Portfolio excludes real estate although the plots include it here.
+        assert summary["real_estate"][-1] > 0
+        assert metrics.ending_portfolio == pytest.approx(summary["total_assets"][-1] - summary["real_estate"][-1], rel=1e-12)
         assert metrics.lifetime_taxes == pytest.approx(sum(summary["taxes"]))
         assert metrics.lifetime_funding_gap == pytest.approx(sum(summary["funding_gap"]))
         for name, key in [("ending_pre_tax", "pre_tax_assets"),
@@ -147,6 +150,53 @@ def test_comparison_view_reconciles_real_results_and_reopened_session(expense_mo
     comparison.changed_metrics.ending_portfolio = -1
     assert_tree_equal(state.baseline_results["p"]["core"], saved)
     assert manager.build_results_view_model().changed_metrics.ending_portfolio != -1
+
+
+@pytest.mark.parametrize("expense_mode", [False, True])
+def test_results_stay_deterministic_when_the_portfolio_display_changes(expense_mode):
+    manager, _, state = make_session(expense_mode)
+    manager.compute_baseline_results(True, "fill")
+    manager.compute_scenario_results(True, "fill")
+    expected_view = manager.build_results_view_model()
+    expected = {"baseline": copy.deepcopy(state.baseline_results["p"]), "scenario": copy.deepcopy(state.scenario_results["p"])}
+
+    stochastic = []
+    for include_realestate, plot_style in [(True, "monte_carlo"), (False, "monte_carlo"), (True, "sub_categories"), (True, "pre_post_tax"),
+                                           (True, "fill")]:
+        manager.compute_baseline_results(include_realestate, plot_style)
+        manager.compute_scenario_results(include_realestate, plot_style)
+        assert manager.build_results_view_model() == expected_view, plot_style
+        for which, result in (("baseline", state.baseline_results), ("scenario", state.scenario_results)):
+            for name in ("net_income", "net_profit", "taxes", "expense_amt", "breakdown_by_class"):
+                assert_tree_equal(result["p"][name], expected[which][name], f"{plot_style} {which} {name}")
+            plot_data = result["p"]["portfolio_plot_data"]
+            if plot_style == "monte_carlo":
+                assert plot_data.raw_total_assets.shape[0] == MONTE_CARLO_COMPARISON_RUNS
+                stochastic.append(plot_data.raw_total_assets)
+            else:
+                assert plot_data.raw_total_assets.shape[0] == 1
+                assert plot_data.total_label == "Total Assets"
+    # The fixed seed repeats the paths, and Monte Carlo never includes real estate.
+    np.testing.assert_array_equal(stochastic[0], stochastic[2])
+    np.testing.assert_array_equal(stochastic[1], stochastic[3])
+
+
+def test_real_estate_setting_changes_both_plots_but_not_the_results():
+    manager, _, state = make_session(True)
+    views, medians, labels = [], [], []
+    for include_realestate in (True, False):
+        manager.compute_baseline_results(include_realestate, "fill")
+        manager.compute_scenario_results(include_realestate, "fill")
+        views.append(manager.build_results_view_model())
+        for result in (state.baseline_results, state.scenario_results):
+            medians.append(result["p"]["portfolio_plot_data"].percentiles["median"])
+            labels.append(result["p"]["portfolio_plot_data"].total_label)
+    assert views[0] == views[1]
+    assert labels == ["Total Assets", "Total Assets", "Total Portfolio", "Total Portfolio"]
+    for included, excluded in zip(medians[:2], medians[2:]):
+        # The two people start with $160,000 of real estate.
+        assert included[0] - excluded[0] == pytest.approx(160_000)
+        assert np.all(included > excluded)
 
 
 def test_scenario_snapshots_preserve_each_persons_sex_independently():

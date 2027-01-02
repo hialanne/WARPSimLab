@@ -278,15 +278,15 @@ def test_pension_uses_partial_inflation_adjustment(
     )
 
     # Ten percent inflation with a 50 percent adjustment
-    # produces pension growth of 5 percent per year.
+    # produces pension growth of 5 percent per year after the first payment.
     assert (
         results["breakdown_by_class"]["pension"][0]
         == pytest.approx(
             [
                 0.0,
+                20_000.0,
                 21_000.0,
                 22_050.0,
-                23_152.50,
             ]
         )
     )
@@ -294,9 +294,9 @@ def test_pension_uses_partial_inflation_adjustment(
     assert results["post_tax_assets"][0] == pytest.approx(
         [
             0.0,
-            21_000.0,
-            43_050.0,
-            66_202.50,
+            20_000.0,
+            41_000.0,
+            63_050.0,
         ]
     )
 

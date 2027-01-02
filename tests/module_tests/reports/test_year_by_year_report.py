@@ -16,6 +16,7 @@ def make_report_data(**overrides):
             "insert_5_year_breaks": True,
             "generate_html": True,
             "generate_csv": True,
+            "_years_simulated": 1,
         },
         report_metadata={
             "Generated Timestamp": "2026-01-01 12:00:00",
@@ -31,13 +32,14 @@ def make_report_data(**overrides):
                 "Age 2": 58,
                 "Gross Wages": 1000.0,
                 "Social Security": 0.0,
-                "Pensions & Annuities": 0.0,
-                "RMD": 0.0,
-                "Retirement Withdrawals": 0.0,
+                "Pensions and Annuities": 0.0,
+                "Required RMD": 0.0,
+                "Cash from Portfolio": 0.0,
                 "Gross Income": 1000.0,
                 "Taxes": 100.0,
                 "Household Expenses": 500.0,
                 "Net Cash Flow": 400.0,
+                "Funding Gap": 0.0,
                 "Fund Expenses": 10.0,
                 "Pre-Tax Assets": 60000.0,
                 "Post-Tax Assets": 40000.0,
@@ -52,15 +54,16 @@ def make_report_data(**overrides):
                 "Age": 61,
                 "Age 1": 61,
                 "Age 2": 59,
-                "Gross Wages": 1100.0,
+                "Gross Wages": 1200.0,
                 "Social Security": 0.0,
-                "Pensions & Annuities": 0.0,
-                "RMD": 0.0,
-                "Retirement Withdrawals": 100.0,
+                "Pensions and Annuities": 0.0,
+                "Required RMD": 0.0,
+                "Cash from Portfolio": 100.0,
                 "Gross Income": 1200.0,
                 "Taxes": 120.0,
                 "Household Expenses": 600.0,
                 "Net Cash Flow": 480.0,
+                "Funding Gap": 35.0,
                 "Fund Expenses": 12.0,
                 "Pre-Tax Assets": 61000.0,
                 "Post-Tax Assets": 41000.0,
@@ -150,8 +153,9 @@ def test_calculate_summary_statistics_uses_totals_maximum_and_last_row():
     assert stats["Total Gross Income"] == pytest.approx(2200.0)
     assert stats["Total Taxes Paid"] == pytest.approx(220.0)
     assert stats["Total Household Expenses"] == pytest.approx(1100.0)
-    assert stats["Total Retirement Withdrawals"] == pytest.approx(100.0)
-    assert stats["Largest Annual Retirement Withdrawal"] == pytest.approx(100.0)
+    assert stats["Lifetime Funding Gap"] == pytest.approx(35.0)
+    assert stats["Total Cash from Portfolio"] == pytest.approx(100.0)
+    assert stats["Largest Annual Cash from Portfolio"] == pytest.approx(100.0)
     assert stats["Ending Portfolio"] == pytest.approx(109300.0)
     assert stats["Ending Total Assets"] == pytest.approx(109300.0)
 
@@ -185,7 +189,7 @@ def test_render_year_table_escapes_headers_values_and_marks_negative_values():
                 "Gross Income": "<bad>",
                 "Taxes": -100.0,
                 "Household Expenses": 500.0,
-                "Retirement Withdrawals": 0.0,
+                "Cash from Portfolio": 0.0,
                 "Net Cash Flow": -400.0,
                 "Total Portfolio": 100000.0,
                 "Total Assets": 100000.0,
@@ -351,6 +355,7 @@ def test_generate_year_by_year_report_writes_html_and_csv(tmp_path, monkeypatch)
         report_options={
             "generate_html": True,
             "generate_csv": True,
+            "_years_simulated": 1,
         },
         report_metadata={
             "Generated Timestamp": "2026-01-01",
@@ -422,13 +427,13 @@ def _couple_year_rows():
                                                     (2028, 68, 61, "Your Death", 3000.0), (2029, 69, 62, "Both Died", 4000.0)):
         rows.append({"Year": year, "Age 1": age_1, "Age 2": age_2, "Life Event": event, "Filing Status": "Single",
                      "Gross Income": gross_income, "Taxes": 10.0, "Household Expenses": 20.0,
-                     "Retirement Withdrawals": 0.0, "Net Cash Flow": 30.0, "Total Portfolio": 400.0, "Total Assets": 500.0})
+                     "Cash from Portfolio": 0.0, "Net Cash Flow": 30.0, "Total Portfolio": 400.0, "Total Assets": 500.0})
     return rows
 
 
 def _single_year_rows():
     return [{"Year": 2026, "Age": 66, "Life Event": "", "Gross Income": 1000.0, "Taxes": 10.0,
-             "Household Expenses": 20.0, "Retirement Withdrawals": 0.0, "Net Cash Flow": 30.0,
+             "Household Expenses": 20.0, "Cash from Portfolio": 0.0, "Net Cash Flow": 30.0,
              "Total Portfolio": 400.0, "Total Assets": 500.0}]
 
 

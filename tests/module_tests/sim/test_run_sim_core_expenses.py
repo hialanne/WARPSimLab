@@ -166,12 +166,11 @@ def _patch_common(monkeypatch, mod):
         mod.rothEngine, "resolve_contribution_shortfall",
         lambda **k: {"funded_contributions": _funded(), "remaining_uncovered": 0.0},
     )
-    monkeypatch.setattr(mod.portfolioEngine, "deduct_post_tax_amount", lambda *a, **k: 0.0)
     monkeypatch.setattr(
         mod.rothEngine, "deposit_funded_roth_contributions",
         lambda **k: {"husband": 0.0, "wife": 0.0, "total": k["funded_contributions"]["total"]},
     )
-    monkeypatch.setattr(mod.portfolioEngine, "apply_returns_and_fund_expenses", lambda *a, **k: 0.0)
+    monkeypatch.setattr(mod.portfolioEngine, "apply_total_returns_and_fund_expenses", lambda *a, **k: 0.0)
     monkeypatch.setattr(mod.portfolioEngine, "rebalance", lambda *a, **k: None)
     monkeypatch.setattr(
         mod.taxEngine, "allocate_tax_proportionally_couple",
@@ -204,7 +203,7 @@ def test_expense_year_withdraws_each_rmd_once(mod, monkeypatch):
     monkeypatch.setattr(
         mod.incomeEngine,
         "calculate_income_breakdown",
-        lambda h, w, ha, wa, rmd_h, rmd_w, year, h_alive, w_alive, cfg, run_context=None, *, path_context=None, use_year_cache=False:
+        lambda h, w, ha, wa, rmd_h, rmd_w, year, h_alive, w_alive, cfg, run_context=None, *, path_context=None, use_year_cache=False, state_income=None:
             _income(rmd_h + rmd_w, rmd_h, rmd_w),
     )
     monkeypatch.setattr(
@@ -673,52 +672,69 @@ def test_expense_year_reduces_roth_contributions_before_reporting_uncovered(mod,
     assert result.net_profit == pytest.approx(-8.0)
 
 
-def test_expense_year_applies_price_return_and_rebalances_both_people(mod, monkeypatch):
-    path_context = PathContext()
+def test_expense_year_applies_total_returns_before_transactions_and_rebalances_both_people(mod, monkeypatch):
     _patch_common(monkeypatch, mod)
-
-    cfg = _config(
-        rebalance_every_year=True,
-        use_fund_expenses=True,
-        fund_expense=0.002,
-        post_tax_equity_dividend_yield=0.015,
-    )
-
+    cfg = _config(rebalance_every_year=True, use_fund_expenses=True, fund_expense=0.002, post_tax_equity_dividend_yield=0.015)
     h_port, w_port = _portfolio(), _portfolio()
-    return_calls = []
-    rebalance_calls = []
+    year_returns = {"eq": 0.08, "bd": 0.03, "cs": 0.01, "re": 0.04}
+    events = []
 
-    def apply_returns(port, *args):
-        return_calls.append((port, args))
-        return 3.0 if port is h_port else 4.0
+    def rmds(port, *args):
+        events.append(("rmd requirement", port))
+        return 5.0
 
-    monkeypatch.setattr(mod.portfolioEngine, "apply_returns_and_fund_expenses", apply_returns)
-    monkeypatch.setattr(mod.portfolioEngine, 'rebalance', lambda port, cfg, run_context=None: rebalance_calls.append(port))
+    def distributions(*args, **kwargs):
+        events.append(("distributions", None))
+        return 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
 
+    def apply_returns(port, returns, fund_expense):
+        assert returns == year_returns
+        assert fund_expense == 0.002
+        events.append(("returns", port))
+        if port is h_port:
+            return 3.0
+        return 4.0
+
+    def settle(*args):
+        events.append(("net cash", None))
+        return {"post_tax_used": 0.0, "pre_tax_used": 0.0, "roth_used": 0.0, "hsa_used": 0.0, "real_estate_used": 0.0, "uncovered": 0.0}
+
+    monkeypatch.setattr(mod.withdrawalEngine, "calculate_rmds", rmds)
+    monkeypatch.setattr(mod.withdrawalEngine, "withdraw_rmds", lambda port, amount: events.append(("rmd withdrawal", port)))
+    monkeypatch.setattr(mod.portfolioEngine, "estimate_household_post_tax_income_components", distributions)
+    monkeypatch.setattr(mod.portfolioEngine, "apply_total_returns_and_fund_expenses", apply_returns)
+    monkeypatch.setattr(mod.portfolioEngine, "apply_net_income_couple", settle)
+    monkeypatch.setattr(mod.portfolioEngine, "rebalance", lambda port, cfg, run_context=None: events.append(("rebalance", port)))
     result = YearResult()
-    mod.simulate_expense_year(
-        h_port,
-        w_port,
-        SimpleNamespace(),
-        SimpleNamespace(),
-        SimpleNamespace(),
-        _sim_data(cfg, path_context),
-        1,
-        {"year": 1, "payroll_tax_result": None},
-        61,
-        60,
-        {"eq": 0.08, "bd": 0.03, "cs": 0.01, "re": 0.04},
-        True,
-        True,
-        True,
-        1.0,
-        _zero_irmaa(),
-        result)
-
-    assert len(return_calls) == 2
-    assert return_calls[0][1] == pytest.approx((0.08, 0.065, 0.03, 0.01, 0.04, 0.002))
-    assert rebalance_calls == [h_port, w_port]
+    mod.simulate_expense_year(h_port, w_port, SimpleNamespace(), SimpleNamespace(), SimpleNamespace(), _sim_data(cfg, PathContext()), 1,
+                              {"year": 1, "payroll_tax_result": None}, 75, 75, year_returns, True, True, True, 1.0, _zero_irmaa(), result)
+    # Requirements and reportable distributions use opening balances; every cash movement follows the annual returns.
+    assert events == [("rmd requirement", h_port), ("rmd requirement", w_port), ("distributions", None),
+                      ("returns", h_port), ("returns", w_port), ("rmd withdrawal", h_port), ("rmd withdrawal", w_port),
+                      ("net cash", None), ("rebalance", h_port), ("rebalance", w_port)]
     assert result.fund_expenses == pytest.approx(7.0)
+
+
+def test_expense_year_excludes_reinvested_distributions_from_household_cash(mod, monkeypatch):
+    # 100 of wages plus 30 of reinvested distributions, 50 of spending and 10 of tax: 130 is taxed and reported, but only
+    # 100 - 50 - 10 = 40 is cash. Depositing 70 would count the 30 twice.
+    _patch_common(monkeypatch, mod)
+    monkeypatch.setattr(mod.portfolioEngine, "estimate_household_post_tax_income_components",
+                        lambda *a, **k: (12.0, 8.0, 10.0, 30.0, 30.0, 0.0))
+    tax_inputs = []
+
+    def tax_split(**kwargs):
+        tax_inputs.append((kwargs["ordinary_income"], kwargs["qualified_equity_distributions"]))
+        return 10.0, 0.0, 0.0, 10.0, 0.12
+
+    monkeypatch.setattr(mod.taxEngine, "calculate_total_income_tax_split", tax_split)
+    calls = _record_deposits(monkeypatch, mod)
+    h_port = _funding_portfolio()
+    result = _run_expense_year(mod, h_port)
+    assert calls == [("single", h_port, 40.0)]
+    assert tax_inputs == [(120.0, 10.0)]
+    assert result.gross_income == pytest.approx(130.0)
+    assert result.net_profit == pytest.approx(40.0)
 
 
 @pytest.mark.parametrize("second_person_enabled, husband_alive, wife_alive, expected_owners", [
@@ -796,7 +812,8 @@ def test_expense_year_qcd_operates_independently_of_rmds(mod, monkeypatch, inclu
     # Only the husband's QCD is enabled. With RMDs disabled the QCD still runs against a zero RMD; a QCD above the
     # RMD offsets all of it; a smaller QCD leaves a taxable remainder.
     _patch_common(monkeypatch, mod)
-    h_port, w_port = _portfolio(), _portfolio()
+    # Actual distributions are capped at the available balance, so hold enough to fund every case.
+    h_port, w_port = _portfolio(20_000.0), _portfolio(20_000.0)
     rmd_owners, qcd_calls = [], []
 
     def rmds(sim_portfolio, age, sim_config, rmd_start_age):
@@ -834,3 +851,33 @@ def test_expense_year_qcd_operates_independently_of_rmds(mod, monkeypatch, inclu
     if taxable > 0.0:
         expected_withdrawals.append((h_port, taxable))
     assert withdrawals == expected_withdrawals
+
+
+@pytest.mark.parametrize("available, qcd, taxable", [(10_000.0, 4_000.0, 6_000.0), (7_000.0, 4_000.0, 3_000.0), (4_000.0, 4_000.0, 0.0),
+                                                     (0.0, 0.0, 0.0)])
+def test_expense_year_caps_each_taxable_rmd_at_the_balance_left_after_the_qcd(mod, monkeypatch, available, qcd, taxable):
+    # A 10,000 requirement was set on the opening balance; losses leave only the available amount for QCD plus RMD.
+    _patch_common(monkeypatch, mod)
+    h_port, w_port = _portfolio(available), _portfolio(available)
+    monkeypatch.setattr(mod.withdrawalEngine, "calculate_rmds", lambda *a, **k: 10_000.0)
+    monkeypatch.setattr(mod.withdrawalEngine, "calculate_qcd",
+                        lambda *a, **k: {"qcd": qcd, "rmd_offset": qcd, "taxable_rmd": 10_000.0 - qcd})
+    withdrawals = {"husband": 0.0, "wife": 0.0}
+
+    def withdraw(port, amount):
+        if port is h_port:
+            withdrawals["husband"] += amount
+        else:
+            withdrawals["wife"] += amount
+
+    monkeypatch.setattr(mod.withdrawalEngine, "withdraw_rmds", withdraw)
+    settings = make_simulation().qcd_settings
+    settings["husband"]["enabled"] = True
+    settings["wife"]["enabled"] = True
+    result = YearResult()
+    mod.simulate_expense_year(h_port, w_port, SimpleNamespace(), SimpleNamespace(), SimpleNamespace(),
+                              _sim_data(_config(qcd_settings=settings), PathContext()), 1, {"year": 1, "payroll_tax_result": None}, 75, 75,
+                              {"eq": 0.0, "bd": 0.0, "cs": 0.0, "re": 0.0}, True, True, True, 1.0, _zero_irmaa(), result)
+    assert withdrawals == {"husband": available, "wife": available}
+    assert (result.rmd_h, result.rmd_w) == (10_000.0, 10_000.0)
+    assert (result.taxable_rmd_h, result.taxable_rmd_w) == (taxable, taxable)

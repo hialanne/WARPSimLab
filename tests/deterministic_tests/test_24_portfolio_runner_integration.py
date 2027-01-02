@@ -60,7 +60,6 @@ def test_run_sim_portfolio_passes_maximum_num_sims_unchanged_and_sends_correct_p
             "results_mode": "fill",
             "annotate_plots": True,
             "sim_initial_allocation_mode": "annual",
-            "output_csv": "Do Not Output",
         },
     )()
 

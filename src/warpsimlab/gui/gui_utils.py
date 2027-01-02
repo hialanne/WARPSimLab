@@ -3,6 +3,16 @@
 import tkinter as tk
 
 
+
+WITHDRAWAL_MODE_LABELS = {
+    "Off": "Off",
+    "Percentage": "Initial Percentage",
+    "Percentage + Inflation": "Initial Percentage + Inflation",
+    "Fixed Dollar Amount": "Fixed Dollar Amount",
+    "Fixed Dollar Amount + Inflation": "Fixed Dollar Amount + Inflation",
+}
+
+
 def noop():
     return
 
@@ -124,32 +134,4 @@ def create_dropdown_button(parent, text: str, menu_labels_and_commands, command=
 
     return button, menu, popup_command
 
-
-def create_top_button(parent, text: str, command, grid_kwargs=None, **button_kwargs):
-    """
-    Create a standard top navigation tk.Button and optionally grid it.
-
-    Parameters
-    ----------
-    parent : widget
-        Parent container.
-    text : str
-        Button label.
-    command : callable
-        Button callback.
-    grid_kwargs : dict | None
-        Optional keyword arguments passed to .grid().
-    **button_kwargs
-        Additional keyword arguments passed to tk.Button.
-
-    Returns
-    -------
-    button : tk.Button
-    """
-    button = tk.Button(parent, text=text, command=command, **button_kwargs)
-
-    if grid_kwargs:
-        button.grid(**grid_kwargs)
-
-    return button
 

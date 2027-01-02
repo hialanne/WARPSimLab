@@ -33,7 +33,20 @@ def _fake_pipeline_output():
         },
         "taxes": np.array([0.0, 10.0, 5.0]),
         "expense_amt": np.array([0.0, 60.0, 0.0]),
-        "summary_results": {"hello": "world"},
+        "summary_results": {
+            "wages": np.array([0.0, 100.0, 0.0]),
+            "pensions": np.zeros(3),
+            "annuities": np.zeros(3),
+            "social_security": np.zeros(3),
+            "special_income": np.zeros(3),
+            "rmd": np.zeros(3),
+            "reinvested_rmd": np.zeros(3),
+            "hsa_qualified_withdrawals": np.zeros(3),
+            "cash_flow_shortfall": np.zeros(3),
+            "withdrawal": np.array([0.0, 0.0, 20.0]),
+            "tax_funding_withdrawal": np.zeros(3),
+            "funding_gap": np.array([0.0, 0.0, 10.0]),
+        },
         "portfolio_plot_data": PortfolioPlotData(
             years=np.array([0, 1, 2]),
             percentiles={"median": np.array([100.0, 130.0, 120.0])},
@@ -125,11 +138,11 @@ def test_run_sim_operating_balance_builds_cumulative_series(monkeypatch, scenari
 
     monkeypatch.setattr("src.warpsimlab.sim.run_sim_operating_balance.run_pipeline", lambda *a, **k: _fake_pipeline_output())
 
-    def fake_plot(years_to_simulate, net_profit, operating_balance, portfolio_value, husband, wife, sim_config, *, root=None):
+    def fake_plot(years_to_simulate, net_profit, operating_balance, funding_gap, husband, wife, sim_config, *, root=None):
         captured["years_to_simulate"] = years_to_simulate
         captured["net_profit"] = net_profit
         captured["operating_balance"] = operating_balance
-        captured["portfolio_value"] = portfolio_value
+        captured["funding_gap"] = funding_gap
 
     monkeypatch.setattr("src.warpsimlab.sim.run_sim_operating_balance.plot_operating_balance", fake_plot)
 
@@ -145,7 +158,7 @@ def test_run_sim_operating_balance_builds_cumulative_series(monkeypatch, scenari
     assert captured["years_to_simulate"] == 2
     assert np.allclose(captured["net_profit"], [0.0, 30.0, -10.0])
     assert np.allclose(captured["operating_balance"], [0.0, 30.0, 20.0])
-    assert np.allclose(captured["portfolio_value"], [100.0, 130.0, 120.0])
+    assert np.allclose(captured["funding_gap"], [0.0, 0.0, 10.0])
 
 
 def test_run_sim_summary_returns_summary_results_and_constructs_dialog(monkeypatch, scenario_builders):
@@ -175,8 +188,8 @@ def test_run_sim_summary_returns_summary_results_and_constructs_dialog(monkeypat
         make_config(sim_type="summary_sim"),
     )
 
-    assert result == pipeline_output["summary_results"]
-    assert captured["summary_results"] == pipeline_output["summary_results"]
+    assert result is pipeline_output["summary_results"]
+    assert captured["summary_results"] is pipeline_output["summary_results"]
     assert captured["title"] == "Simulation Summary"
 
 

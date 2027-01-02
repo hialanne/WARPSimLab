@@ -111,11 +111,15 @@ class MedicareIrmaaEditFrame(ScalableFrameMixin, ttk.Frame):
         row += 1
         row = self._add_person_row(
             row, "Medicare Start Age", "medicare_start_age",
-            "Age when Medicare-related costs begin."
+            "Age when Medicare-related costs begin.\n\n"
+            "Health insurance costs before Medicare must be entered separately as household "
+            "expenses. Affordable Care Act (ACA) premium tax credits are not modeled."
         )
         row = self._add_person_row(
             row, "Annual Medicare Cost ($)", "medicare_annual_cost",
-            "Annual year-0 Medicare-related cost. The simulation will apply inflation."
+            "Annual Medicare-related costs in today's dollars, excluding IRMAA.\n\n"
+            "Medicare costs increase with general inflation. A separate medical inflation "
+            "rate is not modeled."
         )
 
         ttk.Separator(self, orient="horizontal").grid(

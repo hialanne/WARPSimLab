@@ -166,8 +166,6 @@ def make_config(**overrides):
         constant_y_plots=False,
         rebalance_every_year=False,
         include_realestate=False,
-        output_csv="None",
-        csv_output_dir=None,
         retirement_withdraw_mode="Off",
         retirement_withdraw_pct=4.0,
         retirement_withdraw_dollars=0.0,

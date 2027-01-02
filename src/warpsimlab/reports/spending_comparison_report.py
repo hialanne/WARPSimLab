@@ -35,7 +35,7 @@ def _fmt_percent(value):
     if value is None:
         return "N/A"
 
-    return f"{float(value):.1f}%"
+    return f"{float(value):.0f}%"
 
 
 def _fmt_spending_percent(value):
@@ -62,34 +62,21 @@ def _find_baseline_case(report_data):
     return None
 
 
-def _find_spending_case(report_data, spending_percentage):
-    target = float(spending_percentage)
-
-    for case in report_data.comparison_cases:
-        if float(case.get("spending_percentage", 0.0)) == target:
-            return case
-
-    return None
-
-
 def _render_highlights(report_data):
-    highlight_percentages = (
-        80.0,
-        100.0,
-        120.0,
-    )
+    cases = sorted(report_data.comparison_cases, key=lambda case: case["spending_percentage"])
+    baseline = _find_baseline_case(report_data)
+    if baseline is None:
+        return ""
+
+    # At either end of the range, use the two nearest alternatives on the same side.
+    start = cases.index(baseline) - 1
+    if start + 3 > len(cases):
+        start = len(cases) - 3
+    if start < 0:
+        start = 0
 
     rows = []
-
-    for spending_percentage in highlight_percentages:
-        case = _find_spending_case(
-            report_data,
-            spending_percentage,
-        )
-
-        if case is None:
-            continue
-
+    for case in cases[start:start + 3]:
         depletion = case.get(
             "depletion",
             {},
@@ -112,12 +99,14 @@ def _render_highlights(report_data):
             case.get("spending_percentage")
         )
 
+        row_class = "highlight-grid spending-highlight-row"
         if case.get("is_current_spending", False):
+            row_class += " baseline-row"
             spending_label += " - Current Spending"
 
         rows.append(
             f"""
-            <div class="highlight-grid spending-highlight-row">
+            <div class="{row_class}">
 
                 <div class="highlight-card">
                     <div class="highlight-label">
@@ -229,16 +218,16 @@ def _render_portfolio_durability(report_data):
                 - float(baseline_first_year_spending)
             )
 
+        delta_text = _fmt_currency(spending_delta)
+        if spending_delta is not None and spending_delta > 0.0:
+            delta_text = "+" + delta_text
+
         rows.append(
             f"""
             <tr{row_class}>
                 <td>{_safe(spending_text)}</td>
-                <td>{_safe(_fmt_currency(
-                    first_year_spending
-                ))}</td>
-                <td>{_safe(_fmt_currency(
-                    spending_delta
-                ))}</td>
+                <td>{_safe(_fmt_currency(first_year_spending))}</td>
+                <td>{_safe(delta_text)}</td>
                 <td>{_safe(_fmt_percent(
                     depletion.get(
                         "depletion_percent"
@@ -264,7 +253,7 @@ def _render_portfolio_durability(report_data):
             <tr>
                 <th>Spending Level</th>
                 <th>First-Year Spending</th>
-                <th>Delta from Baseline</th>
+                <th>Change from Current Spending</th>
                 <th>Scenarios That Depleted Portfolio</th>
             </tr>
         </thead>
@@ -357,24 +346,8 @@ def _render_portfolio_outcomes(report_data):
 """
 
 
-def _has_uncovered_expenses(report_data):
-    for case in report_data.comparison_cases:
-        uncovered = case.get(
-            "deterministic_lifetime_uncovered_expense",
-            0.0,
-        )
-
-        if float(uncovered or 0.0) > 0.0:
-            return True
-
-    return False
-
-
 def _render_financial_effects(report_data):
-    include_uncovered = _has_uncovered_expenses(
-        report_data
-    )
-
+    include_gap = any(case["deterministic_lifetime_funding_gap"] > 0.0 for case in report_data.comparison_cases)
     rows = []
 
     for case in report_data.comparison_cases:
@@ -402,23 +375,13 @@ def _render_financial_effects(report_data):
             "deterministic_lifetime_cash_flow_shortfall"
         )
 
-        uncovered = case.get(
-            "deterministic_lifetime_uncovered_expense"
-        )
-
-        uncovered_cell = ""
-
-        if include_uncovered:
-            uncovered_class = "uncovered-expense" if float(uncovered or 0.0) > 0.0 else ""
-            uncovered_cell = (
-                f'<td class="{uncovered_class}">'
-                + _safe(
-                    _fmt_currency(
-                        uncovered
-                    )
-                )
-                + "</td>"
-            )
+        gap_cell = ""
+        if include_gap:
+            funding_gap = case["deterministic_lifetime_funding_gap"]
+            gap_class = ""
+            if funding_gap > 0.0:
+                gap_class = "funding-gap"
+            gap_cell = f'<td class="{gap_class}">{_safe(_fmt_currency(funding_gap))}</td>'
 
         rows.append(
             f"""
@@ -433,28 +396,26 @@ def _render_financial_effects(report_data):
                 <td>{_safe(_fmt_currency(
                     cash_flow_shortfall
                 ))}</td>
-                {uncovered_cell}
+                {gap_cell}
             </tr>
             """
         )
 
-    uncovered_header = ""
-
-    if include_uncovered:
-        uncovered_header = (
-            "<th>Lifetime Funding Gap</th>"
-        )
+    gap_header = ""
+    if include_gap:
+        gap_header = "<th>Lifetime Funding Gap</th>"
 
     return f"""
 <section>
     <h2>Lifetime Financial Effects</h2>
 
     <p class="section-intro">
-        These values show the cumulative lifetime financial effects of each
-        spending level. They compare total household expenses, taxes, the amount
-        of portfolio assets needed to cover negative Cash Flow (withdrawals from
-        the portfolio), and the Lifetime Funding Gap after available assets
-        could no longer cover modeled household needs.
+        These results show the lifetime financial effects of each spending level using steady annual
+        investment returns except during any selected market downturn.
+        Cash from Portfolio represents additional withdrawals needed to cover expenses and taxes
+        after other available cash sources are applied. Lifetime Funding Gap represents expenses
+        and taxes that could not be paid even after exhausting available portfolio assets.
+        {_safe(report_data.report_metadata.get("Sequence Risk Note", ""))}
     </p>
 
     <table class="wide-table comparison-table lifetime-effects-table">
@@ -463,8 +424,8 @@ def _render_financial_effects(report_data):
                 <th>Spending Level</th>
                 <th>Household Expenses</th>
                 <th>Taxes</th>
-                <th>Cash Flow Shortfall</th>
-                {uncovered_header}
+                <th>Cash from Portfolio</th>
+                {gap_header}
             </tr>
         </thead>
         <tbody>
@@ -547,6 +508,10 @@ def generate_spending_comparison_report(
         text-align: right;
     }}
 
+    .baseline-row .highlight-card {{
+        background: #eef6ee;
+    }}
+
     .baseline-row td {{
         font-weight: bold;
         background: #eef6ee;
@@ -556,7 +521,7 @@ def generate_spending_comparison_report(
         color: #b00020;
     }}
 
-    .uncovered-expense {{
+    .funding-gap {{
         color: #b00020;
     }}
 

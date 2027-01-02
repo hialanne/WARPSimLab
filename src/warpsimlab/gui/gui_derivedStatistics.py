@@ -64,6 +64,7 @@ class DerivedStatisticsFrame(ScalableFrameMixin, ttk.Frame):
         self._build_fields()
         self._update_statistics()
 
+
     def _apply_scaled_styles(self):
         style = ttk.Style(self)
         style.configure("DerivedStatistics.TLabelframe.Label", font=self._section_font)
@@ -72,8 +73,10 @@ class DerivedStatisticsFrame(ScalableFrameMixin, ttk.Frame):
     def _format_money(self, value):
         return f"{float(value):,.0f}"
 
+
     def _format_pct(self, value):
         return f"{float(value):5.1f}%"
+
 
     def _portfolio_value(self, portfolio, key):
         if portfolio is None:
@@ -81,24 +84,6 @@ class DerivedStatisticsFrame(ScalableFrameMixin, ttk.Frame):
 
         return float(getattr(portfolio, key, 0.0))
 
-    def _hsa_total(self, portfolio):
-        if portfolio is None:
-            return 0.0
-
-        return (
-            self._portfolio_value(portfolio, "hsa_cash") +
-            self._portfolio_value(portfolio, "hsa_equity") +
-            self._portfolio_value(portfolio, "hsa_bond")
-        )
-
-    def _combined(self, key):
-        return (
-            self._portfolio_value(self.husband_portfolio, key) +
-            self._portfolio_value(self.wife_portfolio, key)
-        )
-
-    def _combined_hsa(self):
-        return self._hsa_total(self.husband_portfolio) + self._hsa_total(self.wife_portfolio)
 
     def _build_fields(self):
         self.columnconfigure(0, weight=1)
@@ -207,6 +192,7 @@ class DerivedStatisticsFrame(ScalableFrameMixin, ttk.Frame):
             self._add_value_entry(bucket_frame, row, 4, f"bucket_{key}_bonds_pct", width=10, bold=bold)
             self._add_value_entry(bucket_frame, row, 5, f"bucket_{key}_cash_pct", width=10, bold=bold)
 
+
     def _add_value_entry(self, parent, row, column, key, width=14, bold=False):
         var = tk.StringVar(value="--")
         self.vars[key] = var
@@ -224,6 +210,7 @@ class DerivedStatisticsFrame(ScalableFrameMixin, ttk.Frame):
 
         entry.grid(row=row, column=column, sticky="w", padx=8, pady=2)
 
+
     def _bucket_components(self, portfolio, bucket):
         fields = {
             "pre": ("equity_pre", "bond_pre", "cash_pre"),
@@ -232,6 +219,7 @@ class DerivedStatisticsFrame(ScalableFrameMixin, ttk.Frame):
             "hsa": ("hsa_equity", "hsa_bond", "hsa_cash"),
         }
         return tuple(self._portfolio_value(portfolio, key) for key in fields[bucket])
+
 
     def _person_statistics(self, portfolio):
         buckets = {
@@ -254,11 +242,13 @@ class DerivedStatisticsFrame(ScalableFrameMixin, ttk.Frame):
             "wealth": investable + real_estate,
         }
 
+
     def _safe_pct(self, numerator, denominator):
         if denominator <= 0:
             return "--"
 
         return self._format_pct(numerator / denominator * 100.0)
+
 
     def _update_statistics(self):
         husband = self._person_statistics(self.husband_portfolio)
