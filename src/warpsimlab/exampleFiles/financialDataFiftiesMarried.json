@@ -62,7 +62,7 @@
     "ROTH_FLOWS": [],
     "EXPENSES": [
         {
-            "start_year": 2026,
+            "start_year": 2027,
             "end_year": null,
             "cost": 90000.0,
             "comment": "Initial yearly expense"
