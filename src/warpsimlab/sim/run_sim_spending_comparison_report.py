@@ -22,10 +22,20 @@ def _build_report_metadata(sim_config, years):
     end_year = start_year + years
     now = datetime.now()
 
+    sequence_risk_note = ""
+    if sim_config.sequence_risk_enabled and sim_config.sequence_risk_timing != "None":
+        sequence_risk_note = (
+            f"Sequence Risk: {sim_config.sequence_risk_timing}, "
+            f"{sim_config.sequence_risk_depth.lower()} severity, "
+            f"{sim_config.sequence_risk_length.lower()} duration. "
+            "The downturn applies to both the ending portfolio projection and Monte Carlo simulations."
+        )
+
     return {
         "Report Title": "Spending Comparison Report",
+        "Sequence Risk Note": sequence_risk_note,
         "Generated Timestamp": now.isoformat(timespec="seconds"),
-        "Projection Period": f"{start_year}-{end_year} ({years} Years)",
+        "Projection Period": f"{start_year}-{end_year}",
         "Report Basis": (
             "Real Dollars (Inflation Adjusted)"
             if getattr(sim_config, "inflation_mode", None) == "real"
@@ -73,14 +83,14 @@ def _build_case_result(spending_percentage, deterministic_pipeline_result, mc_re
     deterministic_expenses = np.asarray(deterministic_core["expense_amt"], dtype=float)
     deterministic_taxes = np.asarray(deterministic_core["taxes"], dtype=float)
     deterministic_cash_flow_shortfall = np.asarray(deterministic_core["cash_flow_shortfall"], dtype=float)
-    deterministic_uncovered_expense = np.asarray(deterministic_core["uncovered_expense"], dtype=float)
+    deterministic_funding_gap = np.asarray(deterministic_core["funding_gap"], dtype=float)
 
     deterministic_ending_portfolio = float(deterministic_total_assets[0, -1])
     deterministic_first_year_expenses = float(deterministic_expenses[0, 1]) if deterministic_expenses.shape[1] > 1 else 0.0
     deterministic_lifetime_expenses = float(np.sum(deterministic_expenses[0]))
     deterministic_lifetime_taxes = float(np.sum(deterministic_taxes[0]))
     deterministic_lifetime_cash_flow_shortfall = float(np.sum(deterministic_cash_flow_shortfall[0]))
-    deterministic_lifetime_uncovered_expense = float(np.sum(deterministic_uncovered_expense[0]))
+    deterministic_lifetime_funding_gap = float(np.sum(deterministic_funding_gap[0]))
 
     # Monte Carlo risk quantities
     mc_total_assets = mc_result["core"]["total_assets"]
@@ -96,7 +106,7 @@ def _build_case_result(spending_percentage, deterministic_pipeline_result, mc_re
         "deterministic_lifetime_expenses": deterministic_lifetime_expenses,
         "deterministic_lifetime_taxes": deterministic_lifetime_taxes,
         "deterministic_lifetime_cash_flow_shortfall": deterministic_lifetime_cash_flow_shortfall,
-        "deterministic_lifetime_uncovered_expense": deterministic_lifetime_uncovered_expense,
+        "deterministic_lifetime_funding_gap": deterministic_lifetime_funding_gap,
 
         # Monte Carlo risk quantities
         "depletion": mc_result["depletion_statistics"],

@@ -5,11 +5,12 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.sim import run_sim_asset_allocation_comparison_report as mod
 from src.warpsimlab.sim.engines.portfolioEngine import compute_portfolio_asset_values
 from src.warpsimlab.sim.engines.statsCollector import compute_depletion_statistics
 from src.warpsimlab.utils.constants import MONTE_CARLO_COMPARISON_RUNS, MONTE_CARLO_DEPLETION_RUNS
-from tests.architectural_helpers import make_portfolio
+from tests.architectural_helpers import make_market_period_selection, make_person, make_portfolio, make_simulation
 
 
 def test_compute_portfolio_asset_values_combines_all_account_types():
@@ -333,3 +334,74 @@ def test_run_report_distinguishes_current_and_alternative_monte_carlo_counts(mon
     assert husband_portfolio.bond_pre == 30.0
     assert config.num_sims == 5000
     assert config.include_realestate is True
+
+
+@pytest.mark.parametrize("rebalance", [True, False])
+def test_ending_portfolio_compounds_geometric_means_and_metadata_describes_the_run(monkeypatch, rebalance):
+    captured = []
+    monkeypatch.setattr(mod, "_generate_allocation_plots", lambda **kwargs: {})
+    monkeypatch.setattr(mod, "generate_asset_allocation_comparison_report", captured.append)
+    market = make_market_period_selection(equities=6, bonds=3, cash=1, inflation=2, arithmetic_means=dict(equities=8))
+    config = make_simulation(years_to_simulate=3, market_period_selection=market, rebalance_every_year=rebalance, inflation_delta=0.01,
+                             report_options={"equity_percentages": [20]})
+    mod.run_sim_asset_allocation_comparison_report(make_portfolio(equity_post=500, bond_post=400, cash_post=100), make_portfolio(),
+                                                   make_person(age=70), make_person(), DynamicExpenses(), config)
+    report = captured[0]
+    # The 20% request is shown in the table. 30% and 70% are only highlights.
+    assert [(round(case["equity_percentage"], 9), case["highlight_only"]) for case in report.comparison_cases] == [
+        (20, False), (30, True), (50, False), (70, True)]
+    for case in report.comparison_cases:
+        stocks = case["equity_percentage"] / 100
+        # Everything outside stocks keeps the current 4 to 1 split between bonds and cash.
+        weights = (stocks, 0.8 * (1 - stocks), 0.2 * (1 - stocks))
+        assert (case["bond_percentage"], case["cash_percentage"]) == pytest.approx((100 * weights[1], 100 * weights[2]))
+        if rebalance:
+            growth = (weights[0] * 1.06 + weights[1] * 1.03 + weights[2] * 1.01) ** 3
+        else:
+            growth = weights[0] * 1.06 ** 3 + weights[1] * 1.03 ** 3 + weights[2] * 1.01 ** 3
+        assert case["deterministic_ending_portfolio"] == pytest.approx(1_000 * growth, rel=1e-12)
+    metadata = report.report_metadata
+    assert metadata["Projection Period"] == "2026-2029"
+    assert metadata["Market Statistics"] == market["statistics"] and metadata["Market Adjustments"] == market["adjustments"]
+    assert (metadata["Inflation Delta"], metadata["Annual Rebalancing"], metadata["Spending Mode"]) == (0.01, rebalance, "Expense Mode")
+    assert (metadata["Fund Expenses Enabled"], metadata["Fund Expense Rate"]) == (False, 0.0)
+
+
+@pytest.mark.parametrize("enabled,timing,described", [(True, "Early downturn", True), (True, "None", False), (False, "Early downturn", False)])
+def test_metadata_describes_a_downturn_exactly_when_it_changes_the_ending_portfolio(monkeypatch, enabled, timing, described):
+    captured = []
+    monkeypatch.setattr(mod, "_generate_allocation_plots", lambda **kwargs: {})
+    monkeypatch.setattr(mod, "generate_asset_allocation_comparison_report", captured.append)
+    market = make_market_period_selection(equities=6, bonds=3)
+    config = make_simulation(years_to_simulate=3, market_period_selection=market, rebalance_every_year=False, sequence_risk_enabled=enabled,
+                             sequence_risk_timing=timing, sequence_risk_length="Medium", sequence_risk_depth="Moderate",
+                             report_options={"equity_percentages": [20]})
+    mod.run_sim_asset_allocation_comparison_report(make_portfolio(equity_post=500, bond_post=500), make_portfolio(),
+        make_person(age=70), make_person(), DynamicExpenses(), config)
+    report = captured[0]
+    note = report.report_metadata["Sequence Risk Note"]
+    assert report.report_metadata["Projection Period"] == "2026-2029"
+    steady = 500 * 1.06 ** 3 + 500 * 1.03 ** 3
+    current = [case for case in report.comparison_cases if case["is_current_allocation"]]
+    ending = current[0]["deterministic_ending_portfolio"]
+    if described:
+        assert note.startswith("Sequence Risk: Early downturn, moderate severity, medium duration.")
+        assert ending < 0.9 * steady
+    else:
+        assert note == ""
+        assert ending == pytest.approx(steady, rel=1e-12)
+
+
+@pytest.mark.parametrize("current,keys", [(0.0, {"current", "plus_20"}), (100.0, {"current", "minus_20"}), (60.0, {"current", "minus_20", "plus_20"})])
+def test_allocation_plots_do_not_repeat_the_current_allocation(monkeypatch, tmp_path, scenario_builders, current, keys):
+    saved = []
+    monkeypatch.setattr(mod, "get_report_output_folder", lambda: str(tmp_path))
+    monkeypatch.setattr(mod, "save_portfolio_projection_report_plot", lambda **kwargs: saved.append(kwargs["filename"]) or kwargs["filename"])
+    plot_data = SimpleNamespace(years=np.array([0.0, 1.0]), percentiles={"pct99": np.array([100.0, 200.0])})
+    cases = []
+    for equity in sorted({max(0.0, current - 20), current, min(100.0, current + 20)}):
+        cases.append({"equity_percentage": equity, "is_current_allocation": equity == current, "portfolio_plot_data": plot_data})
+    assets = mod._generate_allocation_plots(cases, current, scenario_builders.make_config(), None, None, "id")
+    assert set(assets) == keys
+    assert len(saved) == len(keys)
+    assert len({asset["equity_percentage"] for asset in assets.values()}) == len(keys)

@@ -2,8 +2,12 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+import pytest
+from matplotlib.figure import Figure
+
 from src.warpsimlab.reports import asset_allocation_comparison_report as mod
 from src.warpsimlab.reports.report_common import COMPARISON_SAMPLE_NOTE
+from tests.architectural_helpers import make_market_period_selection
 
 
 def make_case(
@@ -39,6 +43,7 @@ def make_case(
 def make_report_data(cases):
     return SimpleNamespace(
         comparison_cases=cases,
+        report_metadata={},
         plot_assets={},
         warnings=[],
     )
@@ -147,7 +152,10 @@ def test_render_highlights_marks_zero_ending_portfolio():
     )
 
     assert "Allocation Highlights" in html
-    assert "60% - Current" in html
+    assert "60% Equity - Current" in html
+    assert html.count("current-allocation") == 1
+    # The comparison shows 20 percentage points less and more in stocks.
+    assert html.index("40% Equity") < html.index("60% Equity - Current") < html.index("80% Equity")
     assert "ending-portfolio-zero" in html
     assert "$0" in html
 
@@ -223,44 +231,93 @@ def test_render_portfolio_outcomes_marks_zero_percentiles():
     assert html.count("ending-portfolio-zero") == 2
 
 
-def test_monte_carlo_visualization_requires_all_three_plots():
-    report_data = SimpleNamespace(
-        plot_assets={
-            "current": {
-                "path": "current.png",
-                "equity_percentage": 60.0,
-            },
-            "minus_20": {
-                "path": "minus.png",
-                "equity_percentage": 40.0,
-            },
-        }
-    )
+@pytest.mark.parametrize("keys,headings", [
+    (("minus_20", "plus_20"), ()),                              # The current allocation is required.
+    (("current",), ()),                                         # So is something to compare it with.
+    (("current", "minus_20"), ("60% Equity", "40% Equity")),
+    (("current", "plus_20"), ("60% Equity", "80% Equity")),     # A household without stocks has no lower allocation.
+])
+def test_monte_carlo_visualization_requires_the_current_plot_and_an_alternative(tmp_path, keys, headings):
+    equity = dict(current=60.0, minus_20=40.0, plus_20=80.0)
+    plot_assets = {key: {"path": str(tmp_path / f"{key}.png"), "equity_percentage": equity[key]} for key in keys}
 
-    assert (
-        mod._render_allocation_risk_visualization(
-            report_data,
-            ".",
-        )
-        == ""
-    )
+    html = mod._render_allocation_risk_visualization(SimpleNamespace(plot_assets=plot_assets), str(tmp_path))
+
+    assert html.count("<img ") == len(headings)
+    for heading in headings:
+        assert f"{heading}</div>" in html
+    assert (html == "") is (not headings)
 
 
 def test_method_note_describes_allocation_rules():
     html = mod._render_method_note(
-        SimpleNamespace()
+        SimpleNamespace(report_metadata={})
     )
     # Compare text independently of the HTML source line wrapping.
     html = " ".join(html.split())
 
     assert COMPARISON_SAMPLE_NOTE in html
-    assert "Only the modeled allocation between stocks, bonds and cash is changed" in html
-    assert "Monte Carlo simulations estimate how often the portfolio reaches" in html
-    assert "Each allocation uses the same household and market assumptions" in html
-    assert "current household bond-to-cash ratio" in html
-    assert "tax-deferred, taxable, Roth, and HSA" in html
-    assert "Real estate is excluded from the comparison" in html
+    assert "shifts investments within accounts while preserving each account's starting balance" in html
+    assert "Each allocation uses the same household, tax and market assumptions" in html
+    assert "between bonds and cash in the same proportions as your current holdings" in html
+    assert "pre-tax, taxable, Roth and HSA accounts" in html
+    assert "It excludes real estate" in html
     assert "historical" not in html.lower()
+
+
+def _method_metadata(**overrides):
+    selection = make_market_period_selection(equities=6, bonds=3, cash=1, inflation=2, arithmetic_means=dict(equities=7.5),
+                                             standard_deviations=dict(equities=15.25))
+    values = {"Market Statistics": selection["statistics"], "Market Adjustments": selection["adjustments"], "Inflation Delta": 0.0,
+              "Annual Rebalancing": True, "Fund Expenses Enabled": True, "Fund Expense Rate": 0.0025, "Spending Mode": "Expense Mode"}
+    values.update(overrides)
+    return values
+
+
+def _method_text(metadata):
+    return " ".join(mod._render_method_note(SimpleNamespace(report_metadata=metadata)).split())
+
+
+@pytest.mark.parametrize("rebalancing,fees,sentences", [
+    (True, True, ("Annual rebalancing restores the starting investment mix within each account.", "The annual fund expense rate is 0.25%.")),
+    (False, False, ("Annual rebalancing is off.", "Fund expenses are disabled.")),
+])
+def test_method_note_states_the_simulation_settings(rebalancing, fees, sentences):
+    html = _method_text(_method_metadata(**{"Annual Rebalancing": rebalancing, "Fund Expenses Enabled": fees}))
+    assert "<p>Expense Mode. " in html
+    for sentence in sentences:
+        assert sentence in html
+
+
+def test_method_note_shows_the_market_assumptions():
+    html = _method_text(_method_metadata())
+    for row in (("Stocks", "7.50%", "6.00%", "15.25%"), ("Bonds", "3.00%", "3.00%", "0.00%"), ("Cash", "1.00%", "1.00%", "0.00%")):
+        assert "<td>" + "</td> <td>".join(row) + "</td>" in html
+    assert "Historical data from 2001 to 2025 (25 annual observations)." in html
+    assert "annual inflation of 2.00%" in html
+    assert "adjustments are included" not in html
+
+
+def test_method_note_includes_adjustments_and_scenario_inflation():
+    metadata = _method_metadata(**{"Inflation Delta": 0.01})
+    # The statistics already contain the saved adjustments. The Scenario Explorer change is added to inflation.
+    metadata["Market Adjustments"].update(equities=-1.5, inflation=0.5)
+    metadata["Market Statistics"]["cash"].update(first_year=2011, observations=15)
+    html = _method_text(metadata)
+    assert "(percentage points) &mdash; Stocks -1.50, Inflation +1.50." in html
+    assert "annual inflation of 3.00%" in html
+    assert "Bonds 2001-2025 (25 observations). Cash 2011-2025 (15 observations)." in html
+
+
+def test_plot_formats_keep_the_legend_only_on_the_current_allocation():
+    for apply, kept in ((mod.format_current_plot, True), (mod.format_alternative_plot, False)):
+        ax = Figure().subplots()
+        ax.plot([0, 1], [0, 1], label="Median")
+        ax.set_title("Portfolio")
+        ax.legend()
+        apply(ax)
+        assert ax.get_title() == ""
+        assert (ax.get_legend() is not None) is kept
 
 
 def test_monte_carlo_visualization_renders_three_projections(tmp_path):
@@ -281,3 +338,24 @@ def test_monte_carlo_visualization_renders_three_projections(tmp_path):
     assert "Current Allocation - 60% Equity" in html
     assert "Monte Carlo projection at 40% equity" in html
     assert "Monte Carlo projection at 80% equity" in html
+
+
+@pytest.mark.parametrize("current,others", [(0.0, (20.0,)), (100.0, (80.0,)), (10.0, (0.0, 30.0))])
+def test_highlights_show_each_allocation_once_at_the_ends_of_the_range(current, others):
+    cases = [make_case(current, current=True)]
+    for equity in others:
+        cases.append(make_case(equity))
+    html = mod._render_current_allocation_highlights(make_report_data(cases))
+    assert html.count(f"{current:.0f}% Equity - Current") == 1
+    assert html.count("Ending Portfolio</div>") == len(cases)
+    for equity in others:
+        assert html.count(f">{equity:.0f}% Equity</div>") == 1
+
+
+def test_highlights_and_method_describe_a_selected_downturn():
+    report_data = make_report_data([make_case(60.0, current=True)])
+    report_data.report_metadata = {"Sequence Risk Note": "Sequence Risk: Early downturn."}
+    html = " ".join(mod._render_current_allocation_highlights(report_data).split())
+    assert "steady annual return for each asset class except during any selected market downturn" in html
+    assert "Sequence Risk: Early downturn." in html
+    assert "geometric mean except during any selected market downturn" in _method_text(_method_metadata())

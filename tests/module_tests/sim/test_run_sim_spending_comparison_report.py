@@ -3,9 +3,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from src.warpsimlab.dataClasses.dynamicExpenses import DynamicExpenses
 from src.warpsimlab.sim import run_sim_spending_comparison_report as mod
 from src.warpsimlab.sim.engines.statsCollector import compute_depletion_statistics
 from src.warpsimlab.utils.constants import MONTE_CARLO_COMPARISON_RUNS, MONTE_CARLO_DEPLETION_RUNS
+from tests.architectural_helpers import make_market_period_selection, make_person, make_portfolio, make_simulation
 
 
 def test_distribution_returns_zeroes_for_empty_values():
@@ -42,6 +44,8 @@ def test_build_case_result_calculates_deterministic_financial_totals():
             "taxes": np.array([[0.0, 5000.0, 6000.0]]),
             "cash_flow_shortfall": np.array([[0.0, 10000.0, 12000.0]]),
             "uncovered_expense": np.array([[0.0, 0.0, 2000.0]]),
+            # The gap also includes 600 of unpaid taxes.
+            "funding_gap": np.array([[0.0, 0.0, 2600.0]]),
         }
     }
 
@@ -79,7 +83,7 @@ def test_build_case_result_calculates_deterministic_financial_totals():
     assert result["deterministic_lifetime_expenses"] == pytest.approx(82000.0)
     assert result["deterministic_lifetime_taxes"] == pytest.approx(11000.0)
     assert result["deterministic_lifetime_cash_flow_shortfall"] == pytest.approx(22000.0)
-    assert result["deterministic_lifetime_uncovered_expense"] == pytest.approx(2000.0)
+    assert result["deterministic_lifetime_funding_gap"] == pytest.approx(2600.0)
 
     # The case reports the pipeline's shared Monte Carlo depletion statistics unchanged.
     assert result["depletion"] is mc_pipeline_result["depletion_statistics"]
@@ -100,7 +104,7 @@ def test_build_case_result_marks_nonbaseline_spending():
             "expense_amt": np.array([[0.0, 20.0]]),
             "taxes": np.array([[0.0, 5.0]]),
             "cash_flow_shortfall": np.array([[0.0, 0.0]]),
-            "uncovered_expense": np.array([[0.0, 0.0]]),
+            "funding_gap": np.array([[0.0, 0.0]]),
         }
     }
 
@@ -139,7 +143,7 @@ def _fake_comparison_pipeline_result(sim_config):
             "expense_amt": zeros,
             "taxes": zeros,
             "cash_flow_shortfall": zeros,
-            "uncovered_expense": zeros,
+            "funding_gap": zeros,
         },
         "depletion_statistics": depletion_statistics,
     }
@@ -209,3 +213,49 @@ def test_run_report_uses_one_deterministic_and_one_monte_carlo_execution_per_cas
     assert config.num_sims == 5000
     assert config.include_realestate is True
     assert config.results_mode == "fill"
+
+
+def test_lifetime_costs_equal_cash_from_portfolio_plus_the_funding_gap(monkeypatch):
+    """With no income or returns, 130,000 in an IRA is the only source of cash for four years of expenses and taxes."""
+    captured = []
+    monkeypatch.setattr(mod, "generate_spending_comparison_report", captured.append)
+    expenses = DynamicExpenses()
+    expenses.add_expense(2027, 40_000)
+    config = make_simulation(years_to_simulate=4, calculate_income_taxes=True, report_options={"spending_percentages": [70.0, 100.0, 120.0]})
+    mod.run_sim_spending_comparison_report(make_portfolio(cash_pre=130_000), make_portfolio(), make_person(age=70, retire_age=60),
+                                           make_person(), expenses, config)
+    gaps = []
+    for case, multiplier in zip(captured[0].comparison_cases, (0.7, 1.0, 1.2)):
+        assert case["deterministic_first_year_expenses"] == pytest.approx(40_000 * multiplier)
+        assert case["deterministic_lifetime_expenses"] == pytest.approx(160_000 * multiplier)
+        costs = case["deterministic_lifetime_expenses"] + case["deterministic_lifetime_taxes"]
+        cash, gap = case["deterministic_lifetime_cash_flow_shortfall"], case["deterministic_lifetime_funding_gap"]
+        assert costs == pytest.approx(cash + gap, abs=0.01)
+        assert case["deterministic_ending_portfolio"] == pytest.approx(130_000 - cash, abs=0.01)
+        gaps.append(gap)
+    # Only the lowest level is affordable. The others spend the whole account first.
+    assert gaps[0] == 0.0 and 0.0 < gaps[1] < gaps[2]
+
+
+@pytest.mark.parametrize("enabled,timing,described", [(True, "Early downturn", True), (True, "None", False), (False, "Early downturn", False)])
+def test_metadata_describes_a_downturn_exactly_when_it_changes_the_ending_portfolio(monkeypatch, enabled, timing, described):
+    captured = []
+    monkeypatch.setattr(mod, "generate_spending_comparison_report", captured.append)
+    market = make_market_period_selection(equities=6, bonds=3)
+    config = make_simulation(years_to_simulate=3, market_period_selection=market, rebalance_every_year=False, sequence_risk_enabled=enabled,
+                             sequence_risk_timing=timing, sequence_risk_length="Medium", sequence_risk_depth="Moderate",
+                             report_options={"spending_percentages": [100.0, 120.0]})
+    mod.run_sim_spending_comparison_report(make_portfolio(equity_post=500, bond_post=500), make_portfolio(),
+        make_person(age=70), make_person(), DynamicExpenses(), config)
+    report = captured[0]
+    note = report.report_metadata["Sequence Risk Note"]
+    assert report.report_metadata["Projection Period"] == "2026-2029"
+    steady = 500 * 1.06 ** 3 + 500 * 1.03 ** 3
+    current = [case for case in report.comparison_cases if case["is_current_spending"]]
+    ending = current[0]["deterministic_ending_portfolio"]
+    if described:
+        assert note.startswith("Sequence Risk: Early downturn, moderate severity, medium duration.")
+        assert ending < 0.9 * steady
+    else:
+        assert note == ""
+        assert ending == pytest.approx(steady, rel=1e-12)

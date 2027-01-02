@@ -26,8 +26,18 @@ def _build_report_metadata(sim_config, years):
     end_year = start_year + years
     now = datetime.now()
 
+    sequence_risk_note = ""
+    if sim_config.sequence_risk_enabled and sim_config.sequence_risk_timing != "None":
+        sequence_risk_note = (
+            f"Sequence Risk: {sim_config.sequence_risk_timing}, "
+            f"{sim_config.sequence_risk_depth.lower()} severity, "
+            f"{sim_config.sequence_risk_length.lower()} duration. "
+            "The downturn applies to both the ending portfolio projection and Monte Carlo simulations."
+        )
+
     return {
         "Report Title": "Asset Allocation Comparison Report",
+        "Sequence Risk Note": sequence_risk_note,
         "Generated Timestamp": now.isoformat(timespec="seconds"),
         "Projection Period": f"{start_year}-{end_year}",
         "Report Basis": (
@@ -222,6 +232,9 @@ def _generate_allocation_plots(
 
     for key in ("current", "minus_20", "plus_20"):
         case = plot_cases[key]
+        if key != "current" and case is plot_cases["current"]:
+            continue
+
         plot_data = case["portfolio_plot_data"]
 
         image_path = save_portfolio_projection_report_plot(

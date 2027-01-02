@@ -126,7 +126,7 @@ def _render_current_allocation_highlights(report_data):
     equity = current["equity_percentage"]
     targets = (max(0.0, equity - 20.0), equity, min(100.0, equity + 20.0))
     rows = []
-    for target in targets:
+    for target in dict.fromkeys(targets):
         case = _find_equity_case(report_data, target)
         if case is None:
             continue
@@ -170,8 +170,10 @@ def _render_current_allocation_highlights(report_data):
     </p>
     {''.join(rows)}
     <p class="section-intro allocation-note">
-        The ending portfolio assumes a steady annual return for each asset class.
+        The ending portfolio uses a steady annual return for each asset class
+        except during any selected market downturn.
         The percentage shows how often the portfolio ran out of money in Monte Carlo simulations.
+        {_safe(report_data.report_metadata.get("Sequence Risk Note", ""))}
     </p>
 </section>
 """
@@ -335,57 +337,40 @@ def format_alternative_plot(ax):
     ax.figure.subplots_adjust(left=0.245, right=0.965, bottom=0.16, top=0.96)
 
 
-def _render_allocation_risk_visualization(
-    report_data,
-    output_folder,
-):
+def _render_allocation_risk_visualization(report_data, output_folder):
     plot_assets = report_data.plot_assets
-
     current = plot_assets.get("current")
-    minus_20 = plot_assets.get("minus_20")
-    plus_20 = plot_assets.get("plus_20")
-
-    if (
-        current is None
-        or minus_20 is None
-        or plus_20 is None
-    ):
+    if current is None:
         return ""
 
-    def image_src(asset):
-        path = relative_asset_path(
-            asset["path"],
-            output_folder,
-        )
+    current_src = relative_asset_path(current["path"], output_folder).replace(os.sep, "/")
+    current_equity = _fmt_allocation_percent(current["equity_percentage"])
 
-        return path.replace(
-            os.sep,
-            "/",
-        )
+    alternatives = []
+    for key in ("minus_20", "plus_20"):
+        asset = plot_assets.get(key)
+        if asset is None:
+            continue
 
-    current_src = image_src(current)
-    minus_20_src = image_src(minus_20)
-    plus_20_src = image_src(plus_20)
+        src = relative_asset_path(asset["path"], output_folder).replace(os.sep, "/")
+        equity = _fmt_allocation_percent(asset["equity_percentage"])
+        alternatives.append(f"""
+        <div class="allocation-risk-secondary">
+            <div class="allocation-risk-heading">{_safe(equity)} Equity</div>
+            <img src="{_safe(src)}" alt="Monte Carlo projection at {_safe(equity)} equity">
+        </div>
+        """)
 
-    current_equity = _fmt_allocation_percent(
-        current["equity_percentage"]
-    )
-
-    minus_20_equity = _fmt_allocation_percent(
-        minus_20["equity_percentage"]
-    )
-
-    plus_20_equity = _fmt_allocation_percent(
-        plus_20["equity_percentage"]
-    )
+    if not alternatives:
+        return ""
 
     return f"""
 <section class="allocation-risk">
     <h2>Monte Carlo Portfolio Projections by Allocation</h2>
 
     <p class="section-intro">
-        All three charts use the same scales and color bands. The dark line shows the median
-        portfolio value each year. The legend in the top chart applies to all three allocations.
+        All charts use the same scales and color bands. The dark line shows the median
+        portfolio value each year. The legend in the top chart applies to all allocations.
     </p>
 
     <div class="allocation-risk-primary">
@@ -394,15 +379,7 @@ def _render_allocation_risk_visualization(
     </div>
 
     <div class="allocation-risk-comparisons">
-        <div class="allocation-risk-secondary">
-            <div class="allocation-risk-heading">{_safe(minus_20_equity)} Equity</div>
-            <img src="{_safe(minus_20_src)}" alt="Monte Carlo projection at {_safe(minus_20_equity)} equity">
-        </div>
-
-        <div class="allocation-risk-secondary">
-            <div class="allocation-risk-heading">{_safe(plus_20_equity)} Equity</div>
-            <img src="{_safe(plus_20_src)}" alt="Monte Carlo projection at {_safe(plus_20_equity)} equity">
-        </div>
+        {''.join(alternatives)}
     </div>
 </section>
 """
@@ -460,7 +437,8 @@ def _render_market_assumptions(metadata):
     </table>
     <p>Monte Carlo simulations use arithmetic means and standard deviations to generate annual
     returns. For the ending portfolio, the model uses each asset class's geometric
-    mean as its return every year. Both calculations assume annual inflation of {inflation:.2f}%.</p>
+    mean except during any selected market downturn.
+    Both calculations assume annual inflation of {inflation:.2f}%.</p>
     """
 
 
@@ -646,6 +624,13 @@ def generate_asset_allocation_comparison_report(
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 16px;
         margin-top: 16px;
+    }}
+
+    .allocation-risk-secondary:only-child {{
+        grid-column: 1 / -1;
+        width: calc((100% - 16px) / 2);
+        box-sizing: border-box;
+        justify-self: center;
     }}
 
     .allocation-risk-secondary img {{
